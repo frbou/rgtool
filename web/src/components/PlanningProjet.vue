@@ -100,16 +100,16 @@ const alertesProjet = computed(() => {
     out.push({ niveau: 'rouge', texte: `${nom(k.pid)} : « ${moi.e.titre} » chevauche « ${autre.e.titre} »${autre.s.cle !== props.projet.id ? ' (' + autre.s.nom + ')' : ''}`, date: moi.e.debut, evt: moi.e })
   }
   for (const d of c.duree.filter((d) => d.items.some(ici))) {
-    out.push({ niveau: niveauDuree(d.heures), texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${jour(new Date(d.jour + 'T12:00'))} (max ${state.config.regles.dureeMaxJourHeures} h)`, date: d.jour, evt: d.items.find(ici).e })
+    out.push({ niveau: niveauDuree(d.heures, d.seuil), texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${jour(new Date(d.jour + 'T12:00'))} (max ${d.max} h)`, date: d.jour, evt: d.items.find(ici).e })
   }
   for (const r of c.repos.filter((r) => r.items.some(ici))) {
-    out.push({ niveau: 'orange', texte: `${nom(r.pid)} : amplitude de ${fmtH(r.amplitude)} à partir du ${jour(r.deb)}, repos de ${state.config.regles.reposQuotidienHeures} h impossible`, date: isoMinute(r.deb), evt: r.items.find(ici).e })
+    out.push({ niveau: 'orange', texte: `${nom(r.pid)} : amplitude de ${fmtH(r.amplitude)} à partir du ${jour(r.deb)}, ${r.amplMax ? `amplitude maximale ${r.amplMax} h dépassée` : `repos de ${r.repos} h impossible`}`, date: isoMinute(r.deb), evt: r.items.find(ici).e })
   }
   for (const d of (c.dureeDerogation || []).filter((d) => d.items.some(ici))) {
-    out.push({ niveau: 'info', texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${jour(new Date(d.jour + 'T12:00'))}, durée portée à ${state.config.regles.dureeMaxDerogationHeures} h (montage/démontage)`, date: d.jour, evt: d.items.find(ici).e })
+    out.push({ niveau: 'info', texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${jour(new Date(d.jour + 'T12:00'))}, durée portée à ${d.derog} h (montage/démontage)`, date: d.jour, evt: d.items.find(ici).e })
   }
   for (const r of (c.reposReduit || []).filter((r) => r.items.some(ici))) {
-    out.push({ niveau: 'info', texte: `${nom(r.pid)} : repos réduit à ${state.config.regles.reposReduitHeures} h (amplitude ${fmtH(r.amplitude)} à partir du ${jour(r.deb)}), ${fmtH(r.recuperer)} à récupérer`, date: isoMinute(r.deb), evt: r.items.find(ici).e })
+    out.push({ niveau: 'info', texte: `${nom(r.pid)} : repos réduit à ${r.reduit} h (amplitude ${fmtH(r.amplitude)} à partir du ${jour(r.deb)}), ${fmtH(r.recuperer)} à récupérer`, date: isoMinute(r.deb), evt: r.items.find(ici).e })
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))
 })
@@ -269,7 +269,7 @@ function contenu(arg) {
   // d'événement enregistré, on laisse FullCalendar l'afficher lui-même.
   if (!e) return true
   const p = problemes(e)
-  const alerte = p.some((x) => x.type === 'conflit' || (x.type === 'duree' && niveauDuree(x.heures) === 'rouge')) ? 'rouge' : p.length ? 'orange' : ''
+  const alerte = p.some((x) => x.type === 'conflit' || (x.type === 'duree' && niveauDuree(x.heures, x.seuil) === 'rouge')) ? 'rouge' : p.length ? 'orange' : ''
   const lieu = nomLieuEvenement(e)
   const vueListe = arg.view.type.startsWith('list')
   const el = document.createElement('div')

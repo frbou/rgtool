@@ -210,9 +210,9 @@ const alertes = computed(() => {
   const nom = (pid) => nomComplet(personnes.trouver(pid))
   const out = []
   for (const k of c.conflits) if (k.a.e.fin.slice(0, 10) >= auj) out.push({ niveau: 'rouge', date: k.a.e.debut, texte: `${nom(k.pid)} : conflit entre « ${k.a.e.titre} » (${k.a.s.nom}) et « ${k.b.e.titre} » (${k.b.s.nom})`, x: k.a })
-  for (const d of c.duree) if (d.jour >= auj) out.push({ niveau: niveauDuree(d.heures), date: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${fmtJour(d.jour)}`, x: d.items[0] })
+  for (const d of c.duree) if (d.jour >= auj) out.push({ niveau: niveauDuree(d.heures, d.seuil), date: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${fmtJour(d.jour)}`, x: d.items[0] })
   for (const r of c.repos) if (isoMinute(r.fin).slice(0, 10) >= auj) out.push({ niveau: 'orange', date: isoMinute(r.deb), texte: `${nom(r.pid)} : amplitude de ${fmtH(r.amplitude)} à partir du ${fmtJour(isoMinute(r.deb).slice(0, 10))}`, x: r.items[0] })
-  for (const d of c.dureeDerogation || []) if (d.jour >= auj) out.push({ niveau: 'info', date: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${fmtJour(d.jour)}, durée portée à ${state.config.regles.dureeMaxDerogationHeures} h`, x: d.items[0] })
+  for (const d of c.dureeDerogation || []) if (d.jour >= auj) out.push({ niveau: 'info', date: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} de travail le ${fmtJour(d.jour)}, durée portée à ${d.derog} h`, x: d.items[0] })
   for (const r of c.reposReduit || []) if (isoMinute(r.fin).slice(0, 10) >= auj) out.push({ niveau: 'info', date: isoMinute(r.deb), texte: `${nom(r.pid)} : repos réduit le ${fmtJour(isoMinute(r.deb).slice(0, 10))} (amplitude ${fmtH(r.amplitude)}), ${fmtH(r.recuperer)} à récupérer`, x: r.items[0] })
   return out.sort((a, b) => a.date.localeCompare(b.date))
 })

@@ -1,4 +1,5 @@
 import { state, isoLocal, ajouterJours } from './state.js'
+import { reglesProjet, plusStricte } from './conventions.js'
 import { horsTravail, heures } from './planning.js'
 import { dureePlage, jourDe } from './pointage.js'
 
@@ -97,8 +98,8 @@ export function moyenneGlissante(parJour, lundi, n) {
 // --- Amplitude, repos quotidien et pauses, par personne et par jour ---
 // Base du jour : les plages pointées s'il y en a, sinon les convocations du
 // planning (hors repas). Rattachement au jour de début, comme les contrôles.
-export function reglesJournee() {
-  const r = state.config?.regles || {}
+// r : règles d'un projet (reglesProjet / plusStricte), sinon les règles générales
+export function reglesJournee(r = state.config?.regles || {}) {
   const nb = (v, d) => (v === undefined || v === null || v === '' ? d : Number(v) || 0)
   const repos = Number(r.reposQuotidienHeures) || 11
   return {
@@ -107,6 +108,7 @@ export function reglesJournee() {
     typesReduit: r.typesReposReduit || [],
     pauseApres: nb(r.pauseApresHeures, 6), // 0 = pas de contrôle
     pauseMin: nb(r.pauseMinutes, 20),
+    amplMax: Number(r.amplitudeMaxHeures) || 0, // 0 = 24 h − repos
   }
 }
 
@@ -145,8 +147,14 @@ export function pauseManquante(intervalles, regles = reglesJournee()) {
 // Map pid → Map jour → { debut, fin, amplitude, repos (h depuis la fin de la
 // journée précédente, null si plus de 24 h), reposEtat et ampEtat ('ok'|'reduit'|'ko'),
 // pause (suite en défaut ou null), pointe }
-export function journeesParPersonne(sourcesPlanning, sourcesPointage, du, au) {
-  const regles = reglesJournee()
+// reglesDe(cléProjet) : règles du projet (sa convention), par défaut reglesProjet.
+export function journeesParPersonne(sourcesPlanning, sourcesPointage, du, au, reglesDe = reglesProjet) {
+  const cache = new Map()
+  const reglesDuJour = (cles) => {
+    const k = [...cles].sort().join('|')
+    if (!cache.has(k)) cache.set(k, reglesJournee(cles.size ? plusStricte([...cles].map((c) => reglesDe(c))) : undefined))
+    return cache.get(k)
+  }
   const depuis = ajouterJours(du, -2) // pour le repos avant le premier jour
   const plan = new Map()
   const pt = new Map()
@@ -163,9 +171,10 @@ export function journeesParPersonne(sourcesPlanning, sourcesPointage, du, au) {
       const j = e.debut.slice(0, 10)
       if (j < depuis || j > au) continue
       for (const pid of e.convoques || []) {
-        const c = case_(plan, pid, j, () => ({ items: [], types: new Set() }))
+        const c = case_(plan, pid, j, () => ({ items: [], types: new Set(), cles: new Set() }))
         c.items.push({ deb: new Date(e.debut), fin: new Date(e.fin), pauseMin: 0 })
         c.types.add(e.type)
+        c.cles.add(s.cle)
       }
     }
   }
@@ -175,7 +184,7 @@ export function journeesParPersonne(sourcesPlanning, sourcesPointage, du, au) {
       if (!x.debut || !x.fin || x.fin <= x.debut) continue
       const j = jourDe(x)
       if (j < depuis || j > au) continue
-      case_(pt, x.personneId, j, () => []).push({ deb: new Date(x.debut), fin: new Date(x.fin), pauseMin: Number(x.pauseMin) || 0 })
+      case_(pt, x.personneId, j, () => []).push({ deb: new Date(x.debut), fin: new Date(x.fin), pauseMin: Number(x.pauseMin) || 0, cle: s.cle })
     }
   }
   const out = new Map()
@@ -191,6 +200,7 @@ export function journeesParPersonne(sourcesPlanning, sourcesPointage, du, au) {
       const debut = new Date(Math.min(...items.map((x) => x.deb)))
       const fin = new Date(Math.max(...items.map((x) => x.fin)))
       const types = pl?.types || new Set()
+      const regles = reglesDuJour(new Set([...(pl?.cles || []), ...(po || []).map((x) => x.cle).filter(Boolean)]))
       let repos = finPrec ? (debut - finPrec) / 3600000 : null
       if (repos != null && repos >= 24) repos = null
       // Repos réduit possible si l'une des deux journées relève d'un type autorisé
@@ -199,7 +209,8 @@ export function journeesParPersonne(sourcesPlanning, sourcesPointage, du, au) {
       const amplitude = (fin - debut) / 3600000
       // Amplitude au-delà de 24 h − repos : le repos de la journée ne peut pas être respecté
       const reduitJour = regles.reduit > 0 && [...types].some((t) => regles.typesReduit.includes(t))
-      const ampEtat = amplitude <= 24 - regles.repos + 1e-9 ? 'ok' : reduitJour && amplitude <= 24 - regles.reduit + 1e-9 ? 'reduit' : 'ko'
+      const plafond = (h) => Math.min(h, regles.amplMax || Infinity) // amplitude maximale de la convention
+      const ampEtat = amplitude <= plafond(24 - regles.repos) + 1e-9 ? 'ok' : reduitJour && amplitude <= plafond(24 - regles.reduit) + 1e-9 ? 'reduit' : 'ko'
       if (j >= du) res.set(j, { debut, fin, amplitude, ampEtat, repos, reposEtat, pause: pauseManquante(items, regles), pointe: !!po?.length })
       if (!finPrec || fin > finPrec) finPrec = fin
       typesPrec = types

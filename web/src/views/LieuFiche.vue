@@ -8,6 +8,7 @@ import Documents from '../components/Documents.vue'
 import { nouvelId } from '../collection.js'
 import { garderModifications } from '../garde.js'
 import BarreEnregistrer from '../components/BarreEnregistrer.vue'
+import { listeConventions } from '../conventions.js'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -129,6 +130,13 @@ async function supprimer() {
         <label class="champ"><span>Ville</span><input v-model="f.ville" /></label>
         <label class="champ"><span>Coordonnées GPS</span><input v-model="f.gps" placeholder="45.60, 5.27" /></label>
         <label class="champ"><span>Jauge (places)</span><input v-model.number="f.jauge" type="number" min="0" /></label>
+        <label class="champ large" title="Convention de l'employeur habituel dans ce lieu : reprise par les projets qui s'y déroulent (modifiable dans chaque projet)">
+          <span>Convention collective (projets dans ce lieu)</span>
+          <select :value="f.convention || ''" @change="f.convention = $event.target.value">
+            <option value="">— Règles générales (Paramètres) —</option>
+            <option v-for="c in listeConventions()" :key="c.id" :value="c.id">{{ c.nom }}</option>
+          </select>
+        </label>
       </div>
     </section>
 

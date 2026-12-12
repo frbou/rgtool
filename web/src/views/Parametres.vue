@@ -9,6 +9,7 @@ import { modeles, resumeModele } from '../modeles.js'
 import RelaisParametres from '../components/RelaisParametres.vue'
 import InvitationsParametres from '../components/InvitationsParametres.vue'
 import SoutienParametres from '../components/SoutienParametres.vue'
+import ConventionsParametres from '../components/ConventionsParametres.vue'
 
 const f = ref(JSON.parse(JSON.stringify(state.config)))
 f.value.calendriersExternes ||= []
@@ -342,7 +343,7 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
   </section>
 
   <section class="panneau">
-    <h2>Règles de temps de travail</h2>
+    <h2>Règles générales de temps de travail</h2>
     <div class="grille">
       <label class="champ large"><span>Convention de référence</span>
         <select :value="choixConvention" @change="choisirConvention($event.target.value)">
@@ -377,8 +378,10 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
         <button v-for="t in f.listes.typesEvenement || []" :key="t" class="puce" :class="{ choisie: (f.regles.typesDureeDerogation || []).includes(t) }" @click="basculerTypeDerog(t)">{{ t }}</button>
       </div>
     </div>
-    <p class="muted small">Valeurs par défaut à vérifier et ajuster selon la convention et les accords applicables.</p>
+    <p class="muted small">Valeurs par défaut à vérifier et ajuster selon la convention et les accords applicables. Elles s'appliquent aux projets sans convention (ni sur le projet, ni sur son lieu) ; voir Conventions collectives ci-dessous.</p>
   </section>
+
+  <ConventionsParametres :f="f" />
 
   <section class="panneau">
     <h2>Bureau : notes de frais</h2>

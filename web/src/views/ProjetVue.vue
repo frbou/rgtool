@@ -19,6 +19,7 @@ import EnregistrerModeleProjet from '../components/EnregistrerModeleProjet.vue'
 import PartageProjet from '../components/PartageProjet.vue'
 import AvancementProjet from '../components/AvancementProjet.vue'
 import { planningDe } from '../planning.js'
+import { listeConventions, conventionDuProjet } from '../conventions.js'
 import { lieux, structures, nomStructure, tousSpectacles, trouverSpectacle, fmtDuree } from '../annuaire.js'
 
 const props = defineProps({ id: String, onglet: String })
@@ -147,6 +148,11 @@ async function archiver(val) {
 // Lieux du projet (références vers le répertoire)
 if (!lieux.etat.charge) lieux.charger()
 const lieuAAjouter = ref('')
+// Convention reprise du lieu quand le projet n'en indique pas
+const conventionLieu = computed(() => {
+  const r = f.value && conventionDuProjet({ lieux: f.value.lieux })
+  return r?.convention ? r : null
+})
 
 // Compagnies / groupes du projet (références vers le répertoire)
 if (!structures.etat.charge) structures.charger()
@@ -286,6 +292,13 @@ onUnmounted(() => {
             </select>
           </label>
           <label class="champ"><span>Couleur</span><input type="color" v-model="f.couleur" /></label>
+          <label class="champ large" title="Seuils de durée, repos, amplitude et pauses pour les contrôles de ce projet. Juridiquement : la convention de l'employeur.">
+            <span>Convention collective</span>
+            <select :value="f.convention || ''" @change="f.convention = $event.target.value">
+              <option value="">{{ conventionLieu ? `D'après le lieu : ${conventionLieu.convention.nom}` : '— Règles générales (Paramètres) —' }}</option>
+              <option v-for="c in listeConventions()" :key="c.id" :value="c.id">{{ c.nom }}</option>
+            </select>
+          </label>
           <label class="champ large"><span>Notes</span><textarea v-model="f.notes" rows="4" placeholder="Contexte, spécificités, historique…"></textarea></label>
         </div>
       </section>

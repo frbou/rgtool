@@ -92,6 +92,7 @@ const sections = [
     <section id="planning" class="panneau">
       <h2>Planning et contrôles</h2>
       <ul>
+        <li><b>Convention collective</b> : sur la fiche d'un lieu (reprise par ses projets) ou dans le projet (Informations) ; les contrôles du projet suivent ses seuils (Paramètres → Conventions collectives), sinon les règles générales.</li>
         <li>Onglet Planning : cliquez-glissez dans le calendrier pour créer un événement, glissez-le pour le déplacer, tirez son bas pour changer sa durée.</li>
         <li>Une heure de fin avant l'heure de début = le lendemain (démontage de nuit).</li>
         <li><b>Concerne</b> (tous, technique, artistique) décide sur quelles feuilles de route l'événement apparaît ; les <b>convoqués</b> décident des feuilles nominatives et des contrôles.</li>

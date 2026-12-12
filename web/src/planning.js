@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { api } from './api.js'
 import { state, ajouterJours } from './state.js'
+import { reglesProjet, plusStricte } from './conventions.js'
 import { lieux } from './annuaire.js'
 import { creerCollection, nouvelId } from './collection.js'
 
@@ -97,7 +98,8 @@ export const seuilJourRouge = () => {
   const r = state.config?.regles || {}
   return Math.max(Number(r.dureeMaxDerogationHeures) || 12, Number(r.dureeMaxJourHeures) || 10)
 }
-export const niveauDuree = (h) => (h > seuilJourRouge() + 1e-9 ? 'rouge' : 'orange')
+// seuil : seuil rouge propre au projet (calculerControles), sinon celui des règles générales
+export const niveauDuree = (h, seuil = seuilJourRouge()) => (h > seuil + 1e-9 ? 'rouge' : 'orange')
 
 // --- Contrôles : conflits, durée quotidienne, repos quotidien ---
 // Calculés par personne sur tous les projets actifs.
@@ -105,16 +107,32 @@ export const niveauDuree = (h) => (h > seuilJourRouge() + 1e-9 ? 'rouge' : 'oran
 // Durée et repos ne sont contrôlés que pour elles ; les conflits, pour tout le monde.
 export function calculerControles(sources, options = {}) {
   const embauches = options.embauches
-  const regles = state.config?.regles || {}
-  const repos = Number(regles.reposQuotidienHeures) || 11
-  const dureeMax = Number(regles.dureeMaxJourHeures) || 10
-  // Repos réduit (CCNEAC) : 0 = désactivé.
-  const reduit = Math.min(Number(regles.reposReduitHeures) || 0, repos)
-  const typesReduit = regles.typesReposReduit || []
-  // Durée quotidienne portée au-delà du maximum (CCNEAC : 12 h en montage et
-  // démontage) : 0 = désactivé.
-  const dureeDerog = Math.max(Number(regles.dureeMaxDerogationHeures) || 0, 0)
-  const typesDerog = regles.typesDureeDerogation || []
+  // Règles de chaque projet (sa convention, sinon celle de son lieu, sinon les règles
+  // générales) ; plusieurs projets dans une même journée ou période : la plus stricte.
+  const base = state.config?.regles || {}
+  const cache = new Map()
+  const reglesSource = (s) => {
+    if (!cache.has(s.cle)) cache.set(s.cle, options.regles ? options.regles(s) : reglesProjet(s.cle, base))
+    return cache.get(s.cle)
+  }
+  const params = (items) => {
+    const sources = [...new Map(items.map((x) => [x.s.cle, x.s])).values()]
+    const r = plusStricte(sources.map(reglesSource))
+    const repos = Number(r.reposQuotidienHeures) || 11
+    const dureeMax = Number(r.dureeMaxJourHeures) || 10
+    // Durée portée au-delà du maximum (ex. 12 h en montage/démontage) et repos réduit : 0 = non.
+    const dureeDerog = Math.max(Number(r.dureeMaxDerogationHeures) || 0, 0)
+    return {
+      repos,
+      dureeMax,
+      reduit: Math.min(Number(r.reposReduitHeures) || 0, repos),
+      typesReduit: r.typesReposReduit || [],
+      dureeDerog,
+      typesDerog: r.typesDureeDerogation || [],
+      amplMax: Number(r.amplitudeMaxHeures) || 0, // 0 = 24 h − repos
+      seuilRouge: Math.max(dureeDerog || 12, dureeMax),
+    }
+  }
   const parPersonne = new Map()
 
   for (const s of sources) {
@@ -162,9 +180,10 @@ export function calculerControles(sources, options = {}) {
       j.items.push(x)
     }
     for (const [jour, j] of parJour) {
-      const derog = dureeDerog > dureeMax && j.items.some((x) => typesDerog.includes(x.e.type))
-      if (j.h > (derog ? dureeDerog : dureeMax) + 1e-9) duree.push({ pid, jour, heures: j.h, items: j.items })
-      else if (j.h > dureeMax + 1e-9) dureeDerogL.push({ pid, jour, heures: j.h, items: j.items })
+      const P = params(j.items)
+      const derog = P.dureeDerog > P.dureeMax && j.items.some((x) => P.typesDerog.includes(x.e.type))
+      if (j.h > (derog ? P.dureeDerog : P.dureeMax) + 1e-9) duree.push({ pid, jour, heures: j.h, items: j.items, seuil: P.seuilRouge, max: derog ? P.dureeDerog : P.dureeMax })
+      else if (j.h > P.dureeMax + 1e-9) dureeDerogL.push({ pid, jour, heures: j.h, items: j.items, derog: P.dureeDerog })
     }
 
     // Repos quotidien : on enchaîne les convocations séparées de moins de
@@ -174,27 +193,31 @@ export function calculerControles(sources, options = {}) {
     // type autorisé (montage, démontage, répétitions…), le repos peut descendre
     // à `reduit` heures (amplitude jusqu'à 24 h − reduit) ; ce n'est plus une
     // alerte mais un avertissement avec les heures de repos à récupérer.
+    // Amplitude maximale fixée par la convention (ex. 12 h) : contrôlée de la même façon.
     let periode = null
-    const eligible = (p) => reduit > 0 && p.items.some((x) => !horsTravail(x.e) && typesReduit.includes(x.e.type))
+    const eligible = (p, P) => P.reduit > 0 && p.items.some((x) => !horsTravail(x.e) && P.typesReduit.includes(x.e.type))
     const clore = (repriseH) => {
       if (!periode) return false
+      const P = params(periode.items)
       const amplitude = (periode.fin - periode.deb) / 3600000
-      const ok = eligible(periode)
-      const recup = Math.max(amplitude - (24 - repos), repriseH != null ? repos - repriseH : 0, periode.avant != null ? repos - periode.avant : 0, 0)
-      if (amplitude > 24 - (ok ? reduit : repos) + 1e-9) reposKo.push({ pid, ...periode, amplitude })
-      else if (ok && recup > 1e-9) reposReduitL.push({ pid, ...periode, amplitude, recuperer: recup })
+      const ok = eligible(periode, P)
+      const recup = Math.max(amplitude - (24 - P.repos), repriseH != null ? P.repos - repriseH : 0, periode.avant != null ? P.repos - periode.avant : 0, 0)
+      const limite = Math.min(24 - (ok ? P.reduit : P.repos), P.amplMax || Infinity)
+      if (amplitude > limite + 1e-9) reposKo.push({ pid, ...periode, amplitude, repos: ok ? P.reduit : P.repos, amplMax: P.amplMax && amplitude <= 24 - (ok ? P.reduit : P.repos) + 1e-9 ? P.amplMax : 0 })
+      else if (ok && recup > 1e-9) reposReduitL.push({ pid, ...periode, amplitude, recuperer: recup, reduit: P.reduit })
       return ok
     }
     for (const x of liste) {
       const ecart = periode ? (x.deb - periode.fin) / 3600000 : null
+      const P = periode ? params([...periode.items, x]) : null
       // Écart entre le repos réduit et le repos normal : accepté (période close)
       // si la période ou la convocation suivante relève du repos réduit.
-      const reduitPossible = periode && reduit > 0 && ecart >= reduit && (eligible(periode) || (!horsTravail(x.e) && typesReduit.includes(x.e.type)))
-      if (periode && ecart < repos && !reduitPossible) {
+      const reduitPossible = periode && P.reduit > 0 && ecart >= P.reduit && (eligible(periode, P) || (!horsTravail(x.e) && P.typesReduit.includes(x.e.type)))
+      if (periode && ecart < P.repos && !reduitPossible) {
         if (x.fin > periode.fin) periode.fin = x.fin
         periode.items.push(x)
       } else {
-        const court = periode && ecart < repos ? ecart : null
+        const court = periode && ecart < P.repos ? ecart : null
         // Repos court déjà compté par la période close : pas une seconde fois.
         const dejaCompte = clore(court)
         periode = { deb: x.deb, fin: x.fin, items: [x], avant: dejaCompte ? null : court }
@@ -214,7 +237,7 @@ export function calculerControles(sources, options = {}) {
     noter(c.a, { pid: c.pid, type: 'conflit', autre: c.b })
     noter(c.b, { pid: c.pid, type: 'conflit', autre: c.a })
   }
-  for (const d of duree) for (const x of d.items) noter(x, { pid: d.pid, type: 'duree', heures: d.heures })
+  for (const d of duree) for (const x of d.items) noter(x, { pid: d.pid, type: 'duree', heures: d.heures, seuil: d.seuil })
   for (const r of reposKo) for (const x of r.items) noter(x, { pid: r.pid, type: 'repos', amplitude: r.amplitude })
 
   return { conflits, duree, repos: reposKo, reposReduit: reposReduitL, dureeDerogation: dureeDerogL, parEvenement, total: conflits.length + duree.length + reposKo.length }

@@ -167,13 +167,13 @@ const alertes = computed(() => {
     out.push({ niveau: 'rouge', pid: k.pid, jour: jourDe(moi.e), texte: `${nom(k.pid)} : deux plages se chevauchent${autre.s.cle !== props.projet.id ? ' (avec ' + autre.s.nom + ')' : ''}` })
   }
   for (const d of c.duree.filter((d) => d.items.some(ici))) {
-    out.push({ niveau: niveauDuree(d.heures), pid: d.pid, jour: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} réellement travaillées (max ${state.config.regles.dureeMaxJourHeures} h)` })
+    out.push({ niveau: niveauDuree(d.heures, d.seuil), pid: d.pid, jour: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} réellement travaillées (max ${d.max} h)` })
   }
   for (const r of c.repos.filter((r) => r.items.some(ici))) {
-    out.push({ niveau: 'orange', pid: r.pid, jour: isoLocal(r.deb), texte: `${nom(r.pid)} : amplitude réelle de ${fmtH(r.amplitude)}, repos de ${state.config.regles.reposQuotidienHeures} h non respecté` })
+    out.push({ niveau: 'orange', pid: r.pid, jour: isoLocal(r.deb), texte: `${nom(r.pid)} : amplitude réelle de ${fmtH(r.amplitude)}, ${r.amplMax ? `amplitude maximale ${r.amplMax} h dépassée` : `repos de ${r.repos} h non respecté`}` })
   }
   for (const d of (c.dureeDerogation || []).filter((d) => d.items.some(ici))) {
-    out.push({ niveau: 'info', pid: d.pid, jour: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} réellement travaillées, durée portée à ${state.config.regles.dureeMaxDerogationHeures} h` })
+    out.push({ niveau: 'info', pid: d.pid, jour: d.jour, texte: `${nom(d.pid)} : ${fmtH(d.heures)} réellement travaillées, durée portée à ${d.derog} h` })
   }
   for (const r of (c.reposReduit || []).filter((r) => r.items.some(ici))) {
     out.push({ niveau: 'info', pid: r.pid, jour: isoLocal(r.deb), texte: `${nom(r.pid)} : repos réduit (amplitude réelle ${fmtH(r.amplitude)}), ${fmtH(r.recuperer)} à récupérer` })
