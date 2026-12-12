@@ -1,0 +1,1250 @@
+// RG Jour J (iPhone) : la journée préparée dans RG sur le Mac, reçue par
+// AirDrop, consultable hors connexion ; main courante saisie sur place et
+// renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
+// en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
+'use strict'
+const VERSION_APP = '1.6.1'
+const CLE = 'rg-jourj'
+
+// ---------- État (enregistré dans l'iPhone) ----------
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, dispos: null, options: [], disposOuvert: false, mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
+try {
+  const s = JSON.parse(localStorage.getItem(CLE) || 'null')
+  if (s) etat = { ...etat, ...s }
+} catch (e) {}
+const sauverSansEnvoi = () => {
+  try {
+    localStorage.setItem(CLE, JSON.stringify(etat))
+  } catch (e) {
+    toast("Impossible d'enregistrer sur l'iPhone (mémoire pleine ?)")
+  }
+}
+// Chaque saisie est envoyée au Mac quelques secondes après (si la synchro en ligne est active)
+const sauver = () => {
+  sauverSansEnvoi()
+  if (!tourEnCours) planifierEnvoi()
+}
+
+const $ = (s) => document.querySelector(s)
+const el = (tag, attrs = {}, ...enfants) => {
+  const n = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v
+    else if (k === 'style') n.style.cssText = v
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v)
+    else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v)
+  }
+  for (const e of enfants.flat()) if (e !== null && e !== undefined && e !== false) n.append(e.nodeType ? e : document.createTextNode(e))
+  return n
+}
+const pad = (n) => String(n).padStart(2, '0')
+const isoMaintenant = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+const heure = (iso) => {
+  const [h, m] = iso.slice(11, 16).split(':')
+  return m === '00' ? `${Number(h)} h` : `${Number(h)} h ${m}`
+}
+const fin = (x) => heure(x.fin) + (x.fin.slice(0, 10) > x.debut.slice(0, 10) ? ' (+1)' : '')
+const telLien = (t) => 'tel:' + String(t || '').replace(/[^\d+]/g, '')
+const nouvelId = (pre = 'jrn') => pre + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+
+let minuterieToast = null
+function toast(t) {
+  const n = $('#toast')
+  n.textContent = t
+  n.hidden = false
+  clearTimeout(minuterieToast)
+  minuterieToast = setTimeout(() => (n.hidden = true), 3500)
+}
+
+// ---------- Photos de la main courante (IndexedDB : trop lourdes pour localStorage) ----------
+let baseP = null
+const basePhotos = () => (baseP ||= new Promise((ok, ko) => {
+  const r = indexedDB.open('rg-jourj-photos', 1)
+  r.onupgradeneeded = () => r.result.createObjectStore('photos')
+  r.onsuccess = () => ok(r.result)
+  r.onerror = () => ko(r.error)
+}))
+async function photoOp(mode, fn) {
+  const db = await basePhotos()
+  return new Promise((ok, ko) => {
+    const t = db.transaction('photos', mode)
+    const req = fn(t.objectStore('photos'))
+    t.oncomplete = () => ok(req?.result)
+    t.onerror = () => ko(t.error)
+  })
+}
+const lirePhoto = (id) => photoOp('readonly', (s) => s.get(id)).catch(() => null)
+const ecrirePhoto = (id, data) => photoOp('readwrite', (s) => s.put(data, id))
+async function nettoyerPhotos() {
+  try {
+    const garder = new Set(etat.messages.filter((m) => m.photo).map((m) => m.id))
+    const cles = await photoOp('readonly', (s) => s.getAllKeys())
+    await photoOp('readwrite', (s) => { for (const k of cles || []) if (!garder.has(k)) s.delete(k) })
+  } catch (e) {}
+}
+// Réduite à 1600 px, JPEG ~75 % (quelques centaines de Ko)
+async function reduirePhoto(fichier) {
+  const url = URL.createObjectURL(fichier)
+  try {
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url })
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight))
+    const c = document.createElement('canvas')
+    c.width = Math.round(img.naturalWidth * k)
+    c.height = Math.round(img.naturalHeight * k)
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+    return c.toDataURL('image/jpeg', 0.75)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+const cachePhotos = new Map()
+
+// ---------- Chargement d'une journée ----------
+async function charger(fichier) {
+  let d
+  try {
+    d = JSON.parse(await fichier.text())
+  } catch (e) {
+    return toast("Ce fichier n'est pas lisible.")
+  }
+  associer(d.relais)
+  if (d.format === 'rg-dispos') return chargerDispos(d)
+  if (d.format !== 'rg-jourj') return toast("Ce fichier ne vient pas de RG (Jour J → Préparer l'iPhone, ou Bureau → Mes dispos → iPhone).")
+  appliquerJournee(d)
+}
+// auto = reçue en ligne : pas de question ; renvoie false si elle ne peut pas encore remplacer la journée en cours
+function appliquerJournee(d, auto = false) {
+  const memeProjet = etat.donnees && etat.donnees.projet.id === d.projet.id
+  const nonEnvoyes = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte)
+  const pointageNonEnvoye = etat.pointageAEnvoyer && !memeProjet
+  if (!memeProjet && (nonEnvoyes.length || pointageNonEnvoye)) {
+    if (auto) return false
+    if (!confirm(`Des ${nonEnvoyes.length ? 'messages' : ''}${nonEnvoyes.length && pointageNonEnvoye ? ' et des ' : ''}${pointageNonEnvoye ? 'heures pointées' : ''} de « ${etat.donnees.projet.nom} » n'ont pas été envoyés au Mac. Les remplacer quand même ?`)) return false
+  }
+  const nouvelle = !etat.donnees || !memeProjet || etat.donnees.jour !== d.jour
+  // Messages : ceux du Mac + ceux saisis ici (même projet), sans doublon
+  const parId = new Map()
+  for (const m of d.messages || []) parId.set(m.id, { ...m, origine: 'mac' })
+  if (memeProjet) for (const m of etat.messages) if (m.origine === 'iphone') parId.set(m.id, m)
+  etat.donnees = d
+  etat.messages = [...parId.values()]
+  // Pointage : celui du Mac, sauf si des heures saisies ici (même projet) n'ont pas encore été envoyées
+  if (!(memeProjet && etat.pointageAEnvoyer)) {
+    etat.plages = (d.pointage?.plages || []).map((x) => ({ ...x }))
+    etat.supprimees = []
+    etat.pointageAEnvoyer = false
+  }
+  if (!d.services.some((s) => s.nom === etat.service)) etat.service = d.services[0]?.nom || 'Général'
+  sauver()
+  nettoyerPhotos()
+  if (!auto) fermerMenu()
+  if (!auto || nouvelle) toast(`${auto ? 'Reçue du Mac' : 'Journée chargée'} : ${d.projet.nom} · ${d.titreJour}`)
+  if (auto && !nouvelle) return rafraichir()
+  if (auto) vue = 'maintenant'
+  afficher()
+}
+// Mise à jour discrète de l'écran (données reçues en ligne), sans changer d'onglet
+function rafraichir() {
+  if (!$('#feuille-option').hidden || !$('#feuille-heure').hidden) return
+  if (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return afficherDispos()
+  afficher()
+}
+document.querySelectorAll('[data-charger]').forEach((i) =>
+  i.addEventListener('change', (ev) => {
+    const f = ev.target.files?.[0]
+    ev.target.value = ''
+    if (f) charger(f)
+  }),
+)
+
+// ---------- Sync : fichier de la main courante à renvoyer au Mac ----------
+// Ce qu'il y a à envoyer au Mac ; enLigne : seulement le neuf (les messages déjà envoyés sont déjà dans RG)
+async function preparerRetour(enLigne = false) {
+  const d = etat.donnees
+  const miens = d ? etat.messages.filter((m) => m.origine === 'iphone' && (!enLigne || !m.exporte)) : []
+  const completes = d ? etat.plages.filter((x) => x.fin) : []
+  const enCours = d ? etat.plages.length - completes.length : 0
+  const pointage = !!d && etat.pointageAEnvoyer
+  const options = etat.options.filter((o) => !o.exporte)
+  const heuresMoi = etat.mesHeures.filter((x) => x.fin && !x.exporte)
+  const aem = etat.aemRecues.filter((a) => !a.exporte)
+  if (!miens.length && !pointage && !options.length && !heuresMoi.length && !aem.length) return null
+  // Photos : seulement celles pas encore envoyées
+  const photos = {}
+  for (const m of miens) if (m.photo && !m.photoEnvoyee) photos[m.id] = cachePhotos.get(m.id) || (await lirePhoto(m.id))
+  const contenu = {
+    format: 'rg-jourj-retour',
+    version: 1,
+    projet: d ? d.projet : null,
+    jour: d ? d.jour : null,
+    exporteLe: new Date().toISOString(),
+    messages: miens.map(({ id, quand, service, severite, texte, cree }) => ({ id, quand, service, severite, texte, cree, ...(photos[id] ? { photo: photos[id] } : {}) })),
+    pointage: pointage ? { plages: completes, supprimees: etat.supprimees } : null,
+    options: options.map(({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree }) => ({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree })),
+    mesHeures: heuresMoi.map(({ id, jour, debut, fin, pauseMin, employeur, projetId, note }) => ({ id, jour, debut, fin, pauseMin, employeur, projetId, note })),
+    aemRecues: aem.map((a) => a.id),
+  }
+  const nbHeures = pointage ? completes.length : 0
+  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : ''].filter(Boolean).join(', ')
+  const marquer = () => {
+    for (const m of miens) m.exporte = true
+    for (const o of options) o.exporte = true
+    for (const x of heuresMoi) x.exporte = true
+    for (const a of aem) a.exporte = true
+    for (const m of miens) if (photos[m.id]) m.photoEnvoyee = true
+    if (pointage && !enCours) etat.pointageAEnvoyer = false
+  }
+  return { contenu, marquer, resume, enCours, options }
+}
+function apresEnvoi() {
+  sauver()
+  if (etat.donnees) {
+    afficherMessages()
+    afficherHeures()
+  }
+  afficherDispos()
+}
+
+// Envoi par AirDrop (fichier)
+async function synchroniser() {
+  const r = await preparerRetour()
+  if (!r) return toast("Rien à envoyer : aucun message, pointage, option ni heure saisi sur l'iPhone.")
+  if (r.enCours && !confirm(`${r.enCours} pointage(s) sans heure de départ ne seront pas envoyés. Continuer ?`)) return
+  const d = etat.donnees
+  const propre = (d ? d.projet.nom : 'Dispos').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w() -]+/g, '-').replace(/-+/g, '-').trim()
+  const nom = `RG iPhone - ${propre} - ${isoMaintenant().replace('T', ' ').replace(':', 'h')}.json`
+  const fichier = new File([JSON.stringify(r.contenu, null, 1)], nom, { type: 'application/json' })
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+      await navigator.share({ files: [fichier], title: 'RGtool Jour J' })
+    } else {
+      const a = el('a', { href: URL.createObjectURL(fichier), download: nom })
+      document.body.append(a)
+      a.click()
+      a.remove()
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return // partage annulé
+    return toast("Partage impossible : " + (e.message || e))
+  }
+  r.marquer()
+  apresEnvoi()
+  toast(`Envoyé : ${r.resume}. Sur le Mac : Importer depuis l'iPhone (${r.options.length && !d ? 'Bureau → Prospection' : 'Main courante, Pointage ou Bureau'}).`)
+}
+
+// ---------- Synchronisation en ligne (boîte d'échange chiffrée, voir RG → Paramètres) ----------
+const texteUtf8 = new TextEncoder()
+const enBase64 = (u8) => {
+  let s = ''
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+const deBase64 = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0))
+const enHex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('')
+const sha256 = (t) => crypto.subtle.digest('SHA-256', texteUtf8.encode(t))
+const cleDe = async (secret) => crypto.subtle.importKey('raw', await sha256('rg-enc:' + secret), 'AES-GCM', false, ['encrypt', 'decrypt'])
+async function chiffrer(secret, objet) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cleDe(secret), texteUtf8.encode(JSON.stringify(objet))))
+  const tout = new Uint8Array(12 + ct.length)
+  tout.set(iv)
+  tout.set(ct, 12)
+  return 'rg1:' + enBase64(tout)
+}
+async function dechiffrer(secret, contenu) {
+  const tout = deBase64(String(contenu).slice(4))
+  const clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: tout.subarray(0, 12) }, await cleDe(secret), tout.subarray(12))
+  return JSON.parse(new TextDecoder().decode(clair))
+}
+async function appelRelais(params, corps) {
+  const r = etat.relais
+  let rep
+  try {
+    rep = await fetch(r.url.replace(/\/+$/, '') + '/index.php?' + new URLSearchParams(params), { method: corps === undefined ? 'GET' : 'POST', headers: { 'X-RG-Jeton': enHex(await sha256('rg-auth:' + r.secret)) }, body: corps, cache: 'no-store' })
+  } catch (e) {
+    throw new Error('Pas de connexion au serveur')
+  }
+  const d = await rep.json().catch(() => ({}))
+  if (rep.status === 401) throw new Error('Clé refusée : réassociez l’iPhone depuis RG')
+  if (rep.status === 429) throw new Error('Serveur : trop d’essais refusés depuis ce réseau, réessayez dans 1 h')
+  if (!rep.ok) throw new Error(d.erreur || `Erreur serveur ${rep.status}`)
+  return d
+}
+function associer(r) {
+  if (!r || !r.url || !r.secret) return
+  if (etat.relais && etat.relais.url === r.url && etat.relais.secret === r.secret) return
+  etat.relais = { url: r.url, secret: r.secret }
+  etat.revs = {}
+  etat.relaisEtat = { derniere: '', erreur: '' }
+  sauver()
+  toast('Synchronisation en ligne activée avec RG')
+  setTimeout(() => tourEnLigne(), 500)
+}
+let tourEnCours = false
+let dernierEnvoi = ''
+async function tourEnLigne(manuel = false) {
+  if (!etat.relais || tourEnCours || !navigator.onLine) {
+    if (manuel && !navigator.onLine) toast('Pas de réseau : envoi au retour de la connexion')
+    return majPastille()
+  }
+  tourEnCours = true
+  majPastille()
+  let recu = false
+  try {
+    const { fichiers = {} } = await appelRelais({})
+    // Signale au Mac que cet iPhone est associé (RG cesse alors d'ouvrir AirDrop à chaque envoi)
+    if (!fichiers.iphone) await appelRelais({ f: 'iphone' }, await chiffrer(etat.relais.secret, { associe: new Date().toISOString(), version: VERSION_APP }))
+    for (const nom of ['dispos', 'jourj']) {
+      if (!fichiers[nom] || fichiers[nom] === etat.revs[nom]) continue
+      const lu = await appelRelais({ f: nom })
+      const d = await dechiffrer(etat.relais.secret, lu.data)
+      const ok = nom === 'dispos' ? chargerDispos(d, true) : appliquerJournee(d, true)
+      if (ok !== false) {
+        etat.revs[nom] = lu.rev
+        recu = true
+      }
+    }
+    const r = await preparerRetour(true)
+    if (r) {
+      const empreinte = JSON.stringify({ ...r.contenu, exporteLe: '' })
+      if (empreinte !== dernierEnvoi || manuel) {
+        await appelRelais({ f: 'retour-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, await chiffrer(etat.relais.secret, r.contenu))
+        dernierEnvoi = empreinte
+        r.marquer()
+        apresEnvoi()
+        if (manuel) toast(`Envoyé au Mac : ${r.resume}`)
+      }
+    } else if (manuel && !recu) toast('À jour : rien de nouveau')
+    etat.relaisEtat = { derniere: new Date().toISOString(), erreur: '' }
+  } catch (e) {
+    etat.relaisEtat = { ...(etat.relaisEtat || {}), erreur: e.message || String(e) }
+    if (manuel) toast(etat.relaisEtat.erreur)
+  } finally {
+    tourEnCours = false
+    sauverSansEnvoi()
+    majPastille()
+  }
+}
+function majPastille() {
+  const p = $('#pastille-relais')
+  if (!etat.relais) return (p.hidden = true)
+  p.hidden = false
+  const e = etat.relaisEtat || {}
+  p.className = 'pastille-relais ' + (tourEnCours ? 'encours' : e.erreur || !navigator.onLine ? 'erreur' : e.derniere ? 'ok' : '')
+  p.title = e.erreur || (e.derniere ? 'Synchronisé à ' + new Date(e.derniere).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'En ligne')
+}
+let minuterieEnvoi = null
+function planifierEnvoi() {
+  if (!etat.relais) return
+  clearTimeout(minuterieEnvoi)
+  minuterieEnvoi = setTimeout(() => tourEnLigne(), 1500)
+}
+
+// ---------- Affichage ----------
+const VUES = ['maintenant', 'main', 'heures', 'contacts', 'dispos']
+const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'contacts']
+let vue = 'maintenant'
+function changerVue(v) {
+  if (!etat.donnees && VUES_JOURNEE.includes(v)) v = 'dispos'
+  vue = v
+  document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v))
+  for (const id of VUES) $('#vue-' + id).hidden = id !== v
+  majTitre()
+  window.scrollTo(0, 0)
+}
+document.querySelectorAll('#onglets button').forEach((b) => b.addEventListener('click', () => changerVue(b.dataset.vue)))
+
+function majTitre() {
+  const d = etat.donnees
+  if (vue === 'dispos') {
+    $('#projet-nom').textContent = 'Mes dispos'
+    $('#jour-nom').textContent = etat.dispos ? `préparées le ${new Date(etat.dispos.genere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'aucun fichier « dispos » chargé'
+  } else if (d) {
+    $('#projet-nom').textContent = d.projet.nom
+    $('#jour-nom').textContent = d.titreJour
+  } else {
+    $('#projet-nom').textContent = 'RGtool Jour J'
+    $('#jour-nom').textContent = 'Aucune journée chargée'
+  }
+}
+function afficher() {
+  const d = etat.donnees
+  const dispos = !!(etat.dispos || etat.options.length || etat.disposOuvert)
+  $('#vue-vide').hidden = !!(d || dispos)
+  $('#onglets').hidden = !(d || dispos)
+  document.querySelectorAll('#onglets button').forEach((b) => (b.hidden = !d && VUES_JOURNEE.includes(b.dataset.vue)))
+  $('#version').textContent = `RGtool Jour J ${VERSION_APP}` + (d ? ` · journée préparée le ${new Date(d.genere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : '')
+  afficherDispos()
+  if (!d && !dispos) {
+    for (const id of VUES) $('#vue-' + id).hidden = true
+    majTitre()
+    return
+  }
+  changerVue(vue)
+  if (!d) return
+  afficherMaintenant()
+  afficherSaisie()
+  afficherMessages()
+  afficherHeures()
+  afficherContacts()
+}
+
+function afficherMaintenant() {
+  const d = etat.donnees
+  if (!d) return
+  const now = isoMaintenant()
+  const estAujourdhui = now.slice(0, 10) === d.jour
+  const passee = d.jour < now.slice(0, 10)
+  $('#journee-passee').hidden = !passee
+  if (passee) $('#journee-passee-titre').textContent = `Journée passée : ${d.titreJour}`
+  $('#horloge').textContent = now.slice(11, 16)
+  const etatEvt = (x) => (!estAujourdhui ? '' : x.fin <= now ? 'passe' : x.debut <= now ? 'encours' : '')
+  const encours = estAujourdhui ? d.deroule.filter((x) => etatEvt(x) === 'encours' && !x.repas) : []
+  const prochain = estAujourdhui ? d.deroule.find((x) => x.debut > now) : null
+  const c1 = $('#carte-encours')
+  c1.replaceChildren(el('div', { class: 'etiquette' }, 'En ce moment'))
+  if (!estAujourdhui) c1.append(el('div', { class: 'petit' }, `Journée du ${d.titreJour} (pas aujourd'hui).`))
+  else if (!encours.length) c1.append(el('div', { class: 'petit' }, "Pas d'événement en cours."))
+  for (const x of encours) c1.append(el('b', { class: 'grand' }, x.titre), el('div', { class: 'petit' }, `jusqu'à ${fin(x)}${x.lieu ? ' · ' + x.lieu : ''}`))
+  const c2 = $('#carte-prochain')
+  c2.hidden = !estAujourdhui
+  c2.replaceChildren(el('div', { class: 'etiquette' }, 'Prochain'))
+  if (prochain) {
+    const min = Math.round((new Date(prochain.debut) - new Date()) / 60000)
+    const dans = min < 60 ? `dans ${min} min` : `dans ${Math.floor(min / 60)} h${min % 60 ? ' ' + pad(min % 60) : ''}`
+    c2.append(el('div', { class: 'compte' }, dans), el('b', { class: 'grand' }, `${heure(prochain.debut)} — ${prochain.titre}`), el('div', { class: 'petit' }, [prochain.lieu, prochain.nb ? prochain.nb + ' pers.' : ''].filter(Boolean).join(' · ')))
+  } else c2.append(el('div', { class: 'petit' }, "Plus rien de prévu aujourd'hui."))
+  $('#deroule').replaceChildren(
+    ...(d.deroule.length ? d.deroule.map((x) =>
+      el('div', { class: `ligne ${etatEvt(x)} ${x.repas ? 'repas' : ''}` },
+        el('span', { class: 'h' }, `${heure(x.debut)} – ${fin(x)}`),
+        el('div', { class: 'corps' }, el('b', {}, x.titre), el('div', { class: 'petit' }, [x.lieu, x.nb ? x.nb + ' pers.' : ''].filter(Boolean).join(' · ')), x.notes ? el('div', { class: 'petit' }, x.notes) : null),
+      ),
+    ) : [el('div', { class: 'vide' }, 'Rien au planning.')]),
+  )
+}
+
+const severite = (v) => (etat.donnees?.severites || []).find((s) => s.v === v) || { v, label: v, couleur: '#546e7a' }
+const icone = (nom) => (etat.donnees?.services || []).find((s) => s.nom === nom)?.icone || '📝'
+
+function afficherSaisie() {
+  const d = etat.donnees
+  $('#services').replaceChildren(
+    ...d.services.map((s) =>
+      el('button', { type: 'button', class: 'service' + (etat.service === s.nom ? ' actif' : ''), onclick: () => { etat.service = s.nom; sauver(); afficherSaisie() } },
+        el('span', { class: 'ico' }, s.icone), s.nom),
+    ),
+  )
+  $('#severites').replaceChildren(
+    ...d.severites.map((s) =>
+      el('button', { type: 'button', class: 'sev' + (etat.severite === s.v ? ' actif' : ''), style: `--c:${s.couleur}`, onclick: () => { etat.severite = s.v; afficherSaisie() } }, s.label),
+    ),
+  )
+}
+$('#saisie').addEventListener('submit', (ev) => {
+  ev.preventDefault()
+  const texte = $('#texte').value.trim() || (photoEnAttente ? 'Photo' : '')
+  if (!texte || !etat.donnees) return
+  const id = nouvelId()
+  const m = { id, quand: isoMaintenant(), service: etat.service, severite: etat.severite, texte, cree: new Date().toISOString(), origine: 'iphone', exporte: false }
+  if (photoEnAttente) {
+    m.photo = true
+    cachePhotos.set(id, photoEnAttente)
+    ecrirePhoto(id, photoEnAttente).catch(() => toast("Photo non enregistrée sur l'iPhone"))
+    retirerPhoto()
+  }
+  etat.messages.push(m)
+  etat.severite = 'info'
+  sauver()
+  $('#texte').value = ''
+  $('#texte').blur()
+  afficherSaisie()
+  afficherMessages()
+  toast('Message ajouté')
+})
+
+let photoEnAttente = null
+function retirerPhoto() {
+  photoEnAttente = null
+  $('#photo-apercu').hidden = true
+}
+$('#photo').addEventListener('change', async (ev) => {
+  const f = ev.target.files?.[0]
+  ev.target.value = ''
+  if (!f) return
+  try {
+    photoEnAttente = await reduirePhoto(f)
+    $('#photo-apercu img').src = photoEnAttente
+    $('#photo-apercu').hidden = false
+  } catch (e) {
+    toast('Photo illisible')
+  }
+})
+$('#photo-retirer').addEventListener('click', retirerPhoto)
+function imagePhoto(m) {
+  const img = el('img', { class: 'msg-photo', alt: 'Photo' })
+  const mettre = (d) => d && (img.src = d)
+  if (cachePhotos.has(m.id)) mettre(cachePhotos.get(m.id))
+  else lirePhoto(m.id).then((d) => { if (d) { cachePhotos.set(m.id, d); mettre(d) } })
+  return img
+}
+
+function afficherMessages() {
+  const liste = [...etat.messages].sort((a, b) => b.quand.localeCompare(a.quand) || (b.cree || '').localeCompare(a.cree || ''))
+  const aEnvoyer = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte).length
+  $('#a-envoyer').textContent = aEnvoyer ? `${aEnvoyer} à envoyer au Mac (menu ⋯ → Sync)` : ''
+  $('#messages').replaceChildren(
+    ...(liste.length ? liste.map((m) => {
+      const s = severite(m.severite)
+      return el('div', { class: 'ligne message', style: `--c:${s.couleur}` },
+        el('span', { class: 'h' }, heure(m.quand)),
+        el('span', { class: 'ico' }, icone(m.service)),
+        el('div', { class: 'corps' },
+          el('div', {}, el('span', { class: 'pastille' }, s.label), el('span', { class: 'petit' }, m.service), m.origine === 'iphone' && !m.exporte ? el('span', { class: 'non-envoye' }, ' ● à envoyer') : null),
+          el('div', { class: 'txt' }, m.texte),
+          m.photo && m.origine === 'iphone' ? imagePhoto(m) : null,
+        ),
+        m.origine === 'iphone' ? el('button', { class: 'suppr', 'aria-label': 'Supprimer', onclick: () => supprimer(m) }, '✕') : null,
+      )
+    }) : [el('div', { class: 'vide' }, 'Aucun message pour cette journée.')]),
+  )
+}
+function supprimer(m) {
+  if (!confirm(m.exporte ? 'Supprimer ce message ? (Déjà envoyé au Mac : il restera dans RG.)' : 'Supprimer ce message ?')) return
+  etat.messages = etat.messages.filter((x) => x.id !== m.id)
+  sauver()
+  nettoyerPhotos()
+  afficherMessages()
+}
+
+// ---------- Heures réelles (personnel embauché) ----------
+// plage : { id, personneId, debut, fin ('' = en cours), pauseMin, evenementId, note } — même format que RG
+const duree = (x) => (x.debut && x.fin && x.fin > x.debut ? (new Date(x.fin) - new Date(x.debut)) / 3600000 - (Number(x.pauseMin) || 0) / 60 : 0)
+const fmtH = (h) => {
+  const m = Math.round(Math.abs(h) * 60)
+  return `${Math.floor(m / 60)} h${m % 60 ? ' ' + pad(m % 60) : ''}`
+}
+const lendemain = (iso) => {
+  const d = new Date(iso.slice(0, 10) + 'T12:00')
+  d.setDate(d.getDate() + 1)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+// Heure de fin (HH:MM) → ISO ; avant le début = le lendemain
+const finDepuisHeure = (debut, hhmm) => (hhmm >= debut.slice(11, 16) ? debut.slice(0, 10) : lendemain(debut)) + 'T' + hhmm
+// « Maintenant » ramené au jour préparé (si l'iPhone sert un autre jour, on garde l'heure)
+const maintenantDuJour = () => {
+  const now = isoMaintenant()
+  const d = etat.donnees.jour
+  return now.slice(0, 10) === d || now.slice(0, 10) === lendemain(d + 'T00:00') ? now : d + now.slice(10)
+}
+const plagesDe = (pid) => etat.plages.filter((x) => x.personneId === pid).sort((a, b) => a.debut.localeCompare(b.debut))
+function modifie() {
+  etat.pointageAEnvoyer = true
+  sauver()
+  afficherHeures()
+}
+function depuisPrevu(p) {
+  for (const e of p.prevu) etat.plages.push({ id: nouvelId('ptg'), personneId: p.id, debut: e.debut, fin: e.fin, pauseMin: 0, evenementId: e.id, note: '' })
+}
+function arrivee(p) {
+  etat.plages.push({ id: nouvelId('ptg'), personneId: p.id, debut: maintenantDuJour(), fin: '', pauseMin: 0, evenementId: '', note: '' })
+  modifie()
+  toast(`Arrivée de ${p.nom} à ${maintenantDuJour().slice(11, 16)}`)
+}
+function depart(x, p) {
+  x.fin = finDepuisHeure(x.debut, maintenantDuJour().slice(11, 16))
+  modifie()
+  toast(`Départ de ${p.nom} à ${x.fin.slice(11, 16)} (${fmtH(duree(x))})`)
+}
+function supprimerPlage(x) {
+  if (!confirm(`Supprimer cette plage (${x.debut.slice(11, 16)}${x.fin ? '–' + x.fin.slice(11, 16) : ', en cours'}) ?`)) return
+  etat.plages = etat.plages.filter((y) => y.id !== x.id)
+  etat.supprimees.push(x.id)
+  modifie()
+}
+function afficherHeures() {
+  const d = etat.donnees
+  if (!d) return
+  const equipe = d.pointage?.equipe || []
+  const max = Number(d.pointage?.dureeMaxJourHeures) || 10
+  const lignes = equipe.map((p) => {
+    const pl = plagesDe(p.id)
+    const hPrevu = p.prevu.reduce((t, e) => t + duree(e), 0)
+    const hReel = pl.reduce((t, x) => t + duree(x), 0)
+    const ouverte = pl.find((x) => !x.fin)
+    const heureInput = (valeur, label, onchange) => el('input', { type: 'time', value: valeur, 'aria-label': label, onchange })
+    return el('div', { class: 'carte pointe' + (ouverte ? ' ouverte' : '') },
+      el('div', { class: 'tete' },
+        el('div', { class: 'corps' }, el('b', {}, p.nom), ' ', el('span', { class: 'petit' }, p.role),
+          el('div', { class: 'petit' }, p.prevu.length ? 'Prévu ' + p.prevu.map((e) => `${heure(e.debut)}–${heure(e.fin)}`).join(', ') + ` · ${fmtH(hPrevu)}` : 'Non convoqué au planning')),
+        el('div', { class: 'total' }, pl.length ? el('b', {}, fmtH(hReel)) : el('span', { class: 'petit' }, '—'),
+          pl.length && p.prevu.length ? el('div', { class: 'petit ecart' }, Math.abs(hReel - hPrevu) < 1 / 120 ? '= prévu' : (hReel > hPrevu ? '+' : '−') + fmtH(hReel - hPrevu)) : null),
+      ),
+      ...pl.map((x) =>
+        el('div', { class: 'plage' },
+          heureInput(x.debut.slice(11, 16), 'Arrivée', (ev) => {
+            if (!ev.target.value) return
+            const finH = x.fin && x.fin.slice(11, 16)
+            x.debut = x.debut.slice(0, 10) + 'T' + ev.target.value
+            if (finH) x.fin = finDepuisHeure(x.debut, finH)
+            modifie()
+          }),
+          el('span', {}, '–'),
+          x.fin
+            ? heureInput(x.fin.slice(11, 16), 'Départ', (ev) => { if (ev.target.value) { x.fin = finDepuisHeure(x.debut, ev.target.value); modifie() } })
+            : el('button', { type: 'button', class: 'mini principal', onclick: () => depart(x, p) }, 'Départ'),
+          x.fin && x.fin.slice(0, 10) > x.debut.slice(0, 10) ? el('span', { class: 'petit' }, '+1') : null,
+          el('button', { type: 'button', class: 'suppr-plage', 'aria-label': 'Supprimer la plage', onclick: () => supprimerPlage(x) }, '✕'),
+          el('label', { class: 'pause' }, el('input', { type: 'number', inputmode: 'numeric', min: '0', step: '5', value: x.pauseMin || 0, 'aria-label': 'Pause (min)', onchange: (ev) => { x.pauseMin = Math.max(0, Number(ev.target.value) || 0); modifie() } }), el('span', { class: 'petit' }, 'min')),
+        ),
+      ),
+      hReel > max ? el('div', { class: 'alerte' }, `⚠ ${fmtH(hReel)} : plus de ${max} h dans la journée`) : null,
+      el('div', { class: 'actions' },
+        !ouverte ? el('button', { type: 'button', class: 'mini', onclick: () => arrivee(p) }, '▶ Arrivée') : null,
+        !pl.length && p.prevu.length ? el('button', { type: 'button', class: 'mini', onclick: () => { depuisPrevu(p); modifie() } }, '= prévu') : null,
+      ),
+    )
+  })
+  const sansPlage = equipe.filter((p) => p.prevu.length && !plagesDe(p.id).length)
+  $('#heures-etat').textContent = etat.pointageAEnvoyer ? '● à envoyer au Mac (menu ⋯ → Sync)' : ''
+  $('#btn-tous-prevu').hidden = !sansPlage.length
+  $('#heures').replaceChildren(...(lignes.length ? lignes : [el('div', { class: 'vide' }, "Personne de l'équipe embauchée ce jour-là.")]))
+}
+$('#btn-tous-prevu').addEventListener('click', () => {
+  const l = (etat.donnees.pointage?.equipe || []).filter((p) => p.prevu.length && !plagesDe(p.id).length)
+  if (!l.length) return
+  l.forEach(depuisPrevu)
+  modifie()
+  toast(`${l.length} personne(s) pointée(s) d'après le prévu : corrigez les écarts`)
+})
+
+function afficherContacts() {
+  const d = etat.donnees
+  const groupes = new Map()
+  for (const p of d.presents) {
+    if (!groupes.has(p.groupe)) groupes.set(p.groupe, [])
+    groupes.get(p.groupe).push(p)
+  }
+  const now = isoMaintenant()
+  const estAujourdhui = now.slice(0, 10) === d.jour
+  $('#presents').replaceChildren(
+    ...(d.presents.length ? [...groupes].flatMap(([g, l]) => [
+      el('div', { class: 'groupe' }, g),
+      ...l.map((p) =>
+        el('div', { class: 'ligne personne' + (estAujourdhui && p.fin <= now ? ' passe' : '') },
+          el('div', { class: 'corps' }, el('b', {}, p.nom), ' ', el('span', { class: 'petit' }, p.role), el('div', { class: 'petit' }, `${heure(p.debut)} – ${fin(p)}${p.regime ? ' · ' + p.regime : ''}`)),
+          p.tel ? el('a', { class: 'tel', href: telLien(p.tel) }, p.tel) : null,
+        ),
+      ),
+    ]) : [el('div', { class: 'vide' }, 'Personne de convoqué.')]),
+  )
+  const blocs = []
+  for (const l of d.lieux) {
+    blocs.push(el('div', { class: 'groupe' }, l.nom), el('div', { class: 'petit', style: 'margin:0 4px 4px' }, l.adresse || ''))
+    for (const c of l.contacts) blocs.push(contact(c.nom, c.fonction, c.tel))
+  }
+  if (d.production.length) {
+    blocs.push(el('div', { class: 'groupe' }, 'Production'))
+    for (const c of d.production) blocs.push(contact(c.nom, c.fonction, c.tel))
+  }
+  if (d.compagnies.length) {
+    blocs.push(el('div', { class: 'groupe' }, 'Compagnies'))
+    for (const c of d.compagnies) blocs.push(contact(c.referent ? `${c.nom} — ${c.referent}` : c.nom, c.role, c.tel))
+  }
+  $('#contacts').replaceChildren(...(blocs.length ? blocs : [el('div', { class: 'vide' }, 'Aucun contact.')]))
+  $('#regie').textContent = d.regie?.nom ? `Régie générale : ${d.regie.nom}${d.regie.tel ? ' · ' + d.regie.tel : ''}` : ''
+}
+const contact = (nom, fonction, tel) =>
+  el('div', { class: 'ligne personne' },
+    el('div', { class: 'corps' }, el('b', {}, nom), ' ', el('span', { class: 'petit' }, fonction || '')),
+    tel ? el('a', { class: 'tel', href: telLien(tel) }, tel) : null,
+  )
+
+// ---------- Dispos : mes occupations, bilan intermittence, options, mes heures ----------
+const isoJour = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const plusJours = (iso, n) => {
+  const d = new Date(iso + 'T12:00')
+  d.setDate(d.getDate() + n)
+  return isoJour(d)
+}
+const ecartJours = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 86400000)
+const fmtJour = (iso, opts = { weekday: 'long', day: 'numeric', month: 'long' }) => {
+  const s = new Date(iso + 'T12:00').toLocaleDateString('fr-FR', opts)
+  return s[0].toUpperCase() + s.slice(1)
+}
+const GENRES = {
+  convocation: { label: 'Convoqué', couleur: '#b8452f', dur: true },
+  projet: { label: 'Projet', couleur: '#b8452f', dur: true },
+  contrat: { label: 'Contrat', couleur: '#b8452f', dur: true },
+  confirme: { label: 'Confirmé', couleur: '#2e7d4f', dur: true },
+  option: { label: 'Option', couleur: '#b7791f' },
+  locale: { label: 'Option (iPhone)', couleur: '#b7791f' },
+  rdv: { label: 'Rendez-vous', couleur: '#1f5fa8' },
+  perso: { label: 'Perso', couleur: '#546e7a' },
+}
+const STATUTS = { option: 'Option', confirmee: 'Confirmée', levee: 'Levée' }
+let moisAffiche = isoJour().slice(0, 7)
+let jourChoisi = isoJour()
+
+function chargerDispos(d, auto = false) {
+  // Ce qui est déjà passé au Mac et revenu dans le fichier n'est plus gardé ici
+  // Option déjà envoyée : retirée d'ici si le Mac l'affiche lui-même, la connaît (piste confirmée, sans suite…)
+  // ou l'a supprimée ; gardée tant que le Mac ne l'a pas encore importée
+  const revenues = new Set((d.items || []).map((x) => x.oppId).filter(Boolean))
+  const connues = new Set([...(d.pistes || []), ...(d.pistesSupprimees || [])])
+  etat.options = etat.options.filter((o) => !(o.exporte && (revenues.has(o.id) || connues.has(o.id) || o.statut === 'levee' || o.origine === 'mac')))
+  const aemConnues = new Set((d.aem || []).map((a) => a.id))
+  etat.aemRecues = etat.aemRecues.filter((a) => !a.exporte || aemConnues.has(a.id))
+  const premiere = !etat.dispos
+  etat.dispos = d
+  etat.disposOuvert = true
+  sauver()
+  if (auto) {
+    if (premiere) toast('Dispos reçues du Mac')
+    return rafraichir()
+  }
+  fermerMenu()
+  vue = 'dispos'
+  toast(`Dispos chargées : ${d.items.length} occupation(s) sur 13 mois`)
+  afficher()
+}
+
+// Occupations = fichier du Mac + options posées ou modifiées ici (une option du Mac modifiée ici remplace celle du fichier)
+function occupations() {
+  const remplacees = new Set(etat.options.filter((o) => o.origine === 'mac').map((o) => o.id + '|' + o.dateId))
+  const l = (etat.dispos?.items || []).filter((x) => !(x.oppId && remplacees.has(x.oppId + '|' + x.dateId))).map((x) => ({ ...x }))
+  for (const o of etat.options) {
+    if (o.statut === 'levee') continue
+    l.push({ genre: o.statut === 'confirmee' ? 'confirme' : 'locale', debut: o.debut, fin: o.fin || o.debut, titre: o.libelle || o.organisme || 'Option', detail: [o.organisme, o.contact, o.tel].filter(Boolean).join(' · '), option: o })
+  }
+  return l
+}
+const duJour = (l, j) => l.filter((x) => x.debut <= j && (x.fin || x.debut) >= j)
+const ordre = (x) => (GENRES[x.genre]?.dur ? 0 : x.genre === 'option' || x.genre === 'locale' ? 1 : 2)
+const periode = (d, f) => (f && f !== d ? `du ${fmtJour(d, { day: 'numeric', month: 'short' })} au ${fmtJour(f, { day: 'numeric', month: 'short' })}` : fmtJour(d, { weekday: 'short', day: 'numeric', month: 'short' }))
+const periodeLongue = (d, f) => (f && f !== d ? `du ${fmtJour(d, { day: 'numeric', month: 'long' })} au ${fmtJour(f, { day: 'numeric', month: 'long' })}` : `le ${fmtJour(d, { weekday: 'long', day: 'numeric', month: 'long' }).toLowerCase()}`)
+
+function afficherDispos() {
+  const l = occupations()
+  const auj = isoJour()
+  // Fichier ancien
+  const vieux = $('#dispos-vieux')
+  const age = etat.dispos ? ecartJours(etat.dispos.genere.slice(0, 10), auj) : 0
+  vieux.hidden = !(etat.dispos && age > 7)
+  if (!vieux.hidden) vieux.replaceChildren(el('b', {}, `Dispos d'il y a ${age} jours`), el('div', { class: 'petit' }, `Préparées le ${fmtJour(etat.dispos.genere.slice(0, 10), { day: 'numeric', month: 'long' })} : ce qui a changé depuis (projets, rendez-vous, calendriers) n'apparaît pas. Sur le Mac : Bureau → Intermittence → 📱 Mes dispos → iPhone.`))
+  afficherInter(auj)
+  // Calendrier du mois
+  const [a, m] = moisAffiche.split('-').map(Number)
+  const premier = `${moisAffiche}-01`
+  const nbJours = new Date(a, m, 0).getDate()
+  const decalage = (new Date(premier + 'T12:00').getDay() + 6) % 7
+  $('#mois-titre').textContent = new Date(premier + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  const cels = []
+  for (let i = 0; i < decalage; i++) cels.push(el('span', { class: 'jour-cel hors' }))
+  for (let n = 1; n <= nbJours; n++) {
+    const j = `${moisAffiche}-${pad(n)}`
+    const x = duJour(l, j)
+    const cls = ['jour-cel']
+    if (j < auj) cls.push('passe')
+    if (j === auj) cls.push('aujourdhui')
+    if (j === jourChoisi) cls.push('choisi')
+    if (x.some((y) => GENRES[y.genre]?.dur)) cls.push('occupe')
+    if (x.some((y) => y.genre === 'option' || y.genre === 'locale')) cls.push('option')
+    const rdv = x.some((y) => y.genre === 'rdv' || y.genre === 'perso')
+    cels.push(el('button', { type: 'button', class: cls.join(' '), 'aria-label': fmtJour(j), onclick: () => { jourChoisi = j; afficherDispos() } }, String(n), rdv ? el('span', { class: 'point' }) : null))
+  }
+  $('#grille').replaceChildren(...cels)
+  // Détail du jour choisi
+  $('#jour-titre').textContent = fmtJour(jourChoisi)
+  const x = duJour(l, jourChoisi).sort((p, q) => ordre(p) - ordre(q))
+  $('#jour-detail').replaceChildren(...(x.length ? x.map(ligneOccupation) : [el('div', { class: 'carte libre' }, '✓ Libre')]))
+  // Options saisies ou modifiées ici
+  const aEnvoyer = etat.options.filter((o) => !o.exporte).length
+  $('#options-etat').textContent = aEnvoyer ? `● ${aEnvoyer} à envoyer (⋯ → Sync)` : ''
+  $('#options').replaceChildren(
+    ...(etat.options.length
+      ? [...etat.options].sort((p, q) => p.debut.localeCompare(q.debut)).map(ligneOption)
+      : [el('div', { class: 'petit', style: 'margin:0 4px' }, 'Aucune. « Poser une option » pendant un appel : elle partira au Mac au prochain Sync.')]),
+  )
+  afficherMesHeures()
+  $('#dispos-info').textContent = !etat.dispos
+    ? "Pour voir vos occupations ici : sur le Mac, Bureau → Intermittence → « Mes dispos → iPhone », puis ouvrez le fichier ici (⋯ → Charger un fichier RG)."
+    : etat.dispos.moiDansAnnuaire ? '' : "Vos convocations jour par jour n'apparaissent pas : sur le Mac, choisissez « Moi dans l'annuaire » (Bureau → Intermittence)."
+}
+
+function afficherInter(auj) {
+  const it = etat.dispos?.intermittence
+  const carte = $('#dispo-inter')
+  const recues = new Set(etat.aemRecues.map((a) => a.id))
+  const aem = (etat.dispos?.aem || []).filter((a) => !recues.has(a.id))
+  carte.hidden = !it && !aem.length
+  if (carte.hidden) return
+  const enfants = [el('div', { class: 'etiquette' }, 'Intermittence')]
+  if (it) {
+    const manque = Math.max(0, it.seuil - it.total)
+    const pct = (h) => Math.min(100, (h / it.seuil) * 100)
+    const jours = it.dateAnniversaire ? ecartJours(auj, it.dateAnniversaire) : null
+    carte.className = 'carte inter' + (manque ? '' : ' ok')
+    enfants.push(
+      el('div', { class: 'chiffres' }, el('b', {}, fmtH(it.total)), el('span', { class: 'petit' }, `/ ${it.seuil} h`), manque ? null : el('span', { class: 'petit' }, ' ✓ seuil atteint')),
+      el('div', { class: 'jauge' }, el('div', { class: 'acquis', style: `width:${pct(it.acquis)}%` }), el('div', { class: 'prevu', style: `width:${Math.max(0, pct(it.total) - pct(it.acquis))}%` })),
+      el('div', { class: 'petit' }, `${fmtH(it.acquis)} acquises${it.prevu ? ` · ${fmtH(it.prevu)} prévues` : ''}`),
+    )
+    if (manque) enfants.push(el('div', { class: 'petit' }, el('b', {}, `Il manque ${fmtH(manque)}`), it.dateAnniversaire ? ` avant le ${fmtJour(it.dateAnniversaire, { day: 'numeric', month: 'long', year: 'numeric' })}${jours !== null ? ` (dans ${jours} j)` : ''}` : ' sur les 12 derniers mois'))
+  }
+  if (aem.length) {
+    enfants.push(el('div', { class: 'aem' },
+      el('div', { class: 'etiquette', style: 'color:#b7791f' }, `⚠ ${aem.length} AEM à réclamer`),
+      ...aem.map((a) => el('div', { class: 'aem-ligne' },
+        el('span', {}, el('b', {}, a.employeur), ` · fini le ${fmtJour(a.fin, { day: 'numeric', month: 'short' })}`),
+        el('button', { type: 'button', class: 'mini', onclick: () => { etat.aemRecues.push({ id: a.id, exporte: false }); sauver(); afficher(); toast('AEM notée reçue : envoyez au Mac (⋯ → Sync)') } }, 'Reçue ✓'),
+      )),
+    ))
+  }
+  carte.replaceChildren(...enfants)
+}
+
+function ligneOccupation(x) {
+  const g = GENRES[x.genre] || GENRES.perso
+  // Option venue du Mac (piste du Bureau) : modifiable ici (dates, confirmée, levée)
+  const modifiable = x.oppId && x.genre === 'option'
+  return el('div', { class: 'ligne occ', style: `--c:${g.couleur}` },
+    el('div', { class: 'corps' },
+      el('div', { class: 'genre' }, g.label + (x.horaires ? ' · ' + x.horaires : '')),
+      el('b', {}, x.titre),
+      x.detail ? el('div', { class: 'petit' }, x.detail) : null,
+      x.fin && x.fin !== x.debut ? el('div', { class: 'petit' }, periode(x.debut, x.fin)) : null,
+    ),
+    x.option ? el('button', { type: 'button', class: 'mini', onclick: () => ouvrirOption(null, x.option) }, 'Modifier') : null,
+    modifiable ? el('button', { type: 'button', class: 'mini', onclick: () => ouvrirOption(null, { id: x.oppId, dateId: x.dateId, origine: 'mac', statut: 'option', debut: x.debut, fin: x.fin, organisme: x.organisme || '', libelle: x.libelle || x.titre, contact: '', tel: '', notes: '' }, true) }, 'Modifier') : null,
+  )
+}
+
+// SMS pré-rempli selon le statut de l'option
+function texteSms(o) {
+  const nom = etat.dispos?.nom || ''
+  const bonjour = `Bonjour${o.contact ? ' ' + o.contact.split(' ')[0] : ''},`
+  const quoi = o.libelle ? ` pour ${o.libelle}` : ''
+  const p = periodeLongue(o.debut, o.fin)
+  const t = o.statut === 'confirmee'
+    ? `${bonjour} je vous confirme ma venue ${p}${quoi}. Pouvez-vous m'envoyer le contrat et les infos pratiques ?`
+    : o.statut === 'levee'
+      ? `${bonjour} je dois malheureusement lever l'option ${p}${quoi}. Désolé, au plaisir de travailler ensemble une prochaine fois.`
+      : `${bonjour} suite à notre appel, je pose une option ${p}${quoi}. Tenez-moi au courant pour la confirmation.`
+  return t + (nom ? ` ${nom}` : '')
+}
+const smsLien = (o) => `sms:${String(o.tel || '').replace(/[^\d+]/g, '')}&body=${encodeURIComponent(texteSms(o))}`
+
+function ligneOption(o) {
+  const statut = o.statut || 'option'
+  return el('div', { class: 'ligne occ' + (statut === 'levee' ? ' levee' : ''), style: `--c:${statut === 'confirmee' ? '#2e7d4f' : statut === 'levee' ? '#7a8793' : '#b7791f'}` },
+    el('div', { class: 'corps', onclick: () => ouvrirOption(null, o) },
+      el('div', { class: 'genre' }, `${STATUTS[statut]}${o.origine === 'mac' ? ' · piste du Mac' : ''} · ${o.exporte ? 'envoyée' : 'à envoyer'}`),
+      el('b', {}, o.libelle || o.organisme || 'Option'),
+      el('div', { class: 'petit' }, periode(o.debut, o.fin) + (o.organisme && o.libelle ? ' · ' + o.organisme : '')),
+      o.contact || o.tel ? el('div', { class: 'petit' }, [o.contact, o.tel].filter(Boolean).join(' · ')) : null,
+    ),
+    el('div', { class: 'boutons-occ' },
+      o.tel ? el('a', { href: telLien(o.tel), 'aria-label': 'Appeler' }, '☎︎') : null,
+      o.tel ? el('a', { href: smsLien(o), 'aria-label': 'SMS' }, '💬') : null,
+      el('button', { type: 'button', 'aria-label': 'Modifier', onclick: () => ouvrirOption(null, o) }, '✎'),
+    ),
+  )
+}
+
+$('#mois-prec').addEventListener('click', () => changerMois(-1))
+$('#mois-suiv').addEventListener('click', () => changerMois(1))
+function changerMois(n) {
+  const [a, m] = moisAffiche.split('-').map(Number)
+  const d = new Date(a, m - 1 + n, 1, 12)
+  moisAffiche = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+  afficherDispos()
+}
+// Balayage gauche / droite sur le calendrier
+let toucheX = null
+$('#grille').addEventListener('touchstart', (e) => (toucheX = e.touches[0].clientX), { passive: true })
+$('#grille').addEventListener('touchend', (e) => {
+  if (toucheX === null) return
+  const dx = e.changedTouches[0].clientX - toucheX
+  toucheX = null
+  if (Math.abs(dx) > 60) changerMois(dx < 0 ? 1 : -1)
+})
+$('#btn-ouvrir-dispos').addEventListener('click', () => {
+  etat.disposOuvert = true
+  sauver()
+  vue = 'dispos'
+  afficher()
+})
+
+// --- Poser / modifier une option ---
+let optionEditee = null // option existante (ou copie d'une option du Mac) en cours de modification
+let statutChoisi = 'option'
+function ouvrirOption(debut, o = null, nouvelleDepuisMac = false) {
+  $('#form-option').reset()
+  optionEditee = o ? { o, nouvelleDepuisMac } : null
+  statutChoisi = o?.statut || 'option'
+  $('#opt-titre').textContent = o ? (o.origine === 'mac' ? 'Option (piste du Mac)' : "Modifier l'option") : 'Poser une option'
+  $('#opt-statut').hidden = !o
+  document.querySelectorAll('.opt-local').forEach((n) => (n.hidden = o?.origine === 'mac'))
+  $('#opt-debut').value = o ? o.debut : debut || jourChoisi
+  $('#opt-fin').value = o ? o.fin || o.debut : debut || jourChoisi
+  if (o) for (const k of ['organisme', 'libelle', 'contact', 'tel', 'notes']) $('#opt-' + k).value = o[k] || ''
+  majStatut()
+  majConflits()
+  $('#feuille-option').hidden = false
+}
+function majStatut() {
+  document.querySelectorAll('#opt-statut .sev').forEach((b) => b.classList.toggle('actif', b.dataset.statut === statutChoisi))
+}
+document.querySelectorAll('#opt-statut .sev').forEach((b) => b.addEventListener('click', () => { statutChoisi = b.dataset.statut; majStatut() }))
+function majConflits() {
+  const d = $('#opt-debut').value
+  let f = $('#opt-fin').value
+  const zone = $('#opt-conflits')
+  if (!d) return zone.replaceChildren()
+  if (!f || f < d) f = d
+  const soi = optionEditee?.o
+  const x = occupations().filter((y) => y.debut <= f && (y.fin || y.debut) >= d && !(soi && (y.option === soi || (y.oppId && y.oppId === soi.id && y.dateId === soi.dateId))))
+  const vus = new Set()
+  const uniques = x.filter((y) => { const k = y.genre + y.titre; if (vus.has(k)) return false; vus.add(k); return true }).sort((p, q) => ordre(p) - ordre(q))
+  zone.replaceChildren(
+    ...(uniques.length
+      ? uniques.map((y) => el('div', { class: 'conflit' + (GENRES[y.genre]?.dur ? ' dur' : '') }, `${GENRES[y.genre]?.dur ? '⛔' : '⚠'} ${GENRES[y.genre]?.label || ''} : ${y.titre}${y.debut === y.fin || !y.fin ? ' (' + fmtJour(y.debut, { day: 'numeric', month: 'short' }) + ')' : ' (' + periode(y.debut, y.fin) + ')'}`))
+      : [el('div', { class: 'dispo-ok' }, etat.dispos ? '✓ Libre sur cette période' : 'Aucune occupation connue (dispos non chargées)')]),
+  )
+}
+$('#opt-debut').addEventListener('change', () => {
+  if (!$('#opt-fin').value || $('#opt-fin').value < $('#opt-debut').value) $('#opt-fin').value = $('#opt-debut').value
+  majConflits()
+})
+$('#opt-fin').addEventListener('change', majConflits)
+$('#btn-option').addEventListener('click', () => ouvrirOption())
+$('#btn-option-jour').addEventListener('click', () => ouvrirOption(jourChoisi))
+$('#btn-annuler-option').addEventListener('click', () => ($('#feuille-option').hidden = true))
+$('#feuille-option').addEventListener('click', (ev) => ev.target.id === 'feuille-option' && ($('#feuille-option').hidden = true))
+$('#form-option').addEventListener('submit', (ev) => {
+  ev.preventDefault()
+  const debut = $('#opt-debut').value
+  let finO = $('#opt-fin').value
+  if (!debut) return toast('Indiquez la date.')
+  if (!finO || finO < debut) finO = debut
+  const v = (id) => $(id).value.trim()
+  const maintenant = new Date().toISOString()
+  const champs = { debut, fin: finO, statut: statutChoisi, maj: maintenant, exporte: false }
+  let o
+  if (optionEditee) {
+    o = optionEditee.o
+    if (o.origine !== 'mac') Object.assign(champs, { organisme: v('#opt-organisme'), libelle: v('#opt-libelle'), contact: v('#opt-contact'), tel: v('#opt-tel'), notes: v('#opt-notes') })
+    Object.assign(o, champs)
+    if (optionEditee.nouvelleDepuisMac) etat.options.push(o)
+  } else {
+    if (!v('#opt-organisme') && !v('#opt-libelle')) return toast("Indiquez l'employeur ou l'objet de l'option.")
+    o = { id: nouvelId('opp'), ...champs, organisme: v('#opt-organisme'), libelle: v('#opt-libelle'), contact: v('#opt-contact'), tel: v('#opt-tel'), notes: v('#opt-notes'), cree: maintenant }
+    etat.options.push(o)
+  }
+  etat.disposOuvert = true
+  sauver()
+  $('#feuille-option').hidden = true
+  jourChoisi = debut
+  moisAffiche = debut.slice(0, 7)
+  afficher()
+  toast(`Option ${statutChoisi === 'confirmee' ? 'confirmée' : statutChoisi === 'levee' ? 'levée' : 'enregistrée'} : envoyez au Mac (⋯ → Sync)${o.tel && optionEditee ? ' · 💬 pour prévenir par SMS' : ''}`)
+})
+
+// ---------- Mes heures (pour moi, sur n'importe quel contrat) ----------
+// { id, jour, debut 'HH:MM', fin 'HH:MM' ('' = en cours), pauseMin, employeur, projetId, note, exporte }
+const hmMaintenant = () => isoMaintenant().slice(11, 16)
+const dureeMh = (x) => {
+  if (!x.fin) return 0
+  let m = (+x.fin.slice(0, 2) * 60 + +x.fin.slice(3)) - (+x.debut.slice(0, 2) * 60 + +x.debut.slice(3))
+  if (m <= 0) m += 1440
+  return Math.max(0, m - (Number(x.pauseMin) || 0)) / 60
+}
+// Choix « Pour » : projets RG récents (pointage du projet), employeurs connus, autre
+function choixPour() {
+  const l = []
+  for (const p of etat.dispos?.projets || []) l.push({ v: 'p:' + p.id, label: `${p.nom} (RG)`, projetId: p.id, employeur: p.nom })
+  const vus = new Set()
+  for (const e of [...(etat.dispos?.employeurs || []), ...etat.mesHeures.filter((x) => !x.projetId).map((x) => x.employeur)]) {
+    if (!e || vus.has(e)) continue
+    vus.add(e)
+    l.push({ v: 'e:' + e, label: e, employeur: e })
+  }
+  l.push({ v: 'autre', label: 'Autre employeur…' })
+  return l
+}
+function remplirPour(sel, valeur) {
+  const l = choixPour()
+  sel.replaceChildren(...l.map((c) => el('option', { value: c.v }, c.label)))
+  sel.value = l.some((c) => c.v === valeur) ? valeur : l[0].v
+  return l
+}
+const libellePour = (x) => (x.projetId ? (etat.dispos?.projets || []).find((p) => p.id === x.projetId)?.nom || x.employeur || 'Projet RG' : x.employeur || '—')
+function resoudrePour(v, autre) {
+  const c = choixPour().find((y) => y.v === v)
+  if (v === 'autre' || !c) return { projetId: '', employeur: autre.trim() }
+  return { projetId: c.projetId || '', employeur: c.employeur }
+}
+
+function afficherMesHeures() {
+  const enCours = etat.mesHeures.find((x) => !x.fin)
+  remplirPour($('#mh-pour'), enCours ? (enCours.projetId ? 'p:' + enCours.projetId : 'e:' + enCours.employeur) : etat.mhPour)
+  $('#mh-pour').disabled = !!enCours
+  $('#mh-encours').textContent = enCours ? `● Arrivé à ${enCours.debut.replace(':', ' h ')} — ${libellePour(enCours)}` : ''
+  $('#mh-pointer').textContent = enCours ? `■ Départ (${hmMaintenant().replace(':', ' h ')})` : '▶ Arrivée maintenant'
+  const aEnvoyer = etat.mesHeures.filter((x) => x.fin && !x.exporte).length
+  $('#mh-etat').textContent = aEnvoyer ? `● ${aEnvoyer} à envoyer (⋯ → Sync)` : ''
+  const limite = plusJours(isoJour(), -30)
+  const l = etat.mesHeures.filter((x) => x.jour >= limite).sort((a, b) => b.jour.localeCompare(a.jour) || b.debut.localeCompare(a.debut))
+  const semaine = plusJours(isoJour(), -((new Date().getDay() + 6) % 7))
+  const totalSemaine = etat.mesHeures.filter((x) => x.jour >= semaine).reduce((t, x) => t + dureeMh(x), 0)
+  $('#mh-liste').replaceChildren(
+    ...(l.length ? [el('div', { class: 'petit', style: 'margin:0 4px' }, `Cette semaine : ${fmtH(totalSemaine)}`)] : []),
+    ...l.map((x) => el('div', { class: 'ligne mh', onclick: () => ouvrirHeure(x) },
+      el('span', { class: 'h' }, fmtJour(x.jour, { weekday: 'short', day: 'numeric', month: 'short' })),
+      el('div', { class: 'corps' },
+        el('b', {}, libellePour(x)),
+        el('div', { class: 'petit' }, `${x.debut.replace(':', ' h ')} – ${x.fin ? x.fin.replace(':', ' h ') : 'en cours'}${x.pauseMin ? ` · pause ${x.pauseMin} min` : ''}${x.fin ? ` · ${fmtH(dureeMh(x))}` : ''}${x.fin && !x.exporte ? ' · ● à envoyer' : ''}`),
+      ),
+    )),
+  )
+}
+$('#mh-pour').addEventListener('change', () => {
+  etat.mhPour = $('#mh-pour').value
+  sauver()
+})
+$('#mh-pointer').addEventListener('click', () => {
+  const enCours = etat.mesHeures.find((x) => !x.fin)
+  if (enCours) {
+    enCours.fin = hmMaintenant()
+    enCours.exporte = false
+    toast(`Départ noté : ${fmtH(dureeMh(enCours))}`)
+  } else {
+    let pour = resoudrePour($('#mh-pour').value, '')
+    if ($('#mh-pour').value === 'autre') {
+      const e = prompt('Employeur ?')
+      if (!e || !e.trim()) return
+      pour = { projetId: '', employeur: e.trim() }
+      etat.mhPour = 'e:' + pour.employeur
+    }
+    etat.mesHeures.push({ id: nouvelId('mh'), jour: isoJour(), debut: hmMaintenant(), fin: '', pauseMin: 0, ...pour, note: '', exporte: false })
+    toast('Arrivée notée')
+  }
+  sauver()
+  afficherDispos()
+})
+let heureEditee = null
+function ouvrirHeure(x = null) {
+  heureEditee = x
+  $('#form-heure').reset()
+  $('#fh-titre').textContent = x ? 'Modifier mes heures' : 'Saisir mes heures'
+  $('#fh-jour').value = x ? x.jour : isoJour()
+  remplirPour($('#fh-pour'), x ? (x.projetId ? 'p:' + x.projetId : 'e:' + x.employeur) : $('#mh-pour').value)
+  $('#fh-autre-l').hidden = $('#fh-pour').value !== 'autre'
+  $('#fh-debut').value = x ? x.debut : ''
+  $('#fh-fin').value = x ? x.fin : ''
+  $('#fh-pause').value = x && x.pauseMin ? x.pauseMin : ''
+  $('#fh-note').value = x ? x.note || '' : ''
+  $('#fh-supprimer').hidden = !x
+  $('#feuille-heure').hidden = false
+}
+$('#fh-pour').addEventListener('change', () => ($('#fh-autre-l').hidden = $('#fh-pour').value !== 'autre'))
+$('#mh-saisir').addEventListener('click', () => ouvrirHeure())
+$('#fh-annuler').addEventListener('click', () => ($('#feuille-heure').hidden = true))
+$('#feuille-heure').addEventListener('click', (ev) => ev.target.id === 'feuille-heure' && ($('#feuille-heure').hidden = true))
+$('#fh-supprimer').addEventListener('click', () => {
+  if (!heureEditee || !confirm(heureEditee.exporte ? 'Supprimer de l’iPhone ? (Déjà envoyées : elles restent dans RG, à supprimer là-bas.)' : 'Supprimer ces heures ?')) return
+  etat.mesHeures = etat.mesHeures.filter((x) => x !== heureEditee)
+  sauver()
+  $('#feuille-heure').hidden = true
+  afficherDispos()
+})
+$('#form-heure').addEventListener('submit', (ev) => {
+  ev.preventDefault()
+  const pour = resoudrePour($('#fh-pour').value, $('#fh-autre').value)
+  if (!pour.projetId && !pour.employeur) return toast("Indiquez l'employeur.")
+  const champs = { jour: $('#fh-jour').value, debut: $('#fh-debut').value, fin: $('#fh-fin').value, pauseMin: Math.max(0, Number($('#fh-pause').value) || 0), note: $('#fh-note').value.trim(), ...pour, exporte: false }
+  if (!champs.jour || !champs.debut) return toast("Indiquez le jour et l'heure d'arrivée.")
+  if (!champs.fin && etat.mesHeures.some((x) => !x.fin && x !== heureEditee)) return toast('Un pointage est déjà en cours : indiquez le départ.')
+  if (heureEditee) Object.assign(heureEditee, champs)
+  else etat.mesHeures.push({ id: nouvelId('mh'), ...champs })
+  sauver()
+  $('#feuille-heure').hidden = true
+  afficherDispos()
+  toast('Heures enregistrées : envoyez au Mac (⋯ → Sync)')
+})
+
+// ---------- Fermer la journée chargée ----------
+function fermerJournee() {
+  if (!etat.donnees) return
+  const nonEnvoyes = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte).length
+  const avert = [nonEnvoyes ? `${nonEnvoyes} message(s)` : '', etat.pointageAEnvoyer ? 'des heures pointées' : ''].filter(Boolean).join(' et ')
+  if (avert && !confirm(`${avert} pas encore envoyé(s) au Mac seront perdus. Fermer quand même ? (Sinon : ⋯ → Sync d'abord.)`)) return
+  Object.assign(etat, { donnees: null, messages: [], plages: [], supprimees: [], pointageAEnvoyer: false, disposOuvert: true })
+  sauver()
+  nettoyerPhotos()
+  fermerMenu()
+  vue = 'dispos'
+  afficher()
+  toast('Journée fermée')
+}
+document.querySelectorAll('[data-fermer-journee]').forEach((b) => b.addEventListener('click', fermerJournee))
+
+// ---------- Menu ----------
+const fermerMenu = () => ($('#menu').hidden = true)
+$('#btn-menu').addEventListener('click', () => {
+  const enLigne = !!etat.relais
+  $('#btn-sync').textContent = enLigne ? '⇅ Synchroniser maintenant' : '⇅ Sync : envoyer au Mac'
+  $('#btn-sync').disabled = !enLigne && !etat.donnees && !etat.options.some((o) => !o.exporte) && !etat.mesHeures.some((x) => x.fin && !x.exporte) && !etat.aemRecues.some((a) => !a.exporte)
+  $('#bloc-en-ligne').hidden = !enLigne
+  $('#texte-sync').hidden = enLigne
+  if (enLigne) {
+    const e = etat.relaisEtat || {}
+    $('#etat-en-ligne').textContent = `En ligne avec RG (${etat.relais.url.replace(/^https?:\/\//, '')}) : ${e.erreur ? '⚠ ' + e.erreur : e.derniere ? 'synchronisé à ' + new Date(e.derniere).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'en attente'}. Vos saisies partent toutes seules ; RG les reçoit s'il est ouvert.`
+  }
+  $('#btn-fermer-journee-menu').hidden = !etat.donnees
+  $('#menu').hidden = false
+})
+$('#btn-fermer-menu').addEventListener('click', fermerMenu)
+$('#menu').addEventListener('click', (ev) => ev.target.id === 'menu' && fermerMenu())
+$('#btn-sync').addEventListener('click', () => {
+  fermerMenu()
+  if (etat.relais) tourEnLigne(true)
+  else synchroniser()
+})
+$('#btn-airdrop').addEventListener('click', () => {
+  fermerMenu()
+  synchroniser()
+})
+$('#btn-desactiver-relais').addEventListener('click', () => {
+  if (!confirm('Désactiver la synchronisation en ligne sur cet iPhone ? (Pour la réactiver : renvoyez une journée ou vos dispos depuis RG.)')) return
+  etat.relais = null
+  sauverSansEnvoi()
+  fermerMenu()
+  majPastille()
+})
+
+// ---------- Horloge et hors connexion ----------
+afficher()
+setInterval(() => {
+  if (!etat.donnees) return
+  afficherMaintenant()
+  if (vue === 'contacts') afficherContacts()
+}, 15000)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return
+  if (etat.donnees) afficherMaintenant()
+  tourEnLigne()
+})
+// ---------- Installation sur l'écran d'accueil et liaison avec RG ----------
+const estIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const estAndroid = /Android/i.test(navigator.userAgent)
+const installee = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true
+const masque = (k) => {
+  try {
+    return localStorage.getItem(k) === '1'
+  } catch (e) {
+    return false
+  }
+}
+const masquer = (k) => {
+  try {
+    localStorage.setItem(k, '1')
+  } catch (e) {
+    // mémoire indisponible : la carte reviendra au prochain lancement
+  }
+}
+let invitationInstall = null // Android (Chrome, Edge, Samsung Internet) : installation en un geste
+const lienLiaison = () =>
+  etat.relais ? new URL(`./#relais=${encodeURIComponent(etat.relais.url)}&cle=${encodeURIComponent(etat.relais.secret)}`, location.href).href : ''
+// iPhone : l'app ajoutée à l'écran d'accueil a sa propre mémoire, séparée de Safari.
+// Pour qu'elle soit reliée à RG dès son ouverture, la page garde le lien de liaison dans
+// son adresse (le # n'est jamais envoyé au serveur) et n'a pas de manifeste (voir index.html) :
+// iOS crée alors l'icône sur l'adresse complète au lieu du start_url du manifeste.
+function garderLiaisonPourIOS() {
+  if (!estIOS || installee() || !etat.relais) return
+  const lien = lienLiaison()
+  if (location.href !== lien) history.replaceState(null, '', lien)
+  document.querySelectorAll('link[rel="manifest"]').forEach((l) => l.remove())
+}
+function majInstallation() {
+  const voir = !installee() && !masque('rg-jourj-installer-masque')
+  $('#installer').hidden = !voir
+  if (voir) {
+    $('#installer-ios').hidden = !estIOS
+    $('#installer-android').hidden = !estAndroid
+    $('#btn-installer').hidden = !invitationInstall
+    $('#installer-autre').hidden = estIOS || estAndroid
+    $('#installer-liaison').hidden = !(estIOS && etat.relais)
+  }
+  $('#relier').hidden = !(installee() && !etat.relais && !masque('rg-jourj-relier-masque'))
+  garderLiaisonPourIOS()
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault()
+  invitationInstall = e
+  majInstallation()
+})
+window.addEventListener('appinstalled', () => {
+  invitationInstall = null
+  masquer('rg-jourj-installer-masque')
+  majInstallation()
+})
+$('#btn-installer').addEventListener('click', async () => {
+  if (!invitationInstall) return
+  invitationInstall.prompt()
+  await invitationInstall.userChoice.catch(() => null)
+  invitationInstall = null
+  majInstallation()
+})
+$('#btn-installer-plus-tard').addEventListener('click', () => {
+  masquer('rg-jourj-installer-masque')
+  majInstallation()
+})
+$('#btn-copier-liaison').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(lienLiaison())
+    toast('Liaison copiée : collez-la dans l’app installée si elle la demande')
+  } catch (e) {
+    toast('Copie impossible')
+  }
+})
+// Lien d'association : …/#relais=<adresse>&cle=<clé>, collé ou ouvert (QR code de RG)
+function relierDepuis(texte, silencieux = false) {
+  const t = String(texte || '')
+  const i = t.indexOf('#')
+  const p = new URLSearchParams(i >= 0 ? t.slice(i + 1) : '')
+  if (!p.get('relais') || !p.get('cle')) {
+    if (!silencieux) toast('Lien d’association non reconnu : copiez-le de nouveau dans RG')
+    return
+  }
+  associer({ url: p.get('relais'), secret: p.get('cle') })
+  majInstallation()
+}
+$('#btn-relier').addEventListener('click', () => relierDepuis($('#lien-liaison').value))
+$('#btn-coller-liaison').addEventListener('click', async () => {
+  try {
+    relierDepuis(await navigator.clipboard.readText())
+  } catch (e) {
+    toast('Collage impossible : collez le lien dans le champ')
+  }
+})
+$('#btn-relier-plus-tard').addEventListener('click', () => {
+  masquer('rg-jourj-relier-masque')
+  majInstallation()
+})
+if (location.hash.includes('relais=')) {
+  const lien = location.href
+  // Sur iPhone dans Safari, l'adresse garde la liaison pour l'app installée ; ailleurs, on l'efface
+  if (!(estIOS && !installee())) history.replaceState(null, '', location.pathname)
+  relierDepuis(lien, true)
+}
+majInstallation()
+setInterval(() => document.visibilityState === 'visible' && tourEnLigne(), 15000)
+window.addEventListener('online', () => tourEnLigne())
+majPastille()
+tourEnLigne()
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {})

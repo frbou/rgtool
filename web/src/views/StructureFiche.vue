@@ -1,0 +1,255 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { state, toast, formatPeriode } from '../state.js'
+import {
+  structures, structureVide, personnes, nomComplet, membresIds, TYPES_STRUCTURE, DISCIPLINES, ROLES_STRUCTURE,
+  spectacleVide, fmtDuree,
+} from '../annuaire.js'
+import SpectacleEditeur from '../components/SpectacleEditeur.vue'
+import { nouvelId } from '../collection.js'
+import { garderModifications } from '../garde.js'
+import BarreEnregistrer from '../components/BarreEnregistrer.vue'
+import ChoixPersonne from '../components/ChoixPersonne.vue'
+import Documents from '../components/Documents.vue'
+
+const props = defineProps({ id: String })
+const router = useRouter()
+const estNouveau = computed(() => props.id === 'nouveau')
+const original = ref(null)
+const f = ref(null)
+const introuvable = ref(false)
+
+async function charger() {
+  introuvable.value = false
+  await Promise.all([structures.etat.charge ? null : structures.charger(), personnes.etat.charge ? null : personnes.charger()])
+  let s = { ...structureVide(), spectacles: [] }
+  if (!estNouveau.value) {
+    const x = structures.trouver(props.id)
+    if (!x) {
+      introuvable.value = true
+      return
+    }
+    s = { ...s, ...JSON.parse(JSON.stringify(x)), accueil: { ...s.accueil, ...(x.accueil || {}) } }
+    s.spectacles ||= []
+  }
+  original.value = JSON.parse(JSON.stringify(s))
+  f.value = s
+}
+watch(() => props.id, charger, { immediate: true })
+
+const modifie = computed(() => f.value && JSON.stringify(f.value) !== JSON.stringify(original.value))
+
+async function enregistrer() {
+  if (!f.value.nom.trim()) {
+    toast('Le nom est obligatoire.', 'erreur')
+    return
+  }
+  const s = JSON.parse(JSON.stringify(f.value))
+  if (estNouveau.value) s.id = nouvelId('str')
+  await structures.remplacer(s)
+  original.value = JSON.parse(JSON.stringify(s))
+  f.value = JSON.parse(JSON.stringify(s))
+  toast('Fiche enregistrée')
+  if (estNouveau.value) router.replace(`/compagnies/${s.id}`)
+}
+garderModifications(modifie, enregistrer)
+
+// --- Membres ---
+const roleParDefaut = computed(() => (f.value?.type === 'Groupe' || f.value?.type === 'Orchestre' ? 'Musicien·ne' : 'Artiste'))
+function ajouterMembre(pid) {
+  const p = personnes.trouver(pid)
+  const role = p?.categorie === 'Technique' ? 'Régie générale' : roleParDefaut.value
+  f.value.membres.push({ personneId: pid, role, contact: !f.value.membres.length })
+}
+function definirContact(i) {
+  f.value.membres.forEach((m, j) => (m.contact = j === i ? !m.contact : false))
+}
+const membresTries = computed(() =>
+  f.value.membres.map((m, i) => ({ m, i, p: personnes.trouver(m.personneId) })),
+)
+
+// --- Spectacles ---
+const edSpectacle = ref(null)
+function nouveauSpectacle() {
+  const sp = spectacleVide()
+  sp.id = nouvelId('spc')
+  edSpectacle.value = sp
+}
+function ouvrirSpectacle(sp) {
+  const base = spectacleVide()
+  edSpectacle.value = { ...base, ...JSON.parse(JSON.stringify(sp)), plateau: { ...base.plateau, ...(sp.plateau || {}) }, montage: { ...base.montage, ...(sp.montage || {}) } }
+}
+async function validerSpectacle(sp) {
+  const l = f.value.spectacles
+  const i = l.findIndex((x) => x.id === sp.id)
+  if (i >= 0) l.splice(i, 1, sp)
+  else l.push(sp)
+  edSpectacle.value = null
+  await enregistrer()
+}
+async function supprimerSpectacle(id) {
+  const utilise = state.projets.filter((p) => (p.spectacles || []).includes(id))
+  if (utilise.length) {
+    toast(`Ce spectacle est programmé dans ${utilise.length} projet(s) : retirez-le d'abord.`, 'erreur')
+    return
+  }
+  if (!confirm('Supprimer ce spectacle ?')) return
+  f.value.spectacles.splice(f.value.spectacles.findIndex((x) => x.id === id), 1)
+  edSpectacle.value = null
+  await enregistrer()
+}
+const projetsDuSpectacle = (id) => state.projets.filter((p) => (p.spectacles || []).includes(id))
+
+const projets = computed(() => state.projets.filter((p) => (p.structures || []).includes(props.id)))
+
+async function supprimer() {
+  if (projets.value.length) {
+    toast('Cette compagnie est liée à des projets : retirez-la d\'abord de leurs infos.', 'erreur')
+    return
+  }
+  if (!confirm(`Supprimer « ${original.value.nom} » ? Les fiches de ses membres restent dans le répertoire.`)) return
+  original.value = f.value
+  await structures.supprimer(props.id, 'Compagnie supprimée')
+  toast('Fiche supprimée')
+  router.push('/compagnies')
+}
+</script>
+
+<template>
+  <div v-if="introuvable" class="panneau vide">
+    <p>Cette fiche n'existe pas (ou plus).</p>
+    <router-link to="/compagnies" class="btn">Retour aux compagnies</router-link>
+  </div>
+
+  <form v-else-if="f" @submit.prevent="enregistrer">
+    <div class="entete">
+      <div>
+        <router-link to="/compagnies" class="small muted retour">← Compagnies et groupes</router-link>
+        <h1>{{ estNouveau ? 'Nouvelle compagnie / groupe' : original.nom }}</h1>
+      </div>
+      <button v-if="!estNouveau" type="button" class="btn danger" @click="supprimer">Supprimer</button>
+    </div>
+
+    <section class="panneau">
+      <h2>Identité</h2>
+      <div class="grille">
+        <label class="champ large"><span>Nom</span><input v-model="f.nom" placeholder="Ex. Compagnie Tsemerys" /></label>
+        <label class="champ">
+          <span>Type</span>
+          <select v-model="f.type"><option v-for="t in TYPES_STRUCTURE" :key="t">{{ t }}</option></select>
+        </label>
+        <label class="champ">
+          <span>Discipline</span>
+          <select v-model="f.discipline"><option v-for="d in DISCIPLINES" :key="d">{{ d }}</option></select>
+        </label>
+        <label class="champ"><span>Ville</span><input v-model="f.ville" /></label>
+        <label class="champ"><span>Site web</span><input v-model="f.siteWeb" type="url" placeholder="https://" /></label>
+        <label class="champ"><span>Licence d'entrepreneur de spectacles</span><input v-model="f.licence" placeholder="N° de récépissé" /></label>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <div class="titre-bloc">
+        <h2>Membres ({{ f.membres.length }})</h2>
+        <ChoixPersonne :exclure="membresIds(f)" categorie="Artistique" libelle="+ Ajouter un membre du répertoire…" @choisir="ajouterMembre" />
+      </div>
+      <p v-if="!f.membres.length" class="muted small">Artistes, régisseurs de la compagnie, administration, tour manager… Ce sont des fiches du répertoire : elles s'ajoutent en un clic à l'équipe d'un projet.</p>
+      <table v-else class="liste edit">
+        <thead><tr><th>Nom</th><th>Rôle</th><th>Téléphone</th><th>E-mail</th><th title="Contact principal">Contact</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="x in membresTries" :key="x.m.personneId">
+            <td>
+              <router-link v-if="x.p" :to="`/annuaire/${x.p.id}`"><b>{{ nomComplet(x.p) }}</b></router-link>
+              <span v-else class="muted">Fiche supprimée</span>
+            </td>
+            <td>
+              <select v-model="x.m.role" aria-label="Rôle">
+                <option v-for="r in ROLES_STRUCTURE" :key="r">{{ r }}</option>
+                <option v-if="x.m.role && !ROLES_STRUCTURE.includes(x.m.role)">{{ x.m.role }}</option>
+              </select>
+            </td>
+            <td class="small">{{ x.p?.telephone }}</td>
+            <td class="small">{{ x.p?.email }}</td>
+            <td class="centre"><input type="checkbox" :checked="x.m.contact" aria-label="Contact principal" @change="definirContact(x.i)" /></td>
+            <td><button type="button" class="btn discret danger" aria-label="Retirer" @click="f.membres.splice(x.i, 1)">✕</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panneau">
+      <div class="titre-bloc">
+        <h2>Spectacles ({{ f.spectacles.length }})</h2>
+        <button type="button" class="btn" :disabled="!f.nom.trim()" @click="nouveauSpectacle">+ Spectacle</button>
+      </div>
+      <p v-if="!f.spectacles.length" class="muted small">Les spectacles ou shows de la compagnie : durée, jauge, plateau, temps de montage, distribution, fiche technique.</p>
+      <div class="spectacles">
+        <button v-for="sp in f.spectacles" :key="sp.id" type="button" class="spectacle" @click="ouvrirSpectacle(sp)">
+          <span class="statut-sp">{{ sp.statut }}</span>
+          <b>{{ sp.titre }}</b>
+          <span class="small muted">{{ [sp.genre, fmtDuree(sp.duree), sp.jauge ? sp.jauge + ' places' : '', sp.publicCible].filter(Boolean).join(' · ') }}</span>
+          <span class="small muted">{{ (sp.distribution || []).length }} personne(s)<template v-if="projetsDuSpectacle(sp.id).length"> · {{ projetsDuSpectacle(sp.id).length }} projet(s)</template></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <h2>Accueil</h2>
+      <div class="grille">
+        <label class="champ"><span>Loges</span><textarea v-model="f.accueil.loges" rows="3" placeholder="Nombre de loges, miroirs, douches, portants…"></textarea></label>
+        <label class="champ"><span>Catering</span><textarea v-model="f.accueil.catering" rows="3" placeholder="Eau, fruits, repas chauds, horaires…"></textarea></label>
+        <label class="champ large"><span>Autres besoins</span><textarea v-model="f.accueil.besoins" rows="2" placeholder="Parking bus, blanchisserie, accès wifi…"></textarea></label>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <h2>Technique</h2>
+      <label class="champ"><span>Résumé de la fiche technique</span><textarea v-model="f.ficheTechnique" rows="4" placeholder="Plateau minimum, puissance, besoins son / lumière / vidéo, temps de montage…"></textarea></label>
+      <template v-if="!estNouveau">
+        <h3 class="docs-titre">Documents</h3>
+        <Documents portee="structures" :id="id" />
+      </template>
+    </section>
+
+    <section class="panneau">
+      <h2>Notes</h2>
+      <textarea v-model="f.notes" rows="3"></textarea>
+    </section>
+
+    <section v-if="projets.length" class="panneau">
+      <h2>Projets</h2>
+      <ul class="projets">
+        <li v-for="p in projets" :key="p.id"><router-link :to="`/projets/${p.id}`">{{ p.nom }}</router-link> <span class="small muted">{{ formatPeriode(p.debut, p.fin) }} · {{ p.statut }}</span></li>
+      </ul>
+    </section>
+
+    <SpectacleEditeur
+      v-if="edSpectacle"
+      :spectacle="edSpectacle"
+      :structure="f"
+      @valider="validerSpectacle"
+      @supprimer="supprimerSpectacle"
+      @fermer="edSpectacle = null"
+    />
+
+    <BarreEnregistrer :visible="modifie || estNouveau" @annuler="estNouveau ? router.push('/compagnies') : (f = JSON.parse(JSON.stringify(original)))" />
+  </form>
+</template>
+
+<style scoped>
+.entete { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 16px; }
+.retour { text-decoration: none; display: inline-block; margin-bottom: 4px; }
+.titre-bloc { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+.titre-bloc h2 { margin: 0; }
+table.edit td, table.edit th { border: 0; padding: 4px 6px 4px 0; }
+td a { text-decoration: none; }
+.centre { text-align: center; }
+.centre input { width: auto; }
+.docs-titre { margin-top: 16px; }
+.spectacles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.spectacle { display: flex; flex-direction: column; gap: 3px; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel); font: inherit; color: inherit; cursor: pointer; }
+.spectacle:hover { border-color: var(--muted); }
+.statut-sp { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent); }
+.projets { margin: 0; padding-left: 18px; }
+</style>

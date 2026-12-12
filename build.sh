@@ -1,0 +1,27 @@
+#!/bin/bash
+# Construit la distribution à copier sur la clé : dist/RG/
+set -euo pipefail
+cd "$(dirname "$0")"
+VERSION="${VERSION:-1.52.1}"
+
+echo "→ Interface web (tests des calculs, puis compilation)"
+(cd web && (npm ci --silent || npm install --silent) && npm test --silent && npm run build --silent)
+
+echo "→ Contrôle et tests serveur"
+(cd server && go vet ./... && go test ./...)
+
+OUT=dist/RG
+rm -rf dist && mkdir -p "$OUT/app"
+LD="-s -w -X main.version=$VERSION"
+echo "→ Exécutables"
+(cd server
+ GOOS=darwin  GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "../$OUT/app/RG-mac-arm64" .
+ GOOS=darwin  GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "../$OUT/app/RG-mac-intel" .
+ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "../$OUT/app/RG-windows.exe" .
+ GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "../$OUT/app/RG-linux" .)
+
+cp server/web/guide.html "$OUT/Guide d'utilisation.html"
+cp launcher/"Lancer RG.command" launcher/"Lancer RG (Windows).bat" launcher/"Lancer RG (démo).command" launcher/"Lancer RG démo (Windows).bat" launcher/LISEZMOI.txt "$OUT/"
+chmod +x "$OUT/Lancer RG.command" "$OUT/Lancer RG (démo).command" "$OUT"/app/RG-*
+(cd dist && zip -qr "RG-$VERSION-cle-usb.zip" RG)
+echo "✓ dist/RG-$VERSION-cle-usb.zip"

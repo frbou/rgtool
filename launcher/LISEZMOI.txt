@@ -1,0 +1,57 @@
+RGtool — régie générale
+=======================
+
+Application de gestion de régie générale : projets, planning, équipe et
+cachets, annuaire, lieux, VHR (voyages, hébergement, restauration), pointage, feuilles de route, to-do.
+Fonctionne sans internet, directement depuis la clé USB.
+Guide d'utilisation complet : « Guide d'utilisation.html » (à ouvrir dans
+Safari, imprimable en PDF), aussi accessible dans l'application : menu « Aide ».
+
+Lancer
+------
+Mac : double-cliquez sur « Lancer RG.command ».
+      Une fenêtre Terminal s'ouvre (c'est le serveur local), puis le navigateur.
+      La première fois, si macOS bloque l'ouverture : clic droit sur le fichier
+      > Ouvrir > Ouvrir. Ce n'est demandé qu'une fois.
+Windows : double-cliquez sur « Lancer RG (Windows).bat ».
+
+Démonstration : « Lancer RG (démo).command » (Mac) ou « Lancer RG démo
+(Windows).bat » ouvre RG sur un jeu de données fictif (dossier data-demo/),
+sans toucher à vos données. Les dates sont calées sur le jour du premier
+lancement ; pour une démo neuve, RG fermé, supprimez le dossier data-demo/.
+
+Quitter
+-------
+Bouton ⏻ en haut du menu de l'application, à droite de votre nom.
+Sur Mac, la fenêtre Terminal se ferme alors toute seule.
+Attendez le message « RG fermé » avant de retirer la clé.
+
+Mettre à jour
+-------------
+Quittez RG, puis dézippez la nouvelle version par-dessus ce dossier.
+Le dossier data/ n'est jamais modifié par une mise à jour.
+
+Données
+-------
+Tout est dans le dossier data/ (créé au premier lancement) :
+  config.json       paramètres et listes
+  personnes.json    annuaire (chiffré si activé dans Paramètres > Sécurité)
+  lieux.json        répertoire des salles
+  lieux/<id>/documents/     pièces jointes des lieux
+  projets/<id>/     un dossier par projet (planning, équipe, logistique…)
+  projets/<id>/documents/   pièces jointes du projet
+  _backups/         sauvegardes automatiques (zip horodatés, sans les documents)
+
+Sauvegarde complète : application fermée, copiez le dossier data/ entier
+sur votre ordinateur ou un disque.
+Restaurer une sauvegarde automatique : application fermée, renommez data/
+en data-ancien/, dézippez l'archive dans un nouveau dossier data/, puis
+recopiez les dossiers documents/ depuis data-ancien/.
+
+Chiffrement : si l'annuaire est chiffré, la phrase de passe est demandée à
+chaque lancement. Sans elle, les données RH sont irrécupérables.
+
+Clé USB : formatez-la en exFAT pour qu'elle fonctionne sur Mac et Windows.
+Aucune connexion internet n'est utilisée, sauf pour lire les calendriers en
+ligne (iCloud…) si vous en renseignez un dans Paramètres. Le serveur n'écoute que sur
+127.0.0.1 (votre ordinateur).

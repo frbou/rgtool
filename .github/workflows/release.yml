@@ -1,0 +1,64 @@
+# Publie la Release avec le zip pour la clé USB (RG-X.Y.Z-cle-usb.zip) :
+# - automatiquement quand la version par défaut de build.sh change sur une
+#   branche (main ou claude/…) : le workflow crée lui-même le tag vX.Y.Z ;
+# - ou quand un tag vX.Y.Z est poussé à la main.
+# Si la Release de cette version existe déjà, rien n'est fait.
+name: Release
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['build.sh', '.github/workflows/release.yml']
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V=$(sed -n 's/^VERSION="\${VERSION:-\([0-9.]*\)}"$/\1/p' build.sh)
+          fi
+          [ -n "$V" ] || { echo "Version introuvable dans build.sh"; exit 1; }
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "La Release v$V existe déjà : rien à publier."
+            echo "publier=non" >> "$GITHUB_OUTPUT"
+          else
+            echo "publier=oui" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-go@v6
+        if: steps.version.outputs.publier == 'oui'
+        with:
+          go-version-file: server/go.mod
+      - uses: actions/setup-node@v5
+        if: steps.version.outputs.publier == 'oui'
+        with:
+          node-version: 22
+      - name: Compilation
+        if: steps.version.outputs.publier == 'oui'
+        run: VERSION="${{ steps.version.outputs.v }}" ./build.sh
+      - name: Release
+        if: steps.version.outputs.publier == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.version.outputs.v }}
+        run: |
+          gh release create "v$V" "dist/RG-$V-cle-usb.zip" \
+            --target "$GITHUB_SHA" \
+            --title "RG $V" \
+            --notes "Installation : quitter RG, dézipper, copier le contenu du dossier RG à la racine de la clé en remplaçant. Le dossier data/ n'est jamais inclus."

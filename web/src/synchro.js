@@ -1,0 +1,59 @@
+import { toast } from './state.js'
+import { relais, relaisActif, lister, lire, supprimer, publier, associationIphone, envoyerCleSoutien } from './relais.js'
+import { soutien, cleAEnvoyer } from './soutien.js'
+import { importerRetourIphone, resumeImport } from './iphone.js'
+
+// Boucle de synchronisation en ligne (lancée par App.vue) :
+// - toutes les 20 s : relève les envois de l'iPhone (« retour-… »), les importe puis les efface ;
+// - toutes les 10 min : republie « Mes dispos » (seulement si quelque chose a changé).
+let minuterie = null
+let dernierDispos = 0
+export function demarrerSynchro() {
+  clearInterval(minuterie)
+  minuterie = setInterval(() => tour(), 20000)
+  setTimeout(() => tour(), 3000)
+}
+export async function tour({ manuel = false } = {}) {
+  if (!relaisActif() || relais.enCours) return
+  relais.enCours = true
+  try {
+    const n = await relever()
+    if (manuel && !n) toast('Synchronisation en ligne : rien de nouveau')
+    // Dispos : toutes les 2 min (envoyées seulement si elles ont changé), tout de suite après un import
+    if (manuel || n || Date.now() - dernierDispos > 2 * 60000) {
+      dernierDispos = Date.now()
+      const { publierDisposEnLigne } = await import('./dispos.js')
+      await publierDisposEnLigne()
+    }
+    relais.derniere = new Date().toISOString()
+    relais.erreur = ''
+  } catch (e) {
+    relais.erreur = e.message
+    if (manuel) toast(e.message, 'erreur')
+  } finally {
+    relais.enCours = false
+  }
+}
+
+async function relever() {
+  const fichiers = await lister()
+  // Invité·e dont le serveur exige une clé Soutien : la clé active de RG lui est envoyée si besoin
+  if (cleAEnvoyer(relais.soutienServeur, soutien)) await envoyerCleSoutien(soutien.cle)
+  relais.iphoneVu = !!fichiers.iphone // l'iPhone dépose « iphone » quand il est associé
+  const retours = Object.keys(fichiers).filter((n) => n.startsWith('retour-')).sort()
+  let n = 0
+  for (const nom of retours) {
+    const { objet } = await lire(nom)
+    const r = await importerRetourIphone(null, objet)
+    await supprimer(nom)
+    n++
+    const resume = resumeImport(r)
+    if (!resume.startsWith('Rien')) toast(resume.replace('Téléphone :', '📱 En ligne :'), 'ok')
+  }
+  return n
+}
+
+// Publication d'un fichier pour l'iPhone (journée ou dispos), avec l'association glissée dedans
+export async function publierPourIphone(nom, objet, options) {
+  return publier(nom, { ...objet, relais: associationIphone() }, options)
+}

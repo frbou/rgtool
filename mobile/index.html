@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Jour J" />
+<meta name="theme-color" content="#1b1d21" />
+<title>RGtool Jour J</title>
+<script>
+// Sur iPhone, dans Safari, une fois l'app reliée à RG : pas de manifeste. iOS reprend alors
+// l'adresse complète de la page (avec le lien de liaison après le #) pour l'icône de l'écran
+// d'accueil ; l'app installée, qui n'a pas la mémoire de Safari, se relie ainsi toute seule.
+// Ailleurs (Android, app déjà installée), le manifeste sert à l'installation.
+(function () {
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  var app = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches
+  var relie = location.hash.indexOf('relais=') >= 0
+  try {
+    relie = relie || !!(JSON.parse(localStorage.getItem('rg-jourj') || '{}') || {}).relais
+  } catch (e) {
+    // mémoire illisible : on garde le manifeste
+  }
+  if (ios && !app && relie) return
+  var l = document.createElement('link')
+  l.rel = 'manifest'
+  l.href = 'manifest.webmanifest'
+  document.head.appendChild(l)
+})()
+</script>
+<link rel="apple-touch-icon" href="icon-180.png" />
+<link rel="icon" href="icon-180.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="app">
+  <header class="barre-haut">
+    <div class="titre">
+      <div id="projet-nom" class="projet">RGtool Jour J</div>
+      <div id="jour-nom" class="jour">Aucune journée chargée</div>
+    </div>
+    <span id="pastille-relais" class="pastille-relais" hidden></span>
+    <button id="btn-menu" class="icone" aria-label="Menu">⋯</button>
+  </header>
+
+  <main>
+    <!-- Installation sur l'écran d'accueil (page ouverte dans le navigateur) -->
+    <div class="carte installer" id="installer" hidden>
+      <b>Installer l'app sur ce téléphone</b>
+      <div id="installer-android" hidden>
+        <button type="button" class="bouton principal" id="btn-installer">Installer RGtool Jour J</button>
+        <p class="petit" id="installer-android-menu">Dans Chrome : menu <b>⋮</b> → <b>Installer l'application</b> (ou <b>Ajouter à l'écran d'accueil</b>). Firefox, Samsung Internet : même entrée dans le menu.</p>
+      </div>
+      <ol id="installer-ios" class="etapes-install" hidden>
+        <li>Touchez <b>Partager</b> <span class="symbole">⬆︎</span> (en bas de Safari ; sinon <b>⋯</b> à côté de l'adresse, puis Partager).</li>
+        <li>Faites défiler et touchez <b>Sur l'écran d'accueil</b>, laissez « Ouvrir comme app web » activé.</li>
+        <li>Touchez <b>Ajouter</b>, puis ouvrez l'app depuis son icône.</li>
+      </ol>
+      <p class="petit" id="installer-autre" hidden>Ouvrez cette page sur votre téléphone (iPhone : Safari ; Android : Chrome) pour l'installer sur l'écran d'accueil.</p>
+      <p class="petit" id="installer-liaison" hidden>✓ Relié à RG : l'app installée le sera aussi. <button type="button" class="lien-bouton" id="btn-copier-liaison">Copier la liaison</button> au cas où elle vous demanderait le lien.</p>
+      <button type="button" class="bouton discret" id="btn-installer-plus-tard">Plus tard</button>
+    </div>
+    <!-- App installée mais pas encore reliée à RG (iPhone : mémoire séparée de Safari) -->
+    <div class="carte relier" id="relier" hidden>
+      <b>Relier l'app à RG</b>
+      <p class="petit">Dans RG sur l'ordinateur : Paramètres → Synchronisation en ligne → <b>QR code</b> (à scanner avec l'appareil photo) ou <b>copier le lien d'association</b>. Si vous avez copié le lien, collez-le ici :</p>
+      <div class="ligne-relier">
+        <input id="lien-liaison" type="url" placeholder="https://frbou.github.io/rg-jourj/#relais=…" aria-label="Lien d'association" />
+        <button type="button" class="mini principal" id="btn-relier">Relier</button>
+      </div>
+      <button type="button" class="bouton" id="btn-coller-liaison">Coller depuis le presse-papiers</button>
+      <button type="button" class="bouton discret" id="btn-relier-plus-tard">Plus tard (sans synchronisation en ligne)</button>
+    </div>
+
+    <!-- Accueil : aucune journée -->
+    <section id="vue-vide" class="vue">
+      <div class="carte accueil">
+        <img class="logo" src="icon-180.png" alt="" />
+        <h1>RGtool Jour J</h1>
+        <p>Le plus simple : synchronisation en ligne. Dans RG sur l'ordinateur (Mac, Windows ou Linux) : Paramètres → Synchronisation en ligne → <b>QR code</b>, à scanner avec l'appareil photo du téléphone. La journée et vos dispos arrivent ensuite toutes seules.</p>
+        <p>Sans synchronisation : dans RG, Jour J → <b>Préparer le téléphone</b> ou Bureau → Intermittence → <b>Mes dispos</b>, envoyez le fichier (AirDrop, e-mail, messagerie…), puis ici <b>Charger un fichier RG</b>.</p>
+        <label class="bouton principal">Charger un fichier RG<input type="file" accept=".json,application/json" class="fichier" data-charger /></label>
+        <button type="button" class="bouton" id="btn-ouvrir-dispos">📅 Mes dispos et options</button>
+      </div>
+    </section>
+
+    <!-- Maintenant -->
+    <section id="vue-maintenant" class="vue" hidden>
+      <div class="carte journee-passee" id="journee-passee" hidden>
+        <b id="journee-passee-titre"></b>
+        <div class="petit">L'app garde la dernière journée envoyée par le Mac. Pour aujourd'hui : dans RG, Jour J → choisir le jour → 📱 Préparer l'iPhone, puis chargez le fichier ici.</div>
+        <label class="bouton principal">Charger la journée d'aujourd'hui<input type="file" accept=".json,application/json" class="fichier" data-charger /></label>
+        <button type="button" class="bouton" data-fermer-journee>Fermer cette journée</button>
+      </div>
+      <div class="horloge" id="horloge">--:--</div>
+      <div class="carte" id="carte-encours"></div>
+      <div class="carte prochain" id="carte-prochain"></div>
+      <h2>Déroulé</h2>
+      <div id="deroule" class="liste"></div>
+    </section>
+
+    <!-- Main courante -->
+    <section id="vue-main" class="vue" hidden>
+      <form id="saisie" class="carte saisie">
+        <div id="services" class="services"></div>
+        <div id="severites" class="severites"></div>
+        <textarea id="texte" rows="2" placeholder="Message…" aria-label="Message"></textarea>
+        <div class="ligne-photo">
+          <label class="mini photo-btn">📷 Photo<input type="file" accept="image/*" id="photo" class="fichier" /></label>
+          <span id="photo-apercu" class="photo-apercu" hidden><img alt="Photo jointe" /><button type="button" class="suppr" id="photo-retirer" aria-label="Retirer la photo">✕</button></span>
+        </div>
+        <button class="bouton principal" id="btn-ajouter" type="submit">Ajouter</button>
+      </form>
+      <div class="entete-liste">
+        <h2>Main courante</h2>
+        <span id="a-envoyer" class="petit"></span>
+      </div>
+      <div id="messages" class="liste"></div>
+    </section>
+
+    <!-- Heures réelles -->
+    <section id="vue-heures" class="vue" hidden>
+      <div class="entete-liste">
+        <h2>Heures réelles</h2>
+        <span id="heures-etat" class="petit a-envoyer"></span>
+      </div>
+      <button id="btn-tous-prevu" class="bouton" hidden>Pointer tout le monde d'après le prévu</button>
+      <div id="heures" class="liste" style="margin-top:10px"></div>
+      <p class="petit">« Arrivée » et « Départ » notent l'heure du moment ; touchez une heure pour la corriger (un départ avant l'arrivée = le lendemain). Pause en minutes. Équipe embauchée uniquement.</p>
+    </section>
+
+    <!-- Dispos : mes occupations, intermittence, options posées au téléphone -->
+    <section id="vue-dispos" class="vue" hidden>
+      <div id="dispos-vieux" class="carte journee-passee" hidden></div>
+      <div id="dispo-inter" class="carte inter" hidden></div>
+      <button type="button" class="bouton principal" id="btn-option">＋ Poser une option</button>
+      <div class="carte calendrier">
+        <div class="mois-nav">
+          <button type="button" class="icone" id="mois-prec" aria-label="Mois précédent">‹</button>
+          <b id="mois-titre"></b>
+          <button type="button" class="icone" id="mois-suiv" aria-label="Mois suivant">›</button>
+        </div>
+        <div class="jours-semaine"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+        <div id="grille" class="grille"></div>
+        <div class="legende petit"><span><i class="l-occupe"></i>Travail</span><span><i class="l-option"></i>Option</span><span><i class="l-rdv"></i>Rendez-vous, perso</span></div>
+      </div>
+      <div class="entete-liste"><h2 id="jour-titre"></h2><button type="button" class="lien" id="btn-option-jour">＋ Option ce jour</button></div>
+      <div id="jour-detail" class="liste"></div>
+      <div class="entete-liste"><h2>Options posées sur l'iPhone</h2><span id="options-etat" class="petit a-envoyer"></span></div>
+      <div id="options" class="liste"></div>
+      <div class="entete-liste"><h2>Mes heures</h2><span id="mh-etat" class="petit a-envoyer"></span></div>
+      <div class="carte mes-heures">
+        <label class="champ">Pour<select id="mh-pour"></select></label>
+        <div id="mh-encours" class="petit"></div>
+        <button type="button" class="bouton principal" id="mh-pointer">▶ Arrivée</button>
+        <button type="button" class="bouton discret" id="mh-saisir">＋ Saisir des heures à la main</button>
+      </div>
+      <div id="mh-liste" class="liste"></div>
+      <p class="petit" id="dispos-info"></p>
+    </section>
+
+    <!-- Contacts -->
+    <section id="vue-contacts" class="vue" hidden>
+      <h2>Qui est là</h2>
+      <div id="presents" class="liste"></div>
+      <h2>Contacts utiles</h2>
+      <div id="contacts" class="liste"></div>
+      <div class="carte urgences">
+        <b>Urgences</b>
+        <div class="appels">
+          <a href="tel:15" class="appel">SAMU 15</a><a href="tel:18" class="appel">Pompiers 18</a><a href="tel:17" class="appel">Police 17</a><a href="tel:112" class="appel">112</a>
+        </div>
+        <div id="regie" class="petit"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="onglets" id="onglets" hidden>
+    <button data-vue="maintenant" class="actif"><span>⏱</span>Maintenant</button>
+    <button data-vue="main"><span>📋</span>Main courante</button>
+    <button data-vue="heures"><span>🕘</span>Heures</button>
+    <button data-vue="contacts"><span>☎︎</span>Contacts</button>
+    <button data-vue="dispos"><span>📅</span>Dispos</button>
+  </nav>
+
+  <!-- Menu -->
+  <div id="menu" class="voile" hidden>
+    <div class="feuille">
+      <button id="btn-sync" class="bouton principal">⇅ Sync : envoyer au Mac</button>
+      <div id="bloc-en-ligne" hidden>
+        <p class="petit" id="etat-en-ligne"></p>
+        <button type="button" id="btn-airdrop" class="bouton">Envoyer aussi par AirDrop</button>
+        <button type="button" id="btn-desactiver-relais" class="bouton discret">Désactiver la synchro en ligne</button>
+      </div>
+      <p class="petit" id="texte-sync">Crée un fichier avec vos messages, vos heures pointées et vos options ; choisissez AirDrop vers le Mac, puis dans RG : Main courante, Pointage, Bureau → Prospection ou Intermittence → Importer depuis l'iPhone. Vous pouvez synchroniser plusieurs fois : pas de doublon.</p>
+      <label class="bouton">Charger un fichier RG (journée ou dispos)<input type="file" accept=".json,application/json" class="fichier" data-charger /></label>
+      <button type="button" id="btn-fermer-journee-menu" class="bouton" data-fermer-journee>Fermer la journée chargée</button>
+      <button id="btn-fermer-menu" class="bouton discret">Fermer</button>
+      <p class="petit version" id="version"></p>
+    </div>
+  </div>
+
+  <!-- Poser une option -->
+  <div id="feuille-option" class="voile" hidden>
+    <form id="form-option" class="feuille formulaire">
+      <b class="titre-feuille" id="opt-titre">Poser une option</b>
+      <div id="opt-statut" class="severites statuts" hidden>
+        <button type="button" class="sev" data-statut="option" style="--c:#b7791f">Option</button>
+        <button type="button" class="sev" data-statut="confirmee" style="--c:#2e7d4f">Confirmée</button>
+        <button type="button" class="sev" data-statut="levee" style="--c:#7a8793">Levée</button>
+      </div>
+      <div class="deux-champs">
+        <label>Du<input type="date" id="opt-debut" required /></label>
+        <label>Au<input type="date" id="opt-fin" /></label>
+      </div>
+      <div id="opt-conflits"></div>
+      <label class="opt-local">Employeur / organisme<input id="opt-organisme" autocomplete="organization" placeholder="Ex. Théâtre de la Croix-Rousse" /></label>
+      <label class="opt-local">Pour quoi<input id="opt-libelle" placeholder="Ex. Régie générale, festival d'été" /></label>
+      <div class="deux-champs opt-local">
+        <label>Contact<input id="opt-contact" autocomplete="name" placeholder="Nom" /></label>
+        <label>Téléphone<input id="opt-tel" type="tel" autocomplete="tel" /></label>
+      </div>
+      <label class="opt-local">Notes<textarea id="opt-notes" rows="2" placeholder="Horaires, tarif, à rappeler…"></textarea></label>
+      <button class="bouton principal" type="submit">Enregistrer l'option</button>
+      <button class="bouton discret" type="button" id="btn-annuler-option">Annuler</button>
+    </form>
+  </div>
+
+  <!-- Mes heures : saisie / correction -->
+  <div id="feuille-heure" class="voile" hidden>
+    <form id="form-heure" class="feuille formulaire">
+      <b class="titre-feuille" id="fh-titre">Mes heures</b>
+      <label>Jour<input type="date" id="fh-jour" required /></label>
+      <label>Pour<select id="fh-pour"></select></label>
+      <label id="fh-autre-l" hidden>Employeur<input id="fh-autre" autocomplete="organization" /></label>
+      <div class="deux-champs">
+        <label>Arrivée<input type="time" id="fh-debut" required /></label>
+        <label>Départ<input type="time" id="fh-fin" /></label>
+      </div>
+      <div class="deux-champs">
+        <label>Pause (min)<input type="number" id="fh-pause" min="0" step="5" inputmode="numeric" /></label>
+        <label>Note<input id="fh-note" /></label>
+      </div>
+      <button class="bouton principal" type="submit">Enregistrer</button>
+      <button class="bouton" type="button" id="fh-supprimer" hidden>Supprimer</button>
+      <button class="bouton discret" type="button" id="fh-annuler">Annuler</button>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

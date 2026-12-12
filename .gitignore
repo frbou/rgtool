@@ -1,0 +1,7 @@
+node_modules/
+web/dist/
+dist/
+data/
+*.zip
+.DS_Store
+server/apprg

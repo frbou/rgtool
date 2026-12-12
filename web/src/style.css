@@ -1,0 +1,158 @@
+:root {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --side: #1b1d21;
+  --side-ink: #e8eaee;
+  --side-muted: #9aa1ad;
+  --ink: #1b1d21;
+  --muted: #5d6470;
+  --line: #dfe2e7;
+  --soft: #f0f2f5;
+  --accent: #b8452f;
+  --accent-ink: #ffffff;
+  --accent-soft: #f8e9e5;
+  --ok: #2e7d4f;
+  --warn: #b7791f;
+  --err: #c0392b;
+  --radius: 8px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.04);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a;
+    --panel: #1e2125;
+    --side: #0f1113;
+    --ink: #e8eaee;
+    --muted: #9aa1ad;
+    --line: #2f343a;
+    --soft: #262a2f;
+    --accent: #e0694f;
+    --accent-soft: #3a2521;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+h1 { font-size: 22px; margin: 0; line-height: 1.25; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+h3 { font-size: 14px; margin: 0 0 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+
+/* Boutons */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  padding: 7px 14px; border-radius: 6px; font: inherit; font-weight: 500; cursor: pointer;
+  text-decoration: none; white-space: nowrap;
+}
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.primaire:disabled { background: var(--soft); border-color: var(--line); color: var(--muted); filter: none; opacity: 1; }
+.btn.primaire { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primaire:hover { filter: brightness(1.07); }
+/* Trois niveaux de boutons :
+   - .btn.primaire : l'action principale de l'écran (plein, couleur d'accent)
+   - .btn : les autres actions de l'écran (encadré)
+   - .btn.discret : petites actions dans une ligne ou une carte (texte d'accent, sans cadre) et icônes */
+.btn.discret { border-color: transparent; background: transparent; font-weight: 500; }
+.btn.discret.ajout { color: var(--accent); }
+.btn.discret:hover { background: var(--soft); }
+.btn.danger { color: var(--err); }
+
+/* Formulaires */
+.champ { display: flex; flex-direction: column; gap: 4px; }
+.champ > span { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+input, select, textarea {
+  font: inherit; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+input[type='color'] { padding: 2px; height: 36px; width: 56px; }
+textarea { resize: vertical; min-height: 72px; }
+.grille { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.grille .large { grid-column: 1 / -1; }
+
+/* Panneaux */
+.panneau { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
+section.panneau + section.panneau { margin-top: 16px; }
+
+/* Pastilles de statut */
+.statut { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--soft); color: var(--muted); }
+.st-option { background: #eef0f3; color: #5d6470; }
+.st-confirme { background: #e3f0ff; color: #1f5fa8; }
+.st-encours { background: #e2f4e8; color: #2e7d4f; }
+.st-termine { background: #f1ecdf; color: #7a6326; }
+.st-archive { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
+@media (prefers-color-scheme: dark) {
+  .st-option { background: #2a2e34; color: #b7bdc7; }
+  .st-confirme { background: #1d2c40; color: #8ab8ee; }
+  .st-encours { background: #1b3325; color: #7fcf9c; }
+  .st-termine { background: #37301d; color: #d8c07a; }
+}
+
+/* Tableaux simples */
+table.liste { width: 100%; border-collapse: collapse; }
+table.liste th, table.liste td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+table.liste th { font-size: 12px; font-weight: 600; color: var(--muted); }
+/* Colonne d'actions (✕…) toujours visible, même quand le tableau défile en largeur */
+table.liste td.actions { position: sticky; right: 0; background: var(--panel); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.25); }
+/* Barres de défilement toujours visibles (Safari les masque sinon) : on voit qu'il y a une suite */
+.tableau::-webkit-scrollbar, .panneau::-webkit-scrollbar { height: 10px; width: 10px; }
+.tableau::-webkit-scrollbar-thumb, .panneau::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; border: 2px solid var(--panel); }
+.tableau::-webkit-scrollbar-track, .panneau::-webkit-scrollbar-track { background: transparent; }
+@media print { table.liste td.actions { position: static; box-shadow: none; } }
+
+/* Fenêtre modale */
+.voile { position: fixed; inset: 0; background: rgba(10, 12, 15, 0.45); display: grid; place-items: center; z-index: 50; padding: 16px; }
+.modale { background: var(--panel); border-radius: 10px; width: min(560px, 100%); padding: 22px 24px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); }
+.modale h2 { margin-bottom: 16px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+.vide { text-align: center; padding: 48px 20px; color: var(--muted); }
+
+/* Impression (feuilles de route) : seule la feuille est imprimée */
+@page { size: A4; margin: 10mm; }
+@media print {
+  html, body { background: #fff !important; height: auto; }
+  .side, .toasts, .no-print { display: none !important; }
+  .app { display: block !important; height: auto !important; }
+  .contenu { overflow: visible !important; padding: 0 !important; }
+  .apercu { background: none !important; padding: 0 !important; }
+  .feuille { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: auto !important; }
+  .feuille + .feuille { break-before: page; }
+}
+
+/* Impression des plannings (impression.js) : A4 paysage, toujours en clair */
+.impression-grille .fc .fc-timegrid-slot { height: var(--creneau-impression, 22px); line-height: 1; font-size: 10px; }
+.impression-grille .fc .fc-timegrid-slot-label-cushion { padding-top: 0; padding-bottom: 0; line-height: 1; }
+.titre-impression { display: none; }
+.impression-paysage .frise { width: max-content; overflow: visible; }
+.impression-paysage .frise .droite { overflow: visible; }
+@media print {
+  :root { --bg: #fff; --panel: #fff; --ink: #1b1d21; --muted: #5d6470; --line: #c9cdd3; --soft: #f0f2f5; --accent: #b8452f; --accent-soft: #f8e9e5; --shadow: none; color-scheme: light; }
+  .impression-paysage .panneau.cal { border: 0; padding: 0; box-shadow: none; }
+  .impression-paysage .fc .fc-button, .impression-paysage .fc .fc-button-group { display: none; }
+  .impression-paysage .fc .fc-toolbar { margin-bottom: 6px; }
+  .impression-paysage .fc .fc-timegrid-now-indicator-line, .impression-paysage .fc .fc-timegrid-now-indicator-arrow { display: none; }
+  .impression-paysage .fc-event, .impression-paysage .fc .fc-daygrid-event-dot, .impression-paysage .frise { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .impression-paysage .fc .fc-scroller { overflow: visible !important; }
+  /* FullCalendar fixe la largeur de ses tableaux à celle de l'écran : ramenée à la page (portrait ou paysage) */
+  .impression-paysage .fc table, .impression-paysage .fc .fc-timegrid-body, .impression-paysage .fc .fc-daygrid-body { width: 100% !important; }
+  .titre-impression { display: block; font-size: 13px; margin-bottom: 6px; }
+  .titre-impression b { font-size: 16px; }
+}
+
+
+/* Mention « Réalisé avec RGtool » des impressions (retirée par une clé Soutien, soutien.js) */
+.mention-rgtool { float: right; font-size: 7pt; font-weight: normal; color: #8a909a; }

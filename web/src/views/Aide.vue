@@ -1,0 +1,226 @@
+<script setup>
+import { state } from '../state.js'
+
+const sections = [
+  { id: 'demarrer', titre: 'Démarrer et quitter' },
+  { id: 'projets', titre: 'Projets' },
+  { id: 'annuaire', titre: 'Répertoire et lieux' },
+  { id: 'compagnies', titre: 'Compagnies et groupes' },
+  { id: 'equipe', titre: 'Équipe et cachets' },
+  { id: 'planning', titre: 'Planning et contrôles' },
+  { id: 'pointage', titre: 'Pointage des heures réelles' },
+  { id: 'heures', titre: 'Heures de l\'équipe et plannings individuels' },
+  { id: 'logistique', titre: 'VHR (voyages, hébergement, restauration)' },
+  { id: 'feuilles', titre: 'Feuilles de route' },
+  { id: 'partage', titre: 'Partage avec les régisseurs' },
+  { id: 'todo', titre: 'Agenda, to-do et notes' },
+  { id: 'exports', titre: 'Exports' },
+  { id: 'securite', titre: 'Sécurité et sauvegardes' },
+  { id: 'maj', titre: 'Mettre à jour, dépanner' },
+]
+</script>
+
+<template>
+  <div class="aide">
+    <h1>Notice</h1>
+    <p class="muted">RG {{ state.version }} — application de régie générale, sur clé USB, sans connexion internet.</p>
+    <p class="guide"><a href="/guide.html" target="_blank" class="btn primaire">Ouvrir le guide d'utilisation complet</a> <span class="small muted">Pas à pas, de la création d'un projet au suivi des heures. Imprimable en PDF. Aussi sur la clé : « Guide d'utilisation.html ».</span></p>
+
+    <nav class="sommaire panneau">
+      <a v-for="s in sections" :key="s.id" :href="'#' + s.id">{{ s.titre }}</a>
+    </nav>
+
+    <section id="demarrer" class="panneau">
+      <h2>Démarrer et quitter</h2>
+      <ul>
+        <li>Double-cliquez sur <b>Lancer RG.command</b> à la racine de la clé. Une fenêtre Terminal s'ouvre (c'est le serveur local), puis le navigateur.</li>
+        <li>Première fois : si macOS refuse d'ouvrir le fichier, faites clic droit → <b>Ouvrir</b> → <b>Ouvrir</b>.</li>
+        <li>Pour quitter : bouton <b>⏻</b> en haut du menu, puis attendez « RG fermé » dans le Terminal avant de retirer la clé.</li>
+        <li><b>Démonstration</b> : <b>Lancer RG (démo).command</b> ouvre RG sur un jeu de données fictif (journée d'ouverture de saison avec une pièce de théâtre et un concert), dans un dossier <code>data-demo</code> séparé : vos vraies données ne sont pas touchées. Pour repartir d'une démo neuve, RG fermé, supprimez le dossier <code>data-demo</code>.</li>
+        <li>Si l'onglet est fermé par erreur, relancez simplement : l'appli déjà ouverte est retrouvée.</li>
+        <li><b>⌘S</b> enregistre les fiches et formulaires. Les listes (to-do, équipe, planning, VHR, pointage) s'enregistrent toutes seules.</li>
+      </ul>
+    </section>
+
+    <section id="projets" class="panneau">
+      <h2>Projets</h2>
+      <ul>
+        <li><b>+ Nouveau projet</b> depuis le tableau de bord. Chaque projet a ses onglets : Infos, To-do, Équipe, Programmation, Planning, Pointage, VHR, Feuilles de route.</li>
+        <li>Infos : structure, dates, statut, couleur, lieux (choisis dans le répertoire), contacts de production et documents joints.</li>
+        <li><b>Dupliquer</b> copie un projet (planning, équipe, tâches, VHR) : pratique pour une reprise ou une nouvelle date de tournée.</li>
+        <li><b>Modèles</b> : « Enregistrer comme modèle » (projet) puis « Nouveau projet → Partir d'un projet type » (dates recalées sur le début) ; « Journées types… » dans le Planning pour enregistrer une journée et l'appliquer à une autre date. Sans les personnes, chaque technicien devient un poste à pourvoir (onglet Affectations). Gestion dans Paramètres → Modèles.</li>
+        <li><b>Archiver</b> retire un projet des listes et des contrôles sans rien effacer.</li>
+      </ul>
+    </section>
+
+    <section id="annuaire" class="panneau">
+      <h2>Répertoire et lieux</h2>
+      <ul>
+        <li>Le répertoire est commun à tous les projets : techniciens, artistes, production et personnel d'accueil des lieux (catégorie <b>Accueil</b>).</li>
+        <li>Habilitations : renseignez la date d'expiration pour être alerté avant échéance (délai réglable dans Paramètres).</li>
+        <li><b>⤓ Importer des contacts</b> (Répertoire) : fichier .vcf de Contacts, Google, Outlook ou Android ; doublons repérés (e-mail, téléphone, nom) et complétés sans rien effacer.</li>
+        <li><b>👤 Synchroniser avec Contacts</b> (Répertoire, Mac) : copie les personnes affichées dans l'app Contacts, dans la liste « RG – Annuaire » et une liste par catégorie ; fiches existantes réutilisées et complétées, sans doublon ni effacement. Relancez après chaque mise à jour.</li>
+        <li>Lieux : adresse, <b>classement ERP</b> (type principal et activités annexes, catégorie, effectif admissible ; RG indique la catégorie correspondant à l'effectif), accès, quai, contacts (fiches du répertoire, avec leur fonction dans le lieu) et documents (fiche technique, plans).</li>
+        <li>Dans une liste de choix, <b>+ Nouvelle fiche…</b> crée une personne sans quitter la page.</li>
+      </ul>
+    </section>
+
+    <section id="compagnies" class="panneau">
+      <h2>Compagnies et groupes</h2>
+      <ul>
+        <li>Menu <b>Compagnies et groupes</b> : une fiche par compagnie, groupe ou artiste, avec type, discipline, membres (fiches du répertoire avec leur rôle et un contact principal), besoins d'accueil (loges, catering), résumé de fiche technique et documents (rider, plan de scène…).</li>
+        <li><b>Spectacles</b> : chaque compagnie peut avoir plusieurs spectacles (durée, entracte, jauge, public, plateau, temps de montage, besoins techniques, distribution, documents). Bouton « + Spectacle » dans la fiche de la compagnie.</li>
+        <li><b>Onglet Programmation</b> d'un projet : les spectacles achetés et leur contrat (cession, coréalisation, coproduction, engagement direct), avec statut (option → signé → facturé → payé), prix de cession HT, TVA (5,5 % par défaut), frais annexes (VHR : voyage, hébergement, restauration, à la charge de la compagnie, pris en charge ou défrayés), droits d'auteur (SACD, SACEM…), facturation et documents du contrat. Alerte si le contrat n'est pas signé 30 jours avant la représentation.</li>
+        <li>Pour un spectacle acheté, la compagnie reste l'employeur de ses membres : ce sont des <b>personnes accueillies</b>. Elles se convoquent dans le planning, se logent dans l'onglet VHR et reçoivent les feuilles de route, mais n'ont ni contrat, ni DPAE, ni cachets de votre part, et ne sont pas soumises aux contrôles de durée et de repos (seuls les conflits d'horaires sont signalés).</li>
+        <li>L'onglet <b>Équipe</b> ne contient que le personnel que vous salariez. En engagement direct, le bouton « Embaucher ces personnes » les y ajoute.</li>
+        <li>Dans un événement, choisir le spectacle règle la compagnie, le titre et, pour une représentation, l'heure de fin selon la durée. Le bouton « Distribution de… » convoque son équipe.</li>
+        <li>Onglet Équipe : « + Toute une compagnie / un groupe » ajoute tous ses membres d'un coup.</li>
+        <li>Dans un événement, choisissez la compagnie concernée ; le bouton « Membres de… » les convoque.</li>
+        <li>Feuilles de route <b>Par compagnie</b> : une feuille par compagnie, avec ses horaires, ses transports, son hébergement et ses besoins d'accueil.</li>
+      </ul>
+    </section>
+
+    <section id="equipe" class="panneau">
+      <h2>Équipe et cachets</h2>
+      <ul>
+        <li>Onglet Équipe : ajoutez des personnes du répertoire avec leur fonction et, si besoin, une période propre (sinon celle du projet).</li>
+        <li>Suivez le <b>contrat</b> (à faire, envoyé, signé) et la <b>DPAE</b> : une alerte apparaît quand la première convocation approche.</li>
+        <li>Cliquez sur la colonne Cachets pour les détailler : date, nombre, brut unitaire. Totaux par personne et par projet. Montants indicatifs, pas un calcul de paie.</li>
+      </ul>
+    </section>
+
+    <section id="planning" class="panneau">
+      <h2>Planning et contrôles</h2>
+      <ul>
+        <li>Onglet Planning : cliquez-glissez dans le calendrier pour créer un événement, glissez-le pour le déplacer, tirez son bas pour changer sa durée.</li>
+        <li>Une heure de fin avant l'heure de début = le lendemain (démontage de nuit).</li>
+        <li><b>Concerne</b> (tous, technique, artistique) décide sur quelles feuilles de route l'événement apparaît ; les <b>convoqués</b> décident des feuilles nominatives et des contrôles.</li>
+        <li>Le type <b>Repas</b> ne compte pas dans le temps de travail mais compte dans l'amplitude.</li>
+        <li>Contrôles, sur tous les projets à la fois : conflit (deux convocations qui se chevauchent), durée quotidienne dépassée, repos quotidien impossible. Seuils dans Paramètres, à ajuster selon la convention.</li>
+        <li><b>Journée par service</b> (onglet Planning) : une journée, une colonne par service (plateau, lumière, son…), avec les créneaux à l'heure et les noms convoqués. Imprimable en paysage. Les services regroupent les métiers et se règlent dans Paramètres → Services.</li>
+        <li>En vue calendrier, le menu « Tous les services » filtre les événements d'un service.</li>
+        <li>Planning général : frises des projets et des personnes, calendrier commun.</li>
+        <li><b>Postes à pourvoir</b> : dans un événement, préparez des postes sans nom (« 2 × Régie lumière »). L'onglet <b>Affectations</b> propose ensuite les techniciens classés par compétence (métier exact puis même service ; niveau Confirmé avant Occasionnel, réglé sur la fiche du répertoire), disponibilité (tous projets) et habilitations ; « Affecter » convoque la personne et l'ajoute à l'équipe, éventuellement sur tous les postes identiques du projet. Rappel des postes libres sur le tableau de bord (délai dans Paramètres).</li>
+      </ul>
+    </section>
+
+    <section id="pointage" class="panneau">
+      <h2>Pointage des heures réelles</h2>
+      <ul>
+        <li>Onglet Pointage : choisissez un jour (le menu signale les jours passés restant à pointer), puis saisissez pour chaque personne embauchée les heures réellement faites, en une ou plusieurs plages, avec les pauses en minutes. Toute l'équipe est listée, y compris les personnes non convoquées ce jour-là (« + plage » pour les pointer).</li>
+        <li><b>Reprendre le prévu</b> recopie le planning pour les personnes non encore pointées : il ne reste qu'à corriger les écarts. « = prévu » fait de même pour une seule personne.</li>
+        <li>L'écart réel − prévu s'affiche par jour et dans le récapitulatif du projet (en orange : plus que prévu).</li>
+        <li>Les contrôles de durée quotidienne et de repos s'appliquent aussi au réel, tous projets confondus.</li>
+        <li>Export « Heures réelles (CSV) » : une ligne par personne et par jour, pour la paie. Le pointage n'est pas recopié quand on duplique un projet.</li>
+      </ul>
+    </section>
+
+    <section id="heures" class="panneau">
+      <h2>Heures de l'équipe et plannings individuels</h2>
+      <ul>
+        <li><b>Contrats &amp; DPAE</b> (menu RH) : toutes les personnes embauchées sur les projets non archivés, avec projet, fonction, période, état du contrat, DPAE et cachets. Filtre « À traiter » (contrat non signé ou DPAE à faire, période à venir), recherche ; contrat et DPAE modifiables sur place (même donnée que l'onglet Équipe du projet).</li>
+        <li><b>Heures</b> (menu RH) : toutes les personnes embauchées, tous projets confondus, par semaine (une colonne par jour) ou par mois (une colonne par semaine). Chaque case montre le réel pointé, sinon le prévu du planning en gris. Totaux prévu / réel, écart sur les jours pointés, jours travaillés, cachets de la période, jours restant à pointer.</li>
+        <li>En rouge : journée au-delà de la durée maximale par jour, ou semaine au-delà de la durée maximale par semaine (48 h par défaut, réglable dans Paramètres). Export CSV d'une ligne par personne et par jour.</li>
+        <li><b>Plannings individuels</b> (menu RH) : le planning de la semaine de chaque personne convoquée, tous projets confondus. <b>Envoyer</b> ouvre Mail avec le message et le planning déjà rédigés (il faut l'e-mail dans la fiche de la personne) ; <b>Copier</b> pour un SMS ou WhatsApp ; <b>.ics</b> pour un fichier agenda à joindre ; <b>Imprimer</b> (une page par personne, PDF via l'impression).</li>
+        <li>Le message d'accompagnement se modifie en haut de la page (balises {prénom}, {semaine}, {planning}, {signature}) et reste enregistré. Les personnes accueillies (compagnies) peuvent être ajoutées avec la case à cocher.</li>
+      </ul>
+    </section>
+
+    <section id="logistique" class="panneau">
+      <h2>VHR (voyages, hébergement, restauration)</h2>
+      <ul>
+        <li>En haut de l'onglet : <b>Tout</b>, <b>Équipe</b> (personnel embauché) ou <b>un spectacle</b> de la programmation. Chaque voyage et hébergement est rattaché à l'équipe ou à un spectacle (champ « Pour ») ; pour un spectacle, seules ses personnes accueillies sont proposées et la prise en charge prévue au contrat (voyage, hébergement, restauration) est rappelée.</li>
+        <li>La <b>feuille de route de la compagnie</b> reprend automatiquement ses voyages, hébergements, repas, la prise en charge VHR et son catering.</li>
+        <li>Voyages : trajet, horaires, véhicule, conducteur, passagers.</li>
+        <li>Hébergements : dates, réservation, chambres et occupants (bouton « une single par personne non logée »).</li>
+        <li>Restauration : les repas (et le catering) se créent dans le planning avec le type Repas ; l'onglet VHR les liste avec le nombre de couverts et les régimes alimentaires.</li>
+        <li>Le récapitulatif signale les personnes convoquées plusieurs jours sans hébergement.</li>
+      </ul>
+    </section>
+
+    <section id="feuilles" class="panneau">
+      <h2>Feuilles de route</h2>
+      <ul>
+        <li>Choisissez la variante (technique, artistique, nominatives) et la période. Les feuilles se construisent à partir du planning, de l'équipe, des lieux et du VHR.</li>
+        <li>Textes libres : informations générales, infos techniques, infos artistiques.</li>
+        <li><b>Nouvelle version</b> incrémente le numéro et date la feuille : chacun sait qui a la dernière.</li>
+        <li><b>Imprimer / PDF</b>, puis dans la fenêtre d'impression : <b>PDF → Enregistrer au format PDF</b>. En nominatif, toutes les personnes cochées sont dans un seul PDF, une feuille chacune.</li>
+      </ul>
+    </section>
+
+    <section id="partage" class="panneau">
+      <h2>Partage avec les régisseurs</h2>
+      <ul>
+        <li>Paramètres → Partage avec les régisseurs : Nextcloud, ou dossier synchronisé Google Drive / OneDrive / Dropbox / iCloud (le dossier se partage par e-mail dans le service).</li>
+        <li>Dossier synchronisé : projet → onglet <b>Partage</b> → créer le dossier, déposer ou copier les documents (⟳ mettre à jour), copier les adresses à coller dans « Partager » du service, « → RG » pour reprendre un fichier déposé.</li>
+        <li>Paramètres → Nextcloud : adresse du serveur, « Se connecter », autoriser l'accès dans la page Nextcloud.</li>
+        <li>Projet → onglet <b>Partage</b> : créer le dossier, déposer les documents (ou copier ceux du projet), donner un accès personnel à chaque régisseur (lecture seule ou lecture + dépôt). Lien par e-mail (Nextcloud) ou à envoyer soi-même ; mot de passe à part (SMS). « ••• » : revoir, renvoyer, retirer.</li>
+      </ul>
+    </section>
+
+    <section id="todo" class="panneau">
+      <h2>Agenda, to-do et notes</h2>
+      <ul>
+        <li><b>Bureau</b> (menu) : gestion hors projets. Prospection &amp; booking (pistes par étape, glisser pour changer d'étape, échanges datés, relances, « Créer le projet » ; dates en option hachurées dans le Planning général et l'Agenda, avec alerte si la période est déjà prise), to-do et notes du bureau, notes de frais (barème km, justificatifs, statut de remboursement, CSV), administratif (échéances récurrentes, documents). « Déplacer dans le Bureau » reprend les tâches et notes d'un projet qui servait de bureau.</li>
+        <li>Saisie rapide en haut de liste (Entrée pour ajouter). Cliquez sur une tâche pour la détailler ou la déplacer vers un autre projet.</li>
+        <li>Le chiffre dans le menu compte les tâches en retard ou du jour.</li>
+        <li><b>Main courante</b> (onglet Main courante du projet, et saisie directe dans la page Jour J) : messages horodatés automatiquement, avec le service concerné (icône), une sévérité (Info, À suivre, Incident, Urgent) et le texte. Entrée pour ajouter ; filtres, recherche, CSV et impression.</li>
+        <li><b>Jour J</b> (menu) : la journée en cours en grand (heure, en cours, prochain avec compte à rebours, déroulé), qui est convoqué avec téléphones, contacts utiles (lieux, production, compagnies, urgences), plein écran. <b>Ajouter à Contacts</b> (Mac) crée dans l'app Contacts une liste au nom de l'événement avec les fiches du jour (autoriser « Terminal » à contrôler Contacts la première fois) ; le fichier .vcf reste disponible pour un autre logiciel.</li>
+        <li><b>App mobile « RGtool Jour J »</b> (iPhone ou Android ; Paramètres → Synchronisation en ligne → <b>📱 QR code</b> à scanner avec l'appareil photo, puis ajout à l'écran d'accueil ; ou https://frbou.github.io/rg-jourj/) : Jour J → <b>📱 Préparer le téléphone</b> envoie la journée par AirDrop (déroulé, présents, contacts) ; sur l'iPhone, main courante et pointage des heures réelles (Arrivée / Départ, = prévu, pauses) hors connexion, puis menu ⋯ → <b>Sync</b> (AirDrop) ; dans RG, Main courante ou Pointage → <b>📱 Importer depuis le téléphone</b> (messages et heures, sans doublon).</li>
+        <li><b>Agenda</b> (menu) : vos rendez-vous personnels, avec ou sans projet (réunions clients, visites, déplacements, administratif, congés). Cliquer-glisser pour créer ; lieu du répertoire ou autre adresse ; avec qui (répertoire, structure, client en texte libre) ; projet lié facultatif ; compte rendu pour les réunions et rendez-vous. Les plannings des projets peuvent s'afficher en transparence. Export .ics. Votre calendrier iCloud (ou Google) peut s'y afficher en lecture seule : Paramètres → Calendriers en ligne (lien « Calendrier public » de l'app Calendrier) ; RG en garde une copie pour le hors-connexion. Les 7 prochains jours apparaissent sur le tableau de bord.</li>
+        <li><b>Notes</b> : générales (menu Notes) ou par projet (onglet Notes). Enregistrement automatique, épinglage, recherche. Dans une rubrique « Actions », chaque ligne « - » peut être envoyée dans la to-do (bouton Actions → to-do).</li>
+        <li><b>Réunions</b> : un événement de type Réunion a une section « Compte rendu » ; « Prendre des notes » crée une note pré-remplie (participants, ordre du jour, décisions, actions), modifiable depuis l'événement et depuis l'onglet Notes. 📝 dans le calendrier.</li>
+      </ul>
+    </section>
+
+    <section id="exports" class="panneau">
+      <h2>Exports</h2>
+      <ul>
+        <li><b>Agenda (.ics)</b> : dans une fiche personne (toutes ses convocations) ou l'onglet Planning d'un projet. À importer dans Calendrier, Google Agenda ou Outlook, ou à envoyer à l'équipe.</li>
+        <li><b>CSV</b> (Paramètres → Exports) : répertoire, cachets de tous les projets, heures convoquées par jour. Cachets d'un projet : onglet Équipe.</li>
+      </ul>
+    </section>
+
+    <section id="securite" class="panneau">
+      <h2>Sécurité et sauvegardes</h2>
+      <ul>
+        <li>L'appli n'écoute que sur votre ordinateur (127.0.0.1). Elle n'utilise internet que pour lire les calendriers en ligne renseignés dans Paramètres, et n'y envoie rien.</li>
+        <li><b>Chiffrement du répertoire</b> (Paramètres → Sécurité) : la phrase de passe est demandée à chaque lancement. Sans elle, les données RH sont <b>irrécupérables</b>.</li>
+        <li>Sauvegardes automatiques (zip dans <code>data/_backups</code>) : au lancement, toutes les 30 minutes en cas de modification et à la fermeture.</li>
+        <li>Les documents joints ne sont pas dans ces sauvegardes : copiez régulièrement le dossier <code>data</code> entier sur votre Mac ou un disque.</li>
+        <li>Restaurer : quittez RG, renommez <code>data</code> en <code>data-ancien</code>, dézippez la sauvegarde dans un nouveau dossier <code>data</code> et recopiez-y les dossiers <code>documents</code> depuis <code>data-ancien</code>.</li>
+      </ul>
+    </section>
+
+    <section id="soutien-aide" class="panneau">
+      <h2>Logiciel libre, soutien</h2>
+      <ul>
+        <li>RGtool est un logiciel libre (GNU GPL v3) et gratuit. Un rappel « Soutenir RGtool » s'affiche au plus une fois par mois.</li>
+        <li><b>Clé Soutien</b> (20 € par an) : Paramètres → Soutenir RGtool → coller la clé → Activer. Elle retire le rappel et la mention « Réalisé avec RGtool » des plannings et feuilles de route imprimés ; vérifiée sans connexion.</li>
+      </ul>
+    </section>
+
+    <section id="maj" class="panneau">
+      <h2>Mettre à jour, dépanner</h2>
+      <ul>
+        <li>Mise à jour : quittez RG, dézippez la nouvelle version par-dessus le dossier de la clé. Le dossier <code>data</code> n'est jamais touché.</li>
+        <li>« Serveur injoignable » en bas du menu : la fenêtre Terminal a été fermée. Relancez <b>Lancer RG.command</b>.</li>
+        <li>« Modifié ailleurs » : l'appli est ouverte dans deux onglets. Fermez-en un, la page se recharge avec les dernières données.</li>
+        <li>Formatez la clé en <b>exFAT</b> pour l'utiliser sur Mac et Windows.</li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.aide { max-width: 860px; }
+.aide > p { margin: 4px 0 16px; }
+.guide { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.guide .btn { text-decoration: none; }
+.sommaire { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 16px; padding: 12px 16px; }
+.sommaire a { font-size: 13px; text-decoration: none; color: var(--accent); }
+section { scroll-margin-top: 20px; }
+ul { margin: 0; padding-left: 18px; }
+li { margin: 5px 0; }
+code { font-size: 12.5px; background: var(--soft); padding: 1px 4px; border-radius: 3px; }
+</style>
