@@ -180,7 +180,7 @@ const sections = [
       <h2>Outils : sûreté, SSIAP, DPS, dégagements</h2>
       <ul>
         <li><b>Sûreté</b> : nombre de files, effectif ou durée d'entrée selon le type de contrôle (sac, palpation, les deux) ; scénarios prudent / moyen / optimiste, temps de passage réglables.</li>
-        <li><b>SSIAP</b> : service de sécurité incendie et de représentation d'une salle de spectacle (ERP type L, art. L14 §1) selon la jauge et la configuration.</li>
+        <li><b>SSIAP</b> : service de sécurité incendie et de représentation (ERP type L, art. L 14) selon l'activité (spectacles, projection, autre), la jauge et la configuration.</li>
         <li><b>DPS</b> : dispositif prévisionnel de secours selon la grille RNMSC (RIS, nombre d'intervenants, composition).</li>
         <li><b>Dégagements</b> : nombre de dégagements et unités de passage (CO 38) par salle, par niveau et pour l'établissement, avec plusieurs salles.</li>
         <li>« Reprendre la jauge d'un lieu » utilise l'effectif ERP de la fiche du lieu. Ce sont des aides : la décision revient à la commission de sécurité ou à l'autorité de police.</li>

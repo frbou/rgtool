@@ -32,6 +32,10 @@ describe('SSIAP (type L)', () => {
     expect(serviceSSIAP(500, 'scene').ssi.map((x) => x.n)).toEqual([2])
     expect(serviceSSIAP(500, 'autres').rep).toEqual([])
     expect(serviceSSIAP(40).horsChamp).toBe(true)
+    // L 14 §2 / §3 : pas de service de représentation, 1 personne désignée hors 1re catégorie
+    expect(serviceSSIAP(500, '', 'projection')).toMatchObject({ rep: [], ssi: [{ n: 1 }] })
+    expect(serviceSSIAP(2000, '', 'autre').rep).toEqual([])
+    expect(serviceSSIAP(5000, '', 'projection').ssi[0].detail).toMatch(/chef d'équipe/)
   })
 })
 

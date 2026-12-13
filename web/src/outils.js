@@ -39,7 +39,7 @@ export function arrondiSurete(cible, v) {
   return Math.round(v * 10) / 10
 }
 
-// ---------------------------------------------------------------- SSIAP (ERP type L, art. L14 §1)
+// ---------------------------------------------------------------- SSIAP (ERP type L, art. L 14 : §1 spectacles, §2 projection, §3 autres)
 export function categorieTypeL(effectif) {
   if (effectif > 1500) return 1
   if (effectif > 700) return 2
@@ -65,18 +65,39 @@ export const CONFIGS_SSIAP = [
   {
     id: 'autres',
     titre: 'Autres établissements',
-    sous: 'Décors M1, ou configuration sans aggravation particulière',
+    sous: 'Sans espace scénique intégré ou adossé avec décors',
     ssi2: [{ n: 1, qui: 'Désigné', detail: "1 personne désignée · peut être employée à d'autres tâches" }],
     ssi34: [{ n: 1, qui: 'Désigné', detail: "1 personne désignée · peut être employée à d'autres tâches" }],
     rep: [],
   },
 ]
 
+export const ACTIVITES_SSIAP = [
+  { id: 'spectacle', titre: 'Salle de spectacles', sous: 'L 14 §1' },
+  { id: 'projection', titre: 'Salle de projection', sous: 'L 14 §2' },
+  { id: 'autre', titre: 'Autre établissement de type L', sous: 'Conférences, réunions… · L 14 §3' },
+]
+const DESIGNE = [{ n: 1, qui: 'Désigné', detail: "1 personne désignée · peut être employée à d'autres tâches" }]
+
 // → { categorie, libelle, ssi: [{n, qui, detail}], rep: [...], choix: bool (configuration à choisir), horsChamp }
-export function serviceSSIAP(effectif, configId) {
+export function serviceSSIAP(effectif, configId, activite = 'spectacle') {
   const categorie = categorieTypeL(effectif)
   if (!(effectif > 0)) return null
   if (categorie === 5) return { categorie, horsChamp: true, ssi: [], rep: [] }
+  if (activite === 'projection' || activite === 'autre') {
+    const p = activite === 'projection'
+    const lib = p ? 'Salle de projection' : 'Autre établissement de type L'
+    if (categorie > 1) return { categorie, libelle: `${LIBELLE_CATEGORIE[categorie]} · ${lib}`, ssi: DESIGNE, rep: [] }
+    if (effectif > 3000)
+      return {
+        categorie, libelle: `1re catégorie · plus de 3 000 personnes · ${lib}`, rep: [],
+        ssi: [{ n: '', qui: 'Agents SSI', detail: p ? "Agents de sécurité incendie conformes à MS 46 · seul le chef d'équipe ne peut pas être employé à d'autres tâches" : 'Agents de sécurité incendie conformes à MS 46' }],
+      }
+    return {
+      categorie, libelle: `1re catégorie · 1 501 à 3 000 personnes · ${lib}`, rep: [],
+      ssi: [{ n: '', qui: p ? 'Agents SSI / désignés' : 'Agents SSI', detail: p ? "Agents de sécurité incendie (MS 46) ou personnes désignées, pouvant tous être employés à d'autres tâches (texte du §2 à relire)" : "Agents de sécurité incendie pouvant, par dérogation à MS 46 §2, être employés à d'autres tâches" }],
+    }
+  }
   if (categorie === 1) {
     if (effectif > 3000) {
       const agents = 2 + (effectif > 6000 ? Math.ceil((effectif - 6000) / 3000) : 0)
@@ -84,12 +105,11 @@ export function serviceSSIAP(effectif, configId) {
         categorie,
         libelle: '1re catégorie · plus de 3 000 personnes',
         ssi: [
-          { n: 1, qui: 'SSIAP 2', detail: "Chef d'équipe — ne peut pas être distrait de ses missions (noyau dur MS 46)" },
-          { n: '≥ 2', qui: 'SSIAP 1', detail: 'Agents de sécurité incendie — 1 agent au moins ne peut pas être distrait de ses missions (noyau dur MS 46)' },
+          { n: '', qui: 'Agents SSI', detail: "Agents de sécurité incendie conformes à MS 46 (L 14 §1) — composition fixée par MS 46 (en pratique 1 SSIAP 2 chef d'équipe + 2 SSIAP 1 au moins ; MS 46 non relu ici)" },
         ],
         rep: [
           { n: 1, qui: 'SSIAP 2', detail: 'Chef du service de représentation' },
-          { n: agents, qui: 'SSIAP 1', detail: '2 agents de base · +1 par fraction de 3 000 pers. au-delà de 6 000' },
+          { n: agents, qui: 'SSIAP 1', detail: '2 SSIAP 1, majorés d\'1 SSIAP 1 par fraction supplémentaire de 3 000 pers. à partir de 6 000' },
         ],
       }
     }
@@ -97,8 +117,7 @@ export function serviceSSIAP(effectif, configId) {
       categorie,
       libelle: '1re catégorie · 1 501 à 3 000 personnes',
       ssi: [
-        { n: 1, qui: 'SSIAP 2', detail: "Chef d'équipe" },
-        { n: '≥ 2', qui: 'SSIAP 1', detail: "Agents de sécurité incendie — effectif minimum : 3 personnes présentes simultanément dont le chef d'équipe · tous peuvent, par dérogation à MS 46 §2, être employés à d'autres tâches" },
+        { n: '', qui: 'Agents SSI', detail: "Agents de sécurité incendie pouvant, par dérogation à MS 46 §2, être employés à d'autres tâches (L 14 §1) — composition selon MS 46 (en pratique 1 SSIAP 2 + 2 SSIAP 1 ; MS 46 non relu ici)" },
       ],
       rep: [{ n: 1, qui: 'SSIAP 1', detail: 'Agent de représentation' }],
     }

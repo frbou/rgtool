@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { lieux } from '../annuaire.js'
 import {
   TEMPS_SURETE, TYPES_SURETE, SCENARIOS_SURETE, debitParHeure, calculSurete, arrondiSurete,
-  categorieTypeL, LIBELLE_CATEGORIE, CONFIGS_SSIAP, serviceSSIAP,
+  categorieTypeL, LIBELLE_CATEGORIE, CONFIGS_SSIAP, ACTIVITES_SSIAP, serviceSSIAP,
   P2_DPS, E1_DPS, E2_DPS, SEUILS_DPS, effectifPondere, calculDPS,
   largeurUP, degagementsEtablissement, nomNiveau,
 } from '../outils.js'
@@ -72,7 +72,8 @@ const jauge = ref(null)
 const config = ref('')
 const categorie = computed(() => (jauge.value > 0 ? categorieTypeL(jauge.value) : 0))
 watch(categorie, () => (config.value = ''))
-const ssiap = computed(() => serviceSSIAP(jauge.value, config.value))
+const activite = ref('spectacle')
+const ssiap = computed(() => serviceSSIAP(jauge.value, config.value, activite.value))
 
 // ---------- DPS ----------
 const d = reactive({ p1: 1000, p2: 0.35, e1: 0.3, e2: 0.3 })
@@ -171,14 +172,19 @@ const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP
 
     <!-- ================= SSIAP ================= -->
     <section v-if="actif === 'ssiap'" class="panneau">
-      <h2>Service de sécurité incendie — ERP type L (salle de spectacle)</h2>
-      <p class="small muted">Art. L14 §1 · arrêté du 5 février 2007 · MS 46 · MS 48</p>
+      <h2>Service de sécurité incendie — ERP type L</h2>
+      <p class="small muted">Art. L 14 · arrêté du 5 février 2007 · MS 46 · MS 48</p>
+      <div class="types">
+        <button v-for="a in ACTIVITES_SSIAP" :key="a.id" type="button" class="type" :class="{ choisi: activite === a.id }" @click="activite = a.id">
+          <b>{{ a.titre }}</b><span class="small muted">{{ a.sous }}</span>
+        </button>
+      </div>
       <label class="champ jauge">
         <span>Jauge (effectif maximal admissible)</span>
         <input v-model.number="jauge" type="number" min="1" placeholder="personnes" />
         <span v-if="categorie" class="cat" :class="'c' + categorie">{{ LIBELLE_CATEGORIE[categorie] }}</span>
       </label>
-      <template v-if="categorie >= 2 && categorie <= 4">
+      <template v-if="activite === 'spectacle' && categorie >= 2 && categorie <= 4">
         <h3>Configuration de la salle</h3>
         <div class="types">
           <button v-for="c in CONFIGS_SSIAP" :key="c.id" type="button" class="type" :class="{ choisi: config === c.id }" @click="config = c.id">
@@ -186,19 +192,21 @@ const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP
           </button>
         </div>
       </template>
-      <p v-if="ssiap?.horsChamp" class="small">5e catégorie : pas de service de sécurité incendie imposé par l'article L14 §1.</p>
+      <p v-if="ssiap?.horsChamp" class="small">5e catégorie : l'article L 14 ne s'applique pas (établissements de 5e catégorie : dispositions PE du règlement).</p>
       <template v-if="ssiap?.libelle">
         <h3>Service de sécurité incendie <span class="pill">permanent · MS 46</span></h3>
         <p class="small muted">{{ ssiap.libelle }}</p>
         <table class="liste compo">
-          <tbody><tr v-for="(l, i) in ssiap.ssi" :key="i"><td class="n">{{ l.n }}</td><td class="qui">{{ l.qui }}</td><td>{{ l.detail }}</td></tr></tbody>
+          <tbody><tr v-for="(l, i) in ssiap.ssi" :key="i"><td class="n">{{ l.n || '—' }}</td><td class="qui">{{ l.qui }}</td><td>{{ l.detail }}</td></tr></tbody>
         </table>
+        <template v-if="activite === 'spectacle'">
         <h3>Service de représentation <span class="pill rep">pendant les spectacles · MS 48</span></h3>
         <table v-if="ssiap.rep.length" class="liste compo">
           <tbody><tr v-for="(l, i) in ssiap.rep" :key="i"><td class="n">{{ l.n }}</td><td class="qui">{{ l.qui }}</td><td>{{ l.detail }}</td></tr></tbody>
         </table>
         <p v-else class="small muted">Aucun service de représentation requis pour cette configuration.</p>
-        <p class="note small"><b>Toutes les personnes désignées</b> doivent avoir reçu une formation sécurité incendie (L14 §4). La composition peut être <b>modifiée</b> après avis de la sous-commission départementale.</p>
+        </template>
+        <p class="note small"><b>Toutes les personnes désignées</b> doivent avoir reçu une formation sécurité incendie (L 14 §4). La composition peut être <b>modifiée</b> après avis de la sous-commission départementale.</p>
       </template>
     </section>
 
