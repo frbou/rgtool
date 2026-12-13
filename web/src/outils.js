@@ -182,3 +182,64 @@ export function calculDPS({ p1, p2, e1, e2 }) {
   if (niveau >= 3) alertes.push(`${niveau === 3 ? 'DPS-ME' : 'DPS-GE'} : peut nécessiter plusieurs associations agréées de sécurité civile et un coordinateur inter-associatif.`)
   return { P, i, ris, intervenants, niveau, libelle, composition: c, alertes }
 }
+
+// ---------------------------------------------------------------- Dégagements (CO 38, unités de passage)
+// Largeur d'un dégagement de n unités de passage : 1 UP = 0,90 m, 2 UP = 1,40 m, n ≥ 3 : n × 0,60 m (CO 36)
+export const largeurUP = (n) => (n <= 0 ? 0 : n === 1 ? 0.9 : n === 2 ? 1.4 : Math.round(n * 60) / 100)
+
+// Nombre et largeur des dégagements d'un niveau ou d'un local selon son effectif (CO 38) :
+// → { nb, up, accessoire, texte, variantes [], repartition [UP par dégagement] }
+export function degagementsCO38(effectif) {
+  const e = Math.max(0, Math.round(effectif || 0))
+  if (e === 0) return null
+  if (e <= 19) return { nb: 1, up: 1, repartition: [1], texte: '1 dégagement de 1 UP (0,90 m)', variantes: [] }
+  if (e <= 50)
+    return {
+      nb: 2, up: 2, accessoire: true, repartition: [1, 0],
+      texte: "2 dégagements donnant sur l'extérieur ou sur des locaux différents non en cul-de-sac, dont l'un d'au moins 1 UP (0,90 m)",
+      variantes: ["En étage : 1 escalier d'au moins 1 UP, complété par un dégagement accessoire (0,60 m minimum) si le plancher bas du dernier niveau accessible au public est à plus de 8 m du sol"],
+    }
+  if (e <= 100)
+    return { nb: 2, up: 2, repartition: [1, 1], texte: '2 dégagements de 1 UP (0,90 m)', variantes: ['ou 1 dégagement de 2 UP (1,40 m) complété par un dégagement accessoire'] }
+  // Plus de 100 : 2 dégagements jusqu'à 500, + 1 par 500 ou fraction au-delà ; 1 UP par 100 ou fraction, + 1 UP au-dessous de 501
+  const nb = e <= 500 ? 2 : 2 + Math.ceil((e - 500) / 500)
+  const up = Math.ceil(e / 100) + (e <= 500 ? 1 : 0)
+  return { nb, up, repartition: repartirUP(up, nb), texte: `${nb} dégagements, ${up} UP au total`, variantes: [] }
+}
+// Répartition proposée : au plus égale entre les dégagements (plus larges d'abord), au moins 1 UP chacun
+export function repartirUP(up, nb) {
+  const base = Math.floor(up / nb)
+  return Array.from({ length: nb }, (_, i) => Math.max(1, base + (i < up % nb ? 1 : 0)))
+}
+
+// Balcon de 300 personnes au plus (art. L 20 §4) : 2 dégagements de 2 UP (≤ 200) ou de 3 UP (201 à 300)
+export function degagementsBalcon(effectif) {
+  const e = Math.max(0, Math.round(effectif || 0))
+  if (e === 0 || e > 300) return null
+  const n = e <= 200 ? 2 : 3
+  return { nb: 2, up: 2 * n, repartition: [n, n], texte: `2 dégagements de ${n} UP chacun (balcon, L 20 §4)`, variantes: [] }
+}
+
+// Établissement de plusieurs salles : chaque salle (local) selon son effectif, chaque niveau selon le cumul
+// de ses salles, l'établissement (sorties sur l'extérieur) selon l'effectif total.
+// salles : [{ nom, niveau (nombre, 0 = rez-de-chaussée, < 0 = sous-sol), effectif, balcon }]
+// Plusieurs salles de spectacle (hors balcons) : chaque salle de plus de 200 personnes doit avoir au moins
+// un dégagement de 2 UP débouchant sur l'extérieur (art. L 23 §2).
+export function degagementsEtablissement(salles) {
+  const l = salles.filter((s) => s.effectif > 0)
+  const total = l.reduce((t, s) => t + s.effectif, 0)
+  const calcSalle = (s) => (s.balcon && degagementsBalcon(s.effectif)) || degagementsCO38(s.effectif)
+  const niveaux = [...new Set(l.map((s) => Number(s.niveau) || 0))].sort((a, b) => a - b)
+  return {
+    total,
+    salles: l.map((s) => ({ ...s, calc: calcSalle(s), balconPlus300: !!s.balcon && s.effectif > 300, plus200: !s.balcon && s.effectif > 200 && l.filter((x) => !x.balcon).length > 1 })),
+    niveaux: niveaux.length > 1 || l.length > 1 ? niveaux.map((n) => {
+      const ici = l.filter((s) => (Number(s.niveau) || 0) === n)
+      const eff = ici.reduce((t, s) => t + s.effectif, 0)
+      // un seul local sur le niveau (ex. balcon) : ses propres règles
+      return { niveau: n, effectif: eff, calc: ici.length === 1 ? calcSalle(ici[0]) : degagementsCO38(eff) }
+    }) : [],
+    etablissement: degagementsCO38(total),
+  }
+}
+export const nomNiveau = (n) => (n === 0 ? 'Rez-de-chaussée' : n > 0 ? `Étage ${n}` : `Sous-sol ${-n}`)

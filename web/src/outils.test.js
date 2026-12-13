@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculSurete, arrondiSurete, debitParHeure, TEMPS_SURETE, categorieTypeL, serviceSSIAP, effectifPondere, calculDPS } from './outils.js'
+import { calculSurete, arrondiSurete, debitParHeure, TEMPS_SURETE, categorieTypeL, serviceSSIAP, effectifPondere, calculDPS, largeurUP, degagementsCO38, repartirUP, degagementsEtablissement, degagementsBalcon } from './outils.js'
 
 describe('sûreté', () => {
   it('durée, files, effectif (palpation + sac, moyen 18 s)', () => {
@@ -53,5 +53,43 @@ describe('DPS (RNMSC)', () => {
     const c = calculDPS({ p1: 20000, p2: 0.4, e1: 0.35, e2: 0.35 }) // RIS 22 → 22, ME
     expect([c.niveau, c.intervenants, c.alertes.length]).toEqual([3, 22, 2])
     expect(calculDPS({ p1: 100, p2: 0.25, e1: 0.25, e2: 0.25 }).niveau).toBe(0) // RIS 0,075
+  })
+})
+
+describe('dégagements (CO 38)', () => {
+  it('largeurs', () => {
+    expect([1, 2, 3, 5].map(largeurUP)).toEqual([0.9, 1.4, 1.8, 3])
+  })
+  it('tranches', () => {
+    expect(degagementsCO38(19)).toMatchObject({ nb: 1, up: 1 })
+    expect(degagementsCO38(50)).toMatchObject({ nb: 2, accessoire: true })
+    expect(degagementsCO38(100)).toMatchObject({ nb: 2, up: 2 })
+    expect(degagementsCO38(101)).toMatchObject({ nb: 2, up: 3, repartition: [2, 1] }) // 1,40 + 0,90
+    expect(degagementsCO38(300)).toMatchObject({ nb: 2, up: 4, repartition: [2, 2] }) // 2 × 1,40
+    expect(degagementsCO38(480)).toMatchObject({ nb: 2, up: 6 })
+    expect(degagementsCO38(500)).toMatchObject({ nb: 2, up: 6 })
+    expect(degagementsCO38(501)).toMatchObject({ nb: 3, up: 6 })
+    expect(degagementsCO38(1200)).toMatchObject({ nb: 4, up: 12, repartition: [3, 3, 3, 3] })
+  })
+  it('répartition', () => {
+    expect(repartirUP(7, 3)).toEqual([3, 2, 2])
+  })
+  it('plusieurs salles : par salle, par niveau, total', () => {
+    const r = degagementsEtablissement([{ nom: 'Grande salle', niveau: 0, effectif: 480 }, { nom: 'Studio', niveau: 1, effectif: 90 }, { nom: 'Foyer', niveau: 0, effectif: 60 }])
+    expect(r.total).toBe(630)
+    expect(r.niveaux.map((n) => [n.niveau, n.effectif, n.calc.up])).toEqual([[0, 540, 6], [1, 90, 2]])
+    expect(r.etablissement).toMatchObject({ nb: 3, up: 7 })
+    expect(r.salles[0].plus200).toBe(true)
+    // une seule salle : L 23 §2 ne s'applique pas
+    expect(degagementsEtablissement([{ nom: 'Grande salle', niveau: 0, effectif: 480 }]).salles[0].plus200).toBe(false)
+  })
+  it('balcons (L 20 §4)', () => {
+    expect(degagementsBalcon(150)).toMatchObject({ nb: 2, repartition: [2, 2] })
+    expect(degagementsBalcon(250)).toMatchObject({ nb: 2, repartition: [3, 3] })
+    expect(degagementsBalcon(301)).toBeNull()
+    const r = degagementsEtablissement([{ nom: 'Parterre', niveau: 0, effectif: 400 }, { nom: 'Balcon', niveau: 1, effectif: 180, balcon: true }])
+    expect(r.salles[1].calc.repartition).toEqual([2, 2])
+    expect(r.salles[0].plus200).toBe(false) // le balcon n'est pas une autre salle
+    expect(r.niveaux[1].calc.repartition).toEqual([2, 2]) // niveau du balcon seul : L 20 §4
   })
 })

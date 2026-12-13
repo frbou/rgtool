@@ -14,6 +14,7 @@ const sections = [
   { id: 'feuilles', titre: 'Feuilles de route' },
   { id: 'partage', titre: 'Partage avec les régisseurs' },
   { id: 'todo', titre: 'Agenda, to-do et notes' },
+  { id: 'outils', titre: 'Outils : sûreté, SSIAP, DPS, dégagements' },
   { id: 'exports', titre: 'Exports' },
   { id: 'securite', titre: 'Sécurité et sauvegardes' },
   { id: 'maj', titre: 'Mettre à jour, dépanner' },
@@ -172,6 +173,17 @@ const sections = [
         <li><b>Agenda</b> (menu) : vos rendez-vous personnels, avec ou sans projet (réunions clients, visites, déplacements, administratif, congés). Cliquer-glisser pour créer ; lieu du répertoire ou autre adresse ; avec qui (répertoire, structure, client en texte libre) ; projet lié facultatif ; compte rendu pour les réunions et rendez-vous. Les plannings des projets peuvent s'afficher en transparence. Export .ics. Votre calendrier iCloud (ou Google) peut s'y afficher en lecture seule : Paramètres → Calendriers en ligne (lien « Calendrier public » de l'app Calendrier) ; RG en garde une copie pour le hors-connexion. Les 7 prochains jours apparaissent sur le tableau de bord.</li>
         <li><b>Notes</b> : générales (menu Notes) ou par projet (onglet Notes). Enregistrement automatique, épinglage, recherche. Dans une rubrique « Actions », chaque ligne « - » peut être envoyée dans la to-do (bouton Actions → to-do).</li>
         <li><b>Réunions</b> : un événement de type Réunion a une section « Compte rendu » ; « Prendre des notes » crée une note pré-remplie (participants, ordre du jour, décisions, actions), modifiable depuis l'événement et depuis l'onglet Notes. 📝 dans le calendrier.</li>
+      </ul>
+    </section>
+
+    <section id="outils" class="panneau">
+      <h2>Outils : sûreté, SSIAP, DPS, dégagements</h2>
+      <ul>
+        <li><b>Sûreté</b> : nombre de files, effectif ou durée d'entrée selon le type de contrôle (sac, palpation, les deux) ; scénarios prudent / moyen / optimiste, temps de passage réglables.</li>
+        <li><b>SSIAP</b> : service de sécurité incendie et de représentation d'une salle de spectacle (ERP type L, art. L14 §1) selon la jauge et la configuration.</li>
+        <li><b>DPS</b> : dispositif prévisionnel de secours selon la grille RNMSC (RIS, nombre d'intervenants, composition).</li>
+        <li><b>Dégagements</b> : nombre de dégagements et unités de passage (CO 38) par salle, par niveau et pour l'établissement, avec plusieurs salles.</li>
+        <li>« Reprendre la jauge d'un lieu » utilise l'effectif ERP de la fiche du lieu. Ce sont des aides : la décision revient à la commission de sécurité ou à l'autorité de police.</li>
       </ul>
     </section>
 

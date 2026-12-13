@@ -5,6 +5,7 @@ import {
   TEMPS_SURETE, TYPES_SURETE, SCENARIOS_SURETE, debitParHeure, calculSurete, arrondiSurete,
   categorieTypeL, LIBELLE_CATEGORIE, CONFIGS_SSIAP, serviceSSIAP,
   P2_DPS, E1_DPS, E2_DPS, SEUILS_DPS, effectifPondere, calculDPS,
+  largeurUP, degagementsEtablissement, nomNiveau,
 } from '../outils.js'
 
 // Outils de calcul : sûreté (contrôle d'accès), SSIAP (ERP type L), DPS (RNMSC).
@@ -13,6 +14,7 @@ const OUTILS = [
   { id: 'surete', nom: 'Sûreté', sous: "Files et durée d'entrée" },
   { id: 'ssiap', nom: 'SSIAP', sous: 'Sécurité incendie · ERP type L' },
   { id: 'dps', nom: 'DPS', sous: 'Secours · grille RNMSC' },
+  { id: 'degagements', nom: 'Dégagements', sous: 'Issues · unités de passage' },
 ]
 const actif = computed(() => (OUTILS.some((o) => o.id === props.outil) ? props.outil : 'surete'))
 
@@ -28,6 +30,8 @@ watch(lieuChoisi, (id) => {
   jauge.value = l.erp.effectif
   config.value = ''
   d.p1 = l.erp.effectif
+  if (actif.value === 'degagements') ajouterSalle(l.nom, l.erp.effectif)
+  lieuChoisi.value = ''
 })
 const fr = (n, dec = 0) => (n === null || n === undefined || !isFinite(n) ? '—' : n.toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec }))
 
@@ -76,6 +80,27 @@ const dps = ref(null)
 watch(d, () => (dps.value = null))
 const calculerDPS = () => (dps.value = d.p1 > 0 ? calculDPS(d) : null)
 const virgule = (v) => v.toFixed(2).replace('.', ',')
+
+// ---------- Dégagements ----------
+const CLE_SALLES = 'rg-outils-degagements'
+const salles = ref([])
+try {
+  salles.value = JSON.parse(localStorage.getItem(CLE_SALLES) || '[]')
+} catch {
+  // liste illisible : vide
+}
+if (!salles.value.length) salles.value = [{ nom: 'Salle', niveau: 0, effectif: null }]
+watch(salles, () => localStorage.setItem(CLE_SALLES, JSON.stringify(salles.value)), { deep: true })
+function ajouterSalle(nom = '', effectif = null) {
+  const vide = salles.value.findIndex((x) => !x.effectif)
+  const s = { nom: nom || `Salle ${salles.value.length + 1}`, niveau: 0, effectif }
+  if (vide >= 0 && effectif) salles.value.splice(vide, 1, s)
+  else salles.value.push(s)
+}
+const retirerSalle = (i) => salles.value.splice(i, 1)
+const deg = computed(() => degagementsEtablissement(salles.value.map((x) => ({ ...x, effectif: Number(x.effectif) || 0, niveau: Number(x.niveau) || 0 }))))
+const m = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m'
+const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP(n))})` : 'accessoire (0,60 m min.)')).join(' + ') : '—')
 </script>
 
 <template>
@@ -210,11 +235,81 @@ const virgule = (v) => v.toFixed(2).replace('.', ',')
         <tbody><tr v-for="x in SEUILS_DPS" :key="x.ris"><td>{{ x.ris }}</td><td>{{ x.type }}</td><td>{{ x.nb }}</td></tr></tbody>
       </table>
     </section>
+
+    <!-- ================= Dégagements ================= -->
+    <section v-if="actif === 'degagements'" class="panneau">
+      <h2>Nombre et largeur des dégagements — unités de passage</h2>
+      <p class="small muted">Règlement de sécurité ERP, art. CO 38 (nombre et largeur selon l'effectif) et CO 36 (1 UP = 0,90 m, 2 UP = 1,40 m, au-delà n × 0,60 m). Chaque salle est calculée avec son effectif, chaque niveau avec le cumul de ses salles, les sorties de l'établissement avec l'effectif total.</p>
+      <table class="liste salles">
+        <thead><tr><th>Salle / local</th><th>Niveau</th><th>Effectif</th><th>Balcon</th><th></th></tr></thead>
+        <tbody>
+          <tr v-for="(x, i) in salles" :key="i">
+            <td><input v-model="x.nom" /></td>
+            <td><select v-model.number="x.niveau"><option v-for="n in [-2, -1, 0, 1, 2, 3, 4]" :key="n" :value="n">{{ nomNiveau(n) }}</option></select></td>
+            <td><input v-model.number="x.effectif" type="number" min="0" class="moyen-champ" placeholder="personnes" /></td>
+            <td class="case"><input v-model="x.balcon" type="checkbox" title="Balcon d'une salle (art. L 20 §4)" /></td>
+            <td><button v-if="salles.length > 1" class="btn discret mini" aria-label="Retirer" @click="retirerSalle(i)">✕</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <button class="btn discret" @click="ajouterSalle()">＋ Ajouter une salle</button>
+      <span v-if="lieuxJauge.length" class="small muted"> · ou choisissez un lieu ci-dessus : il est ajouté avec son effectif ERP</span>
+
+      <template v-if="deg.total">
+        <div class="ris l0 total-deg">
+          <div><span class="small">Effectif total de l'établissement</span><b>{{ fr(deg.total) }} pers.</b></div>
+          <span class="badge">{{ LIBELLE_CATEGORIE[categorieTypeL(deg.total)] }} (type L)</span>
+        </div>
+
+        <h3>Sorties de l'établissement (effectif total)</h3>
+        <table class="liste compo"><tbody>
+          <tr><td class="qui">Dégagements</td><td>{{ deg.etablissement.texte }}</td></tr>
+          <tr><td class="qui">Répartition proposée</td><td>{{ fmtRep(deg.etablissement) }}</td></tr>
+          <tr v-for="v in deg.etablissement.variantes" :key="v"><td class="qui">Variante</td><td>{{ v }}</td></tr>
+        </tbody></table>
+
+        <template v-if="deg.niveaux.length">
+          <h3>Par niveau (cumul des salles du niveau)</h3>
+          <table class="liste">
+            <thead><tr><th>Niveau</th><th>Effectif</th><th>Dégagements</th><th>UP</th><th>Répartition proposée</th></tr></thead>
+            <tbody><tr v-for="n in deg.niveaux" :key="n.niveau"><td>{{ nomNiveau(n.niveau) }}</td><td>{{ fr(n.effectif) }}</td><td>{{ n.calc?.nb }}</td><td>{{ n.calc?.up }}</td><td class="small">{{ fmtRep(n.calc) }}</td></tr></tbody>
+          </table>
+        </template>
+
+        <h3>Par salle</h3>
+        <table class="liste">
+          <thead><tr><th>Salle</th><th>Effectif</th><th>Dégagements</th><th>UP</th><th>Répartition proposée</th></tr></thead>
+          <tbody>
+            <tr v-for="(x, i) in deg.salles" :key="i">
+              <td><b>{{ x.nom }}</b><div class="small muted">{{ nomNiveau(x.niveau) }}</div></td>
+              <td>{{ fr(x.effectif) }}</td><td>{{ x.calc.nb }}</td><td>{{ x.calc.up }}</td>
+              <td class="small">{{ fmtRep(x.calc) }}<div v-for="v in x.calc.variantes" :key="v" class="muted">{{ v }}</div></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p v-for="x in deg.salles.filter((y) => y.plus200)" :key="'p' + x.nom" class="alerte small">⚠ {{ x.nom }} : établissement de plusieurs salles et plus de 200 personnes dans cette salle — au moins un de ses dégagements doit faire 2 UP (1,40 m) et déboucher sur l'extérieur (art. L 23 §2).</p>
+        <p v-for="x in deg.salles.filter((y) => y.balconPlus300)" :key="'b' + x.nom" class="alerte small">⚠ {{ x.nom }} : balcon de plus de 300 personnes — L 20 §4 ne s'applique pas ; calcul CO 38 affiché, voir les aggravations des articles L 28 (§ 1), L 75 (§ 3) et L 79 (§ 3).</p>
+        <p v-if="deg.total <= 50" class="alerte small">ℹ Établissement de 5e catégorie (50 personnes ou moins) : règles allégées (PE) — de 20 à 50 personnes, un seul dégagement de 1,40 m débouchant directement sur l'extérieur suffit si le public n'a jamais plus de 25 m à parcourir.</p>
+        <h3>Rappels type L</h3>
+        <ul class="small rappels">
+          <li>Sièges fixes : ensembles desservis par des dégagements d'au moins 0,60 m (L 20 §1) ; tables et sièges non fixés : circulations mesurées sièges occupés, dégagements secondaires d'au moins 0,60 m, et chaque sortie reliée aux autres par un dégagement au moins aussi large que la plus grande sortie (L 20 §2) ; rangées de sièges : circulations vers les sorties selon les effectifs (L 20 §3).</li>
+          <li>Places pour personnes en fauteuil roulant repérées, au plus près de l'issue la plus favorable ; fauteuils en dépôt hors des dégagements (L 21).</li>
+          <li>Pente des circulations jusqu'à 15 %, paliers au-delà (L 22).</li>
+          <li>Dégagements normaux indépendants de ceux des locaux occupés par des tiers (L 23 §1) ; files d'attente sans réduire les dégagements (L 23 §3).</li>
+          <li>Portes des loges en va-et-vient avec ferme-porte (L 24) ; vestiaires hors des circulations et des escaliers, circulation majorée de 0,60 m si des vêtements y sont suspendus (L 25).</li>
+        </ul>
+        <p class="note small">Règle (CO 38) : de 1 à 19 personnes, 1 dégagement de 1 UP ; de 20 à 50, 2 dégagements dont l'un d'au moins 1 UP ; de 51 à 100, 2 dégagements de 1 UP (ou 1 de 2 UP + 1 accessoire) ; au-delà, 2 dégagements jusqu'à 500 personnes + 1 par 500 ou fraction, 1 UP par 100 personnes ou fraction, majoré d'1 UP au-dessous de 501. La répartition des UP entre les dégagements est une proposition ; distances à parcourir, escaliers et cheminements dans la salle ne sont pas calculés.</p>
+      </template>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .outils { max-width: 980px; }
+.salles input { width: 100%; } .salles select { width: auto; } input.moyen-champ { width: 120px; }
+.total-deg b { font-size: 26px; }
+.rappels { margin: 0; padding-left: 18px; } .rappels li { margin-bottom: 4px; } td.case { text-align: center; }
 .onglets { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap; }
 .onglets a { padding: 8px 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; flex-direction: column; line-height: 1.3; }
 .onglets a b { color: var(--ink); }
