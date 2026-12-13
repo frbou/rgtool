@@ -196,7 +196,7 @@ const sections = [
         <li><b>Onglet Matériel du projet</b> : besoins des spectacles programmés + ajouts, rapprochés de l'inventaire du lieu (sur place, équivalent, partiel, manquant) ; pour le manque : source, loueur, statut, prix ; demandes de devis par loueur.</li>
         <li>Loueurs : fiche de type « Loueur / prestataire » dans Compagnies et groupes.</li>
         <li><b>Transport</b> (volet de l'onglet Matériel) : véhicules et charge, mode de transport et colis de chaque ligne qui bouge, listes de chargement à imprimer.</li>
-        <li><b>Pointage</b> : livraison, chargement, déchargement, rechargement, retour ; compté vs attendu, écarts notés et envoyés dans la main courante.</li>
+        <li><b>Pointage</b> : livraison, chargement, déchargement, rechargement, retour ; compté vs attendu, écarts notés et envoyés dans la main courante. Aussi sur le téléphone (onglet 📦 Matériel de l'app, via Jour J → Préparer le téléphone).</li>
       </ul>
     </section>
 

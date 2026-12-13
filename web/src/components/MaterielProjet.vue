@@ -2,13 +2,14 @@
 import { ref, computed, watch, watchEffect } from 'vue'
 import { api } from '../api.js'
 import { state, toast, formatPeriode } from '../state.js'
-import { lieux, structures, personnes, trouverSpectacle } from '../annuaire.js'
+import { lieux, structures, personnes } from '../annuaire.js'
 import { programmationDe } from '../programmation.js'
 import { smtp, chargerSmtp } from '../emails.js'
 import {
-  chargerCatalogue, reference, nomRef, materielDe, besoins, rapprocher, puissance, listesLocation, decisionVide, STATUTS,
-  lignesAMouvoir, avancementEtape, ETAPES,
+  chargerCatalogue, reference, nomRef, materielDe, calculMateriel, puissance, listesLocation, decisionVide, STATUTS,
+  avancementEtape, ETAPES,
 } from '../materiel.js'
+import { spectaclesProgrammes } from '../materielProjet.js'
 import TransportMateriel from './TransportMateriel.vue'
 import PointageMateriel from './PointageMateriel.vue'
 import InventaireMateriel from './InventaireMateriel.vue'
@@ -46,22 +47,13 @@ const lieuId = computed({
 const lieu = computed(() => lieux.trouver(lieuId.value))
 
 // Spectacles programmés (hors contrats annulés)
-const spectacles = computed(() =>
-  prog.etat.doc.items
-    .filter((x) => x.statut !== 'Annulé')
-    .map((x) => trouverSpectacle(x.spectacleId)?.sp)
-    .filter(Boolean),
-)
+const spectacles = computed(() => spectaclesProgrammes(prog))
 const sansFiche = computed(() => spectacles.value.filter((sp) => !(sp.materiel || []).length))
 
-const bes = computed(() => besoins(spectacles.value, d.value.items || []))
-const lignes = computed(() =>
-  rapprocher(bes.value.map((b) => ({ refId: b.refId, qte: b.accueil })), lieu.value?.materiel || [], reference, (id) => d.value.decisions?.[id]?.equivalents).map((l) => ({
-    ...l,
-    origines: bes.value.find((b) => b.refId === l.refId)?.origines,
-  })),
-)
-const cie = computed(() => bes.value.filter((b) => b.cie).map((b) => ({ refId: b.refId, qte: b.cie })))
+const calc = computed(() => calculMateriel({ spectacles: spectacles.value, ajouts: d.value.items || [], inventaire: lieu.value?.materiel || [], decisions: d.value.decisions || {} }))
+const bes = computed(() => calc.value.bes)
+const lignes = computed(() => calc.value.lignes)
+const cie = computed(() => calc.value.cie)
 
 // Une décision par ligne en manque (créée avant l'affichage)
 watchEffect(() => {
@@ -166,7 +158,7 @@ const nbPropositions = computed(() => lignes.value.filter((l) => l.propositions.
 const VUES = [{ v: 'besoins', label: 'Besoins et locations' }, { v: 'transport', label: 'Transport' }, { v: 'pointage', label: 'Pointage' }]
 const vue = ref(localStorage.getItem('rg-materiel-vue') || 'besoins')
 watch(vue, (v) => localStorage.setItem('rg-materiel-vue', v))
-const mouv = computed(() => lignesAMouvoir(lignes.value, cie.value, d.value.decisions || {}))
+const mouv = computed(() => calc.value.mouv)
 const ecartsPointage = computed(() => ETAPES.reduce((t, e) => t + avancementEtape(mouv.value, d.value.transport || {}, d.value.pointages || {}, e.v).ecarts, 0))
 const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 </script>

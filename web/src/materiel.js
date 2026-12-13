@@ -456,3 +456,34 @@ export function avancementEtape(mouv, transport, pointages, etape) {
   const etats = concernees.map((m) => etatPointage(m, pointages, etape).etat)
   return { total: concernees.length, faites: etats.filter((e) => e !== 'attente').length, ecarts: etats.filter((e) => e === 'ecart').length }
 }
+
+// Fusion des pointages reçus du téléphone : par ligne et par étape, le plus récent (le) l'emporte.
+// → nombre de pointages ajoutés ou modifiés
+export function fusionnerPointages(locaux, recus = {}) {
+  let n = 0
+  for (const [cle, etapes] of Object.entries(recus || {})) {
+    if (!/^(loc|prod|cie):mat_[\w-]+$/.test(cle) || typeof etapes !== 'object' || !etapes) continue
+    for (const [etape, p] of Object.entries(etapes)) {
+      if (!ETAPES.some((e) => e.v === etape) || !p || !(Number(p.qte) >= 0) || typeof p.le !== 'string') continue
+      const propre = { qte: Math.round(Number(p.qte)), le: p.le.slice(0, 16), note: String(p.note || '').slice(0, 300) }
+      const ex = locaux[cle]?.[etape]
+      if (ex && ex.le >= propre.le) continue
+      if (ex && ex.qte === propre.qte && ex.note === propre.note) continue
+      ;(locaux[cle] ||= {})[etape] = propre
+      n++
+    }
+  }
+  return n
+}
+
+// Calcul complet d'un projet : besoins (spectacles + ajouts), rapprochement avec l'inventaire du lieu,
+// matériel des compagnies, lignes qui bougent (transport, pointage)
+export function calculMateriel({ spectacles = [], ajouts = [], inventaire = [], decisions = {} }, refs = reference) {
+  const bes = besoins(spectacles, ajouts)
+  const lignes = rapprocher(bes.map((b) => ({ refId: b.refId, qte: b.accueil })), inventaire, refs, (id) => decisions[id]?.equivalents).map((l) => ({
+    ...l,
+    origines: bes.find((b) => b.refId === l.refId)?.origines,
+  }))
+  const cie = bes.filter((b) => b.cie).map((b) => ({ refId: b.refId, qte: b.cie }))
+  return { bes, lignes, cie, mouv: lignesAMouvoir(lignes, cie, decisions) }
+}

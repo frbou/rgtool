@@ -2,6 +2,7 @@ import { journalDe, SEVERITES } from './journal.js'
 import { pointageDe } from './pointage.js'
 import { importerOptionsIphone, importerMesHeures, importerAemRecues } from './dispos.js'
 import { api } from './api.js'
+import { materielDe, fusionnerPointages } from './materiel.js'
 
 // Retour de l'app iPhone « RG Jour J » (fichier 'rg-jourj-retour' reçu par AirDrop) :
 // messages de main courante et plages d'heures réelles, fusionnés par id
@@ -87,6 +88,13 @@ export async function importerRetourIphone(projetId, d) {
     }
     if (r.plages || r.plagesMaj || r.plagesSupprimees) await pointage.sauver()
   }
+  // Pointage du matériel : par ligne et par étape, le plus récent l'emporte
+  if (d.materiel?.pointages) {
+    const mat = materielDe(projetId)
+    if (!mat.etat.charge) await mat.charger()
+    r.materiel = fusionnerPointages((mat.etat.doc.pointages ||= {}), d.materiel.pointages)
+    if (r.materiel) await mat.sauver()
+  }
   return r
 }
 
@@ -94,6 +102,7 @@ export function resumeImport(r) {
   const l = []
   if (r.messages || r.messagesMaj) l.push(`${r.messages} message(s) ajouté(s)${r.messagesMaj ? `, ${r.messagesMaj} mis à jour` : ''}`)
   if (r.plages || r.plagesMaj || r.plagesSupprimees) l.push(`heures : ${r.plages} plage(s) ajoutée(s)${r.plagesMaj ? `, ${r.plagesMaj} modifiée(s)` : ''}${r.plagesSupprimees ? `, ${r.plagesSupprimees} supprimée(s)` : ''}`)
+  if (r.materiel) l.push(`matériel : ${r.materiel} pointage(s)`)
   if (r.photos) l.push(`${r.photos} photo(s) dans les documents du projet`)
   if (r.photosEchec) l.push(`${r.photosEchec} photo(s) non enregistrée(s)`)
   if (r.optionsMaj) l.push(`${r.optionsMaj} option(s) mise(s) à jour`)

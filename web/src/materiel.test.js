@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   CATALOGUE_DEFAUT, FAMILLES, besoins, rapprocher, puissance, listesLocation, lireCSV, devinerColonnes,
   trouverReference, lignesImport, fusionnerInventaire, cumuler,
-  lignesAMouvoir, modeDe, etapesDe, chargesVehicules, etatPointage, avancementEtape,
+  lignesAMouvoir, modeDe, etapesDe, chargesVehicules, etatPointage, avancementEtape, fusionnerPointages,
 } from './materiel.js'
 
 const cat = new Map(CATALOGUE_DEFAUT.map((x) => [x.id, x]))
@@ -94,5 +94,19 @@ describe('transport et pointage', () => {
     expect(etatPointage(mouv[0], p, 'retour').etat).toBe('attente')
     expect(avancementEtape(mouv, {}, p, 'dechargement')).toEqual({ total: 2, faites: 1, ecarts: 0 })
     expect(avancementEtape(mouv, {}, p, 'livraison')).toEqual({ total: 1, faites: 1, ecarts: 1 })
+  })
+})
+
+describe('pointages du téléphone', () => {
+  it('le plus récent gagne, entrées invalides ignorées', () => {
+    const loc = { 'loc:mat_pc1k': { livraison: { qte: 3, le: '2026-12-13T09:00', note: '' } } }
+    const n = fusionnerPointages(loc, {
+      'loc:mat_pc1k': { livraison: { qte: 4, le: '2026-12-13T09:05', note: 'ok' }, inconnue: { qte: 1, le: 'x' } },
+      'cie:mat_table': { dechargement: { qte: 1, le: '2026-12-13T08:00' } },
+      'pirate': { livraison: { qte: 1, le: 'x' } },
+    })
+    expect(n).toBe(2)
+    expect(loc['loc:mat_pc1k'].livraison).toEqual({ qte: 4, le: '2026-12-13T09:05', note: 'ok' })
+    expect(fusionnerPointages(loc, { 'loc:mat_pc1k': { livraison: { qte: 1, le: '2026-12-13T08:00' } } })).toBe(0)
   })
 })

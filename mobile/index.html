@@ -121,6 +121,17 @@
     </section>
 
     <!-- Heures réelles -->
+    <section id="vue-materiel" class="vue" hidden>
+      <div class="entete-liste">
+        <h2>Matériel</h2>
+        <span id="mat-etat" class="petit a-envoyer"></span>
+      </div>
+      <div id="mat-etapes" class="mat-etapes"></div>
+      <div id="materiel" class="liste"></div>
+      <button id="btn-mat-tout" class="bouton" hidden>Tout le reste est conforme</button>
+      <p class="petit">Comptez à chaque étape : ✓ Conforme si tout est là, sinon − / + ou le nombre compté ; ajoutez une remarque pour un manque. Le Mac reçoit le pointage avec la synchronisation.</p>
+    </section>
+
     <section id="vue-heures" class="vue" hidden>
       <div class="entete-liste">
         <h2>Heures réelles</h2>
@@ -181,6 +192,7 @@
     <button data-vue="maintenant" class="actif"><span>⏱</span>Maintenant</button>
     <button data-vue="main"><span>📋</span>Main courante</button>
     <button data-vue="heures"><span>🕘</span>Heures</button>
+    <button data-vue="materiel" hidden><span>📦</span>Matériel</button>
     <button data-vue="contacts"><span>☎︎</span>Contacts</button>
     <button data-vue="dispos"><span>📅</span>Dispos</button>
   </nav>

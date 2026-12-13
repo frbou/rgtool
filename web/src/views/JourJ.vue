@@ -15,6 +15,7 @@ import { avertissementContacts } from '../contactsmac.js'
 import JournalProjet from '../components/JournalProjet.vue'
 import { journalDe, SEVERITES, servicesJournal, iconeService } from '../journal.js'
 import { pointageDe, jourDe } from '../pointage.js'
+import { materielPourTelephone } from '../materielProjet.js'
 
 // Mode jour J : la journée en cours en grand (heure, en cours, prochain,
 // déroulé), qui est convoqué, contacts utiles, et export des contacts du jour
@@ -262,6 +263,8 @@ async function construireJournee() {
       equipe: equipePointage,
       plages: pointage.etat.doc.items.filter((x) => x.debut && jourDe(x) === jour.value && idsEquipe.has(x.personneId)),
     },
+    // Matériel à pointer (livraison, chargement…) : seulement s'il y en a
+    materiel: await materielPourTelephone(pj).catch(() => null),
   }
   d.relais = associationIphone()
   return d

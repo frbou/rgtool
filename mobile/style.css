@@ -74,9 +74,9 @@ textarea { width: 100%; font: inherit; font-size: 16px; color: var(--encre); bac
 .a-envoyer { color: var(--accent); font-weight: 700; }
 .pointe { padding: 12px 14px; margin-bottom: 0; }
 .pointe.ouverte { border-color: var(--ok); }
-.pointe .tete { display: flex; gap: 10px; align-items: flex-start; }
-.pointe .corps { flex: 1; min-width: 0; }
-.pointe .total { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pointe .tete, .mat .tete { display: flex; gap: 10px; align-items: flex-start; }
+.pointe .corps, .mat .corps { flex: 1; min-width: 0; }
+.pointe .total, .mat .total { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pointe .ecart { font-weight: 700; }
 .plage { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .suppr-plage { flex: none; min-width: 40px; min-height: 36px; border: 1px solid #c0392b; background: transparent; color: #c0392b; border-radius: 8px; font: inherit; font-size: 17px; font-weight: 700; }
@@ -176,3 +176,16 @@ select { font: inherit; font-size: 16px; color: var(--encre); background: var(--
 .lien-bouton { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; }
 .ligne-relier { display: flex; gap: 6px; margin-top: 8px; }
 .ligne-relier input { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 9px 10px; border: 1px solid var(--ligne); border-radius: 10px; background: var(--bg); color: var(--encre); }
+
+/* ---------- Matériel ---------- */
+.mat-etapes { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 10px; }
+.mat-etapes .etape { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 1px solid var(--ligne); background: var(--carte); color: var(--encre); border-radius: 10px; padding: 8px 12px; font: inherit; }
+.mat-etapes .etape.actif { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.vert { color: var(--ok); font-weight: 700; }
+.rouge { color: #c0392b; font-weight: 700; }
+.famille { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--doux); margin: 14px 0 6px; }
+.carte.mat.fait { border-color: var(--ok); }
+.carte.mat.ecart { border-color: #c0392b; }
+.carte.mat .actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.compte-mat { width: 70px; text-align: center; font: inherit; font-size: 17px; padding: 7px 4px; border: 1px solid var(--ligne); border-radius: 8px; background: var(--fond2); color: var(--encre); }
+.note-mat { width: 100%; margin-top: 8px; font: inherit; padding: 8px 10px; border: 1px solid var(--ligne); border-radius: 8px; background: var(--fond2); color: var(--encre); box-sizing: border-box; }

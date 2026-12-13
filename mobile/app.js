@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.6.1'
+const VERSION_APP = '1.7.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, dispos: null, options: [], disposOuvert: false, mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -119,7 +119,7 @@ async function charger(fichier) {
 function appliquerJournee(d, auto = false) {
   const memeProjet = etat.donnees && etat.donnees.projet.id === d.projet.id
   const nonEnvoyes = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte)
-  const pointageNonEnvoye = etat.pointageAEnvoyer && !memeProjet
+  const pointageNonEnvoye = (etat.pointageAEnvoyer || etat.matAEnvoyer) && !memeProjet
   if (!memeProjet && (nonEnvoyes.length || pointageNonEnvoye)) {
     if (auto) return false
     if (!confirm(`Des ${nonEnvoyes.length ? 'messages' : ''}${nonEnvoyes.length && pointageNonEnvoye ? ' et des ' : ''}${pointageNonEnvoye ? 'heures pointées' : ''} de « ${etat.donnees.projet.nom} » n'ont pas été envoyés au Mac. Les remplacer quand même ?`)) return false
@@ -137,6 +137,13 @@ function appliquerJournee(d, auto = false) {
     etat.supprimees = []
     etat.pointageAEnvoyer = false
   }
+  // Matériel : pointages du Mac ; ceux saisis ici et pas encore envoyés gardés s'ils sont plus récents
+  const matMac = JSON.parse(JSON.stringify(d.materiel?.pointages || {}))
+  if (memeProjet && etat.matAEnvoyer) {
+    for (const [cle, et] of Object.entries(etat.matPointages || {}))
+      for (const [e, p] of Object.entries(et)) if (!matMac[cle]?.[e] || matMac[cle][e].le < p.le) (matMac[cle] ||= {})[e] = p
+  } else etat.matAEnvoyer = false
+  etat.matPointages = matMac
   if (!d.services.some((s) => s.nom === etat.service)) etat.service = d.services[0]?.nom || 'Général'
   sauver()
   nettoyerPhotos()
@@ -168,10 +175,11 @@ async function preparerRetour(enLigne = false) {
   const completes = d ? etat.plages.filter((x) => x.fin) : []
   const enCours = d ? etat.plages.length - completes.length : 0
   const pointage = !!d && etat.pointageAEnvoyer
+  const materiel = !!d && etat.matAEnvoyer
   const options = etat.options.filter((o) => !o.exporte)
   const heuresMoi = etat.mesHeures.filter((x) => x.fin && !x.exporte)
   const aem = etat.aemRecues.filter((a) => !a.exporte)
-  if (!miens.length && !pointage && !options.length && !heuresMoi.length && !aem.length) return null
+  if (!miens.length && !pointage && !materiel && !options.length && !heuresMoi.length && !aem.length) return null
   // Photos : seulement celles pas encore envoyées
   const photos = {}
   for (const m of miens) if (m.photo && !m.photoEnvoyee) photos[m.id] = cachePhotos.get(m.id) || (await lirePhoto(m.id))
@@ -183,12 +191,13 @@ async function preparerRetour(enLigne = false) {
     exporteLe: new Date().toISOString(),
     messages: miens.map(({ id, quand, service, severite, texte, cree }) => ({ id, quand, service, severite, texte, cree, ...(photos[id] ? { photo: photos[id] } : {}) })),
     pointage: pointage ? { plages: completes, supprimees: etat.supprimees } : null,
+    materiel: materiel ? { pointages: etat.matPointages } : null,
     options: options.map(({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree }) => ({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree })),
     mesHeures: heuresMoi.map(({ id, jour, debut, fin, pauseMin, employeur, projetId, note }) => ({ id, jour, debut, fin, pauseMin, employeur, projetId, note })),
     aemRecues: aem.map((a) => a.id),
   }
   const nbHeures = pointage ? completes.length : 0
-  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : ''].filter(Boolean).join(', ')
+  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', materiel ? 'pointage du matériel' : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : ''].filter(Boolean).join(', ')
   const marquer = () => {
     for (const m of miens) m.exporte = true
     for (const o of options) o.exporte = true
@@ -196,6 +205,7 @@ async function preparerRetour(enLigne = false) {
     for (const a of aem) a.exporte = true
     for (const m of miens) if (photos[m.id]) m.photoEnvoyee = true
     if (pointage && !enCours) etat.pointageAEnvoyer = false
+    if (materiel) etat.matAEnvoyer = false
   }
   return { contenu, marquer, resume, enCours, options }
 }
@@ -204,6 +214,7 @@ function apresEnvoi() {
   if (etat.donnees) {
     afficherMessages()
     afficherHeures()
+    afficherMateriel()
   }
   afficherDispos()
 }
@@ -344,11 +355,12 @@ function planifierEnvoi() {
 }
 
 // ---------- Affichage ----------
-const VUES = ['maintenant', 'main', 'heures', 'contacts', 'dispos']
-const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'contacts']
+const VUES = ['maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos']
+const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'materiel', 'contacts']
 let vue = 'maintenant'
 function changerVue(v) {
   if (!etat.donnees && VUES_JOURNEE.includes(v)) v = 'dispos'
+  if (v === 'materiel' && !etat.donnees?.materiel?.lignes?.length) v = 'maintenant'
   vue = v
   document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v))
   for (const id of VUES) $('#vue-' + id).hidden = id !== v
@@ -375,7 +387,7 @@ function afficher() {
   const dispos = !!(etat.dispos || etat.options.length || etat.disposOuvert)
   $('#vue-vide').hidden = !!(d || dispos)
   $('#onglets').hidden = !(d || dispos)
-  document.querySelectorAll('#onglets button').forEach((b) => (b.hidden = !d && VUES_JOURNEE.includes(b.dataset.vue)))
+  document.querySelectorAll('#onglets button').forEach((b) => (b.hidden = (!d && VUES_JOURNEE.includes(b.dataset.vue)) || (b.dataset.vue === 'materiel' && !d?.materiel?.lignes?.length)))
   $('#version').textContent = `RGtool Jour J ${VERSION_APP}` + (d ? ` · journée préparée le ${new Date(d.genere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : '')
   afficherDispos()
   if (!d && !dispos) {
@@ -389,6 +401,7 @@ function afficher() {
   afficherSaisie()
   afficherMessages()
   afficherHeures()
+  afficherMateriel()
   afficherContacts()
 }
 
@@ -619,6 +632,71 @@ $('#btn-tous-prevu').addEventListener('click', () => {
   l.forEach(depuisPrevu)
   modifie()
   toast(`${l.length} personne(s) pointée(s) d'après le prévu : corrigez les écarts`)
+})
+
+// ---------- Matériel : pointage par étape (livraison, chargement, déchargement, rechargement, retour) ----------
+const matPointage = (l, e) => etat.matPointages?.[l.cle]?.[e] || null
+function pointerMat(l, e, qte, note) {
+  const x = (etat.matPointages[l.cle] ||= {})
+  if (qte === null) delete x[e]
+  else x[e] = { qte: Math.max(0, qte), le: isoMaintenant(), note: note ?? x[e]?.note ?? '' }
+  etat.matAEnvoyer = true
+  sauver()
+  afficherMateriel()
+}
+function afficherMateriel() {
+  const m = etat.donnees?.materiel
+  if (!m?.lignes?.length) return
+  const etapes = m.etapes.filter((e) => m.lignes.some((l) => l.etapes.includes(e.v)))
+  if (!etapes.some((e) => e.v === etat.matEtape)) etat.matEtape = etapes[0].v
+  const e = etat.matEtape
+  const avancement = (v) => {
+    const ls = m.lignes.filter((l) => l.etapes.includes(v))
+    const faites = ls.filter((l) => matPointage(l, v))
+    return { total: ls.length, faites: faites.length, ecarts: faites.filter((l) => matPointage(l, v).qte < l.qte).length }
+  }
+  $('#mat-etapes').replaceChildren(...etapes.map((x) => {
+    const a = avancement(x.v)
+    return el('button', { type: 'button', class: 'etape' + (x.v === e ? ' actif' : ''), onclick: () => { etat.matEtape = x.v; sauverSansEnvoi(); afficherMateriel() } },
+      el('b', {}, x.label), el('span', { class: 'petit' + (a.ecarts ? ' rouge' : a.faites === a.total ? ' vert' : '') }, `${a.faites}/${a.total}${a.ecarts ? ' · ' + a.ecarts + ' ✕' : ''}`))
+  }))
+  const lignes = m.lignes.filter((l) => l.etapes.includes(e))
+  let famille = ''
+  const cartes = []
+  for (const l of lignes) {
+    if (l.famille !== famille) { famille = l.famille; cartes.push(el('h3', { class: 'famille' }, famille || 'Autre')) }
+    const p = matPointage(l, e)
+    const ecart = p && p.qte < l.qte
+    cartes.push(el('div', { class: 'carte mat' + (p ? (ecart ? ' ecart' : ' fait') : '') },
+      el('div', { class: 'tete' },
+        el('div', { class: 'corps' }, el('b', {}, l.nom), el('div', { class: 'petit' }, [l.origine, l.vehicule, l.colis].filter(Boolean).join(' · '))),
+        el('div', { class: 'total' }, el('b', {}, p ? `${p.qte}/${l.qte}` : `${l.qte}`), el('div', { class: 'petit' }, p ? (ecart ? `✕ manque ${l.qte - p.qte}` : '✓') : 'attendu')),
+      ),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'mini', 'aria-label': 'Un de moins', onclick: () => pointerMat(l, e, Math.max(0, (p ? p.qte : l.qte) - 1)) }, '−'),
+        el('input', { type: 'number', inputmode: 'numeric', min: '0', class: 'compte-mat', value: p ? p.qte : '', placeholder: String(l.qte), 'aria-label': 'Compté', onchange: (ev) => pointerMat(l, e, ev.target.value === '' ? null : Math.round(Number(ev.target.value)) || 0) }),
+        el('button', { type: 'button', class: 'mini', 'aria-label': 'Un de plus', onclick: () => pointerMat(l, e, (p ? p.qte : 0) + 1) }, '+'),
+        !p || ecart ? el('button', { type: 'button', class: 'mini principal', onclick: () => pointerMat(l, e, l.qte) }, '✓ Conforme') : el('button', { type: 'button', class: 'mini', onclick: () => pointerMat(l, e, null) }, 'Annuler'),
+      ),
+      ecart ? el('input', { type: 'text', class: 'note-mat', value: p.note || '', placeholder: 'Remarque : abîmé, à venir…', onchange: (ev) => pointerMat(l, e, p.qte, ev.target.value.trim()) }) : null,
+    ))
+  }
+  $('#materiel').replaceChildren(...cartes)
+  const restants = lignes.filter((l) => !matPointage(l, e))
+  $('#btn-mat-tout').hidden = !restants.length
+  $('#btn-mat-tout').textContent = `Tout le reste est conforme (${restants.length})`
+  $('#mat-etat').textContent = etat.matAEnvoyer ? '● à envoyer au Mac' : ''
+}
+$('#btn-mat-tout').addEventListener('click', () => {
+  const m = etat.donnees?.materiel
+  const e = etat.matEtape
+  const restants = (m?.lignes || []).filter((l) => l.etapes.includes(e) && !matPointage(l, e))
+  if (!restants.length) return
+  for (const l of restants) (etat.matPointages[l.cle] ||= {})[e] = { qte: l.qte, le: isoMaintenant(), note: '' }
+  etat.matAEnvoyer = true
+  sauver()
+  afficherMateriel()
+  toast(`${restants.length} ligne(s) pointée(s) conformes`)
 })
 
 function afficherContacts() {
@@ -1081,9 +1159,9 @@ $('#form-heure').addEventListener('submit', (ev) => {
 function fermerJournee() {
   if (!etat.donnees) return
   const nonEnvoyes = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte).length
-  const avert = [nonEnvoyes ? `${nonEnvoyes} message(s)` : '', etat.pointageAEnvoyer ? 'des heures pointées' : ''].filter(Boolean).join(' et ')
+  const avert = [nonEnvoyes ? `${nonEnvoyes} message(s)` : '', etat.pointageAEnvoyer ? 'des heures pointées' : '', etat.matAEnvoyer ? 'le pointage du matériel' : ''].filter(Boolean).join(' et ')
   if (avert && !confirm(`${avert} pas encore envoyé(s) au Mac seront perdus. Fermer quand même ? (Sinon : ⋯ → Sync d'abord.)`)) return
-  Object.assign(etat, { donnees: null, messages: [], plages: [], supprimees: [], pointageAEnvoyer: false, disposOuvert: true })
+  Object.assign(etat, { donnees: null, messages: [], plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAEnvoyer: false, disposOuvert: true })
   sauver()
   nettoyerPhotos()
   fermerMenu()
