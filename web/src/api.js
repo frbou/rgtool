@@ -35,6 +35,8 @@ export const api = {
   retirerSoutien: () => call('DELETE', '/soutien'),
   soutienRappel: () => call('POST', '/soutien/rappel'),
   fabriquerSoutien: (d) => call('POST', '/soutien/fabriquer', d),
+  invitationLocale: () => call('GET', '/invitation-locale'),
+  oublierInvitationLocale: () => call('DELETE', '/invitation-locale'),
   config: () => call('GET', '/config'),
   saveConfig: (d) => call('PUT', '/config', d),
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { api } from '../api.js'
 import { state, toast } from '../state.js'
 import { relais, chargerRelais, accepterInvitation, estInvite } from '../relais.js'
@@ -12,6 +12,15 @@ const emit = defineEmits(['termine'])
 const id = state.config?.identite || {}
 const f = ref({ nom: id.nom || '', fonction: id.fonction || 'Régie générale', telephone: id.telephone || '', email: id.email || '' })
 const lien = ref('')
+const lienDuZip = ref(false) // lien glissé dans le zip téléchargé depuis la page d'invitation
+onMounted(async () => {
+  if (estInvite()) return
+  const l = (await api.invitationLocale().catch(() => ({}))).lien
+  if (l) {
+    lien.value = l
+    lienDuZip.value = true
+  }
+})
 const occupe = ref(false)
 const initiales = (nom) => nom.split(/[\s-]+/).filter(Boolean).map((m) => m[0].toUpperCase()).join('').slice(0, 3)
 
@@ -23,6 +32,7 @@ async function valider() {
       const r = await accepterInvitation(lien.value)
       toast(`Invitation acceptée${r.nom ? ' (' + r.nom + ')' : ''} : synchronisation en ligne activée`, 'ok')
       await tour() // la licence offerte par la personne qui invite s'active pendant ce premier tour
+      api.oublierInvitationLocale().catch(() => {}) // au mieux : le lien est maintenant dans relais.json
     }
     const c = { ...state.config, identite: { ...state.config.identite, ...f.value, nom: f.value.nom.trim(), initiales: initiales(f.value.nom.trim()) } }
     state.config = await api.saveConfig(c)
@@ -47,7 +57,8 @@ async function valider() {
       <label class="champ"><span>Téléphone</span><input v-model="f.telephone" type="tel" /></label>
       <label class="champ"><span>E-mail</span><input v-model="f.email" type="email" /></label>
       <label v-if="!estInvite()" class="champ large"><span>Lien d'invitation reçu (facultatif)</span><input v-model="lien" placeholder="https://…/?i=…" /></label>
-      <p v-if="!estInvite()" class="small muted large">Si quelqu'un vous a invité·e, collez ici son lien : il active la synchronisation avec votre téléphone et vous prévient des nouvelles versions. Vous pourrez aussi le faire plus tard (Paramètres → Synchronisation en ligne).</p>
+      <p v-if="lienDuZip && !estInvite()" class="small ok-txt large">✓ Votre lien d'invitation est déjà là (il était dans le téléchargement) : cliquez simplement sur Commencer.</p>
+      <p v-else-if="!estInvite()" class="small muted large">Si quelqu'un vous a invité·e, collez ici son lien : il active la synchronisation avec votre téléphone et vous prévient des nouvelles versions. Vous pourrez aussi le faire plus tard (Paramètres → Synchronisation en ligne).</p>
       <div class="large"><button class="btn primaire" :disabled="!f.nom.trim() || occupe">{{ occupe ? 'Un instant…' : 'Commencer' }}</button></div>
     </form>
   </section>

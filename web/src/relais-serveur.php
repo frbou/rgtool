@@ -11,7 +11,7 @@ const MAX_FICHIER = 40 * 1024 * 1024;
 const MAX_TOTAL = 400 * 1024 * 1024;   // boîte de la personne qui invite
 const MAX_INVITE = 200 * 1024 * 1024;  // boîte de chaque invité·e
 const MAX_PAQUET = 120 * 1024 * 1024;  // zip de RG
-const VERSION_SERVEUR = 9;
+const VERSION_SERVEUR = 10;
 const MAX_DEMANDE = 256 * 1024;  // demande de disponibilité (chiffrée)
 const MAX_REPONSE = 64 * 1024;   // réponse d'un·e intermittent·e (chiffrée)
 const MAX_DEMANDES = 1000;       // demandes ouvertes par boîte
@@ -295,10 +295,23 @@ if (isset($_GET['i'])) {
     $invites[$id]['telechargements'] = array_slice($invites[$id]['telechargements'], -20);
     ecrireJson($fichierInvites, $invites);
     $nomZip = 'RG-' . preg_replace('/[^0-9.]/', '', $paquet['version'] ?? '') . '-' . $dl . '.zip';
+    // Zip personnalisé : RG/invitation.txt (lien de cette invitation), repris par RG au premier lancement
+    $zip = "$dir/paquets/RG-$dl.zip";
+    $tmp = '';
+    if (class_exists('ZipArchive')) {
+      $schema = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https' ? 'https' : 'http';
+      $tmp = "$dir/paquets/.perso-" . bin2hex(random_bytes(6)) . '.zip';
+      $za = new ZipArchive();
+      if (@copy($zip, $tmp) && $za->open($tmp) === true) {
+        $za->addFromString('RG/invitation.txt', $schema . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/?i=' . $code . "\n");
+        if ($za->close()) $zip = $tmp;
+      }
+    }
     header('Content-Type: application/zip');
-    header('Content-Length: ' . filesize("$dir/paquets/RG-$dl.zip"));
+    header('Content-Length: ' . filesize($zip));
     header('Content-Disposition: attachment; filename="' . $nomZip . '"');
-    readfile("$dir/paquets/RG-$dl.zip");
+    readfile($zip);
+    if ($tmp !== '') @unlink($tmp);
     exit;
   }
 
@@ -322,7 +335,7 @@ if (isset($_GET['i'])) {
     . '<li>Ouvrez le zip téléchargé : il contient un dossier <b>RG</b>. Placez-le où vous voulez (clé USB en exFAT, Documents…). Vos données seront créées dans ce dossier, sur votre ordinateur : rien n\'est envoyé ailleurs.</li>'
     . '<li><b>Mac</b> : double-cliquez sur <code>Lancer RG.command</code>. La première fois, macOS refuse d\'ouvrir un programme non signé : ouvrez <i>Réglages Système → Confidentialité et sécurité</i>, descendez jusqu\'à « Lancer RG.command » et cliquez sur <b>Ouvrir quand même</b> (ou clic droit sur le fichier → Ouvrir).</li>'
     . '<li><b>Windows</b> : double-cliquez sur <code>Lancer RG (Windows).bat</code>. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur <b>Informations complémentaires → Exécuter quand même</b>.</li>'
-    . '<li>RG s\'ouvre dans votre navigateur. Au premier lancement, renseignez votre nom puis <b>collez ce lien d\'invitation</b> : il active la synchronisation avec votre téléphone et vous prévient des nouvelles versions.</li></ol>'
+    . '<li>RG s\'ouvre dans votre navigateur. Au premier lancement, renseignez votre nom : votre lien d\'invitation est <b>déjà dans le téléchargement</b> (sinon, collez celui-ci) ; il active la synchronisation avec votre téléphone et vous prévient des nouvelles versions.</li></ol>'
     . '<div class="lien">' . h($lien) . '</div>'
     . '<p class="muted">Ce lien est personnel : ne le transmettez pas. Pour essayer sans vos données, « Lancer RG (démo) » ouvre un jeu de données fictif. Le guide d\'utilisation est dans le dossier RG.</p>';
   page(200, 'RGtool — régie générale', $corps);
