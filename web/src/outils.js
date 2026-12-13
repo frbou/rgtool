@@ -98,7 +98,7 @@ export function serviceSSIAP(effectif, configId, activite = 'spectacle') {
       }
     return {
       categorie, libelle: `1re catégorie · 1 501 à 3 000 personnes · ${lib}`, rep: [],
-      ssi: [{ n: '', qui: p ? 'Agents SSI / désignés' : 'Agents SSI', detail: p ? "Agents de sécurité incendie (MS 46) ou personnes désignées, pouvant tous être employés à d'autres tâches (texte du §2 à relire)" : "Agents de sécurité incendie pouvant, par dérogation à MS 46 §2, être employés à d'autres tâches" }],
+      ssi: [{ n: '', qui: p ? 'Agents SSI / désignés' : 'Agents SSI', detail: p ? "Agents de sécurité incendie (MS 46) ou personnes désignées, pouvant tous être employés à d'autres tâches (L 14 §2 ; ligne tronquée dans le texte publié)" : "Agents de sécurité incendie pouvant, par dérogation à MS 46 §2, être employés à d'autres tâches" }],
     }
   }
   if (categorie === 1) {

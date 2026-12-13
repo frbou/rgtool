@@ -204,10 +204,11 @@ const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP
         <table v-if="ssiap.rep.length" class="liste compo">
           <tbody><tr v-for="(l, i) in ssiap.rep" :key="i"><td class="n">{{ l.n }}</td><td class="qui">{{ l.qui }}</td><td>{{ l.detail }}</td></tr></tbody>
         </table>
+        <p v-if="ssiap.rep.length" class="small muted">Le service de représentation complète le service de sécurité incendie pendant les représentations et <b>ne peut être distrait de ses missions</b> : il connaît l'établissement, dispose de moyens de communication, surveille la salle et la scène et garde les cheminements d'évacuation libres jusqu'à la voie publique (L 14).</p>
         <p v-else class="small muted">Aucun service de représentation requis pour cette configuration.</p>
         </template>
         <p v-if="conventionMS46Possible(jauge)" class="alerte small">ℹ Effectif total ≤ 300 : le service de sécurité peut être confié à l'organisateur par une <b>convention</b> avec l'exploitant (MS 46 §3), si l'établissement est sans hébergement et dispose d'une alarme générale ne nécessitant pas de surveillance humaine. L'organisateur doit connaître et faire appliquer les consignes, prendre les premières mesures et garder les cheminements d'évacuation libres ; convention annexée au registre de sécurité.</p>
-        <p class="small muted">Qualifications (MS 48) : chef d'équipe = SSIAP 2, agent = SSIAP 1. Personnes désignées : désignées par l'exploitant, entraînées aux moyens de secours et à l'évacuation (MS 46 §1 a).</p>
+        <p class="small muted">Qualifications : MS 48 renvoie à un arrêté ministériel (arrêté du 2 mai 2005 : SSIAP 1 agent, SSIAP 2 chef d'équipe, SSIAP 3 chef de service). Personnes désignées : choisies par l'exploitant, entraînées aux moyens de secours et à l'évacuation (MS 46 §1 a), formées à l'initiative et sous la responsabilité de l'exploitant (MS 48 §1). L'instruction du service est contrôlée par la commission de sécurité lors de ses visites (MS 48 §3).</p>
         <p class="note small"><b>Toutes les personnes désignées</b> doivent avoir reçu une formation sécurité incendie (L 14 §4). La composition peut être <b>modifiée</b> après avis de la sous-commission départementale.</p>
       </template>
     </section>
