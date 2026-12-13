@@ -53,7 +53,10 @@ export const api = {
   agendaExterne: () => call('GET', '/agenda-externe'),
   synchroniserAgendaExterne: () => call('POST', '/agenda-externe/synchroniser'),
   contactsMac: (liste, contacts) => call('POST', '/contacts-mac', { liste, contacts }),
-  mailMac: (messages, envoyer) => call('POST', '/mail-mac', { messages, envoyer }),
+  smtp: () => call('GET', '/smtp'),
+  saveSmtp: (r) => call('PUT', '/smtp', r),
+  supprimerSmtp: () => call('DELETE', '/smtp'),
+  envoyerEmails: (messages) => call('POST', '/emails', { messages }),
 
   // Nextcloud : partage des documents avec les régisseurs
   nextcloud: () => call('GET', '/nextcloud'),

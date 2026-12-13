@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { state, toast } from '../state.js'
 import { api } from '../api.js'
+import { smtp, chargerSmtp } from '../emails.js'
 import { personnes, lieux, nomComplet, equipeDe } from '../annuaire.js'
 import { agregePlanning, chargerPlanningsAgreges, planningDe, synchroniserAgrege, fmtHeureCourt } from '../planning.js'
 import { affecter, candidats } from '../postes.js'
@@ -18,7 +19,7 @@ const pret = ref(false)
 onMounted(async () => {
   await Promise.all([
     personnes.etat.charge ? null : personnes.charger(), lieux.etat.charge ? null : lieux.charger(),
-    chargerPlanningsAgreges(), demandesDispo.charger(), relais.charge ? null : chargerRelais(),
+    chargerPlanningsAgreges(), demandesDispo.charger(), relais.charge ? null : chargerRelais(), chargerSmtp(),
   ])
   pret.value = true
   if (relaisActif()) {
@@ -36,7 +37,7 @@ watch(
   },
 )
 
-const surMac = computed(() => state.os === 'darwin')
+const smtpPret = computed(() => smtp.pret) // envoi réglé dans Paramètres → Envoi des e-mails
 const serveurAncien = computed(() => relais.versionServeur && relais.versionServeur < VERSION_SERVEUR)
 const identite = computed(() => state.config?.identite || {})
 const nomLieu = (id) => (id ? lieux.trouver(id)?.nom || '' : '')
@@ -114,8 +115,8 @@ async function creerDemande(mode) {
     await demandesDispo.sauver()
     ajoutes.value = []
     coches.value = new Map()
-    if (mode !== 'liens') await envoyerMails(d, d.personnes.filter((x) => personnes.trouver(x.pid)?.email), mode === 'envoyer')
-    else toast('Demande créée : envoyez chaque lien ci-dessous (✉︎, SMS ou copier)', 'ok')
+    if (mode === 'envoyer') await envoyerMails(d, d.personnes.filter((x) => personnes.trouver(x.pid)?.email))
+    else toast('Demande créée : envoyez chaque lien ci-dessous (✉︎, SMS ou Lien à copier)', 'ok')
   } catch (e) {
     toast(e.message, 'erreur')
   } finally {
@@ -127,21 +128,28 @@ const message = (d, x) => ({
   sujet: sujetMail(d.du, d.au, identite.value),
   corps: texteMail({ prenom: prenom(x.pid), message: d.message, dates: x.dates, lien: lienDispo(x.lien), limite: d.limite, identite: identite.value }),
 })
-// Mac : par l'app Mail (envoyés, ou préparés à l'écran si envoyer = false)
-async function envoyerMails(d, liste, envoyer) {
+// Par le serveur d'envoi réglé (SMTP), depuis l'adresse de la personne
+async function envoyerMails(d, liste) {
   if (!liste.length) return toast("Personne n'a d'adresse e-mail : envoyez les liens par SMS ou copiez-les", 'erreur')
-  const r = await api.mailMac(liste.map((x) => message(d, x)), envoyer)
+  let r
+  try {
+    r = await api.envoyerEmails(liste.map((x) => message(d, x)))
+  } catch (e) {
+    return toast(e.message + ' — la demande est créée : renvoyez avec ✉︎ ou réessayez', 'erreur')
+  }
   let ok = 0
   const erreurs = []
   for (const res of r.resultats || []) {
-    const x = liste.find((y) => message(d, y).a === res.a && !y.envoye)
+    const x = liste.find((y) => message(d, y).a === res.a)
     if (res.ok && x) {
       x.envoye = new Date().toISOString()
       ok++
     } else if (!res.ok) erreurs.push(res.erreur)
   }
   await demandesDispo.sauver()
-  if (ok) toast(envoyer ? `${ok} e-mail(s) envoyé(s) par Mail` : `${ok} message(s) prêts dans Mail : vérifiez-les et cliquez sur Envoyer`, 'ok')
+  if (ok) toast(`${ok} e-mail(s) envoyé(s)`, 'ok')
+  const sans = d.personnes.filter((x) => !x.envoye && !personnes.trouver(x.pid)?.email).length
+  if (sans) toast(`${sans} personne(s) sans e-mail : envoyez leur lien par SMS ou copiez-le`)
   if (erreurs.length) toast(erreurs[0], 'erreur')
 }
 // Hors Mac, ou un par un : messagerie par défaut, SMS, copie du lien
@@ -298,16 +306,14 @@ async function affecterDispo(b, pid) {
           <pre>{{ apercu }}</pre>
         </details>
         <div class="actions-envoi">
-          <template v-if="surMac">
-            <button class="btn primaire" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('envoyer')">✉︎ Envoyer avec Mail ({{ choisis.length }})</button>
-            <button class="btn" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('preparer')">Préparer dans Mail sans envoyer</button>
-          </template>
-          <button class="btn" :class="{ primaire: !surMac }" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('liens')">Créer les liens{{ surMac ? ' seulement' : ` (${choisis.length})` }}</button>
+          <button v-if="smtpPret" class="btn primaire" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('envoyer')">✉︎ Envoyer les e-mails ({{ choisis.length }})</button>
+          <button class="btn" :class="{ primaire: !smtpPret }" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('liens')">Créer les liens{{ smtpPret ? ' sans envoyer' : ` (${choisis.length})` }}</button>
           <span v-if="envoiEnCours" class="small muted">Envoi en cours…</span>
         </div>
         <p class="small muted">
           Chaque personne reçoit un lien personnel vers une page où elle répond « disponible / pas disponible » pour chaque date. Page et réponses sont chiffrées : votre hébergement ne voit ni les dates ni les noms.
-          <template v-if="surMac"> Les e-mails partent de votre compte Mail par défaut (la première fois, macOS demande l'autorisation de piloter Mail).</template>
+          <template v-if="smtpPret"> Les e-mails partent de {{ smtp.reglages.expediteur }}.</template>
+          <template v-else> Pour envoyer tous les e-mails en un clic, réglez <router-link to="/parametres#emails">Paramètres → Envoi des e-mails</router-link> ; sinon, après « Créer les liens », ✉︎ ouvre votre messagerie pour chaque personne.</template>
         </p>
       </template>
     </section>
@@ -370,8 +376,8 @@ async function affecterDispo(b, pid) {
                   {{ { oui: '✓', non: '✕', attente: '…', nonenvoye: '·' }[cellule(x, j)] || '' }}
                 </td>
                 <td v-if="!d.close" class="actions nowrap">
-                  <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="E-mail (messagerie)" @click="mailto(d, x)">✉︎</button>
-                  <button v-if="surMac && personnes.trouver(x.pid)?.email && !x.envoye" class="btn discret mini" title="Envoyer avec Mail" @click="envoyerMails(d, [x], true)">Mail</button>
+                  <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="Ouvrir dans ma messagerie" @click="mailto(d, x)">✉︎</button>
+                  <button v-if="smtpPret && personnes.trouver(x.pid)?.email" class="btn discret mini" :title="x.envoye ? 'Renvoyer l\'e-mail' : 'Envoyer l\'e-mail'" @click="envoyerMails(d, [x])">{{ x.envoye ? 'Renvoyer' : 'Envoyer' }}</button>
                   <button v-if="personnes.trouver(x.pid)?.telephone" class="btn discret mini" title="SMS" @click="sms(d, x)">SMS</button>
                   <button class="btn discret mini" title="Copier le lien" @click="copier(x)">Lien</button>
                 </td>

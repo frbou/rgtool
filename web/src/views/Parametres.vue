@@ -7,6 +7,7 @@ import { agregePlanning, chargerPlanningsAgreges } from '../planning.js'
 import { csvAnnuaire, csvCachets, csvHeures, telecharger } from '../exports.js'
 import { modeles, resumeModele } from '../modeles.js'
 import RelaisParametres from '../components/RelaisParametres.vue'
+import EmailsParametres from '../components/EmailsParametres.vue'
 import InvitationsParametres from '../components/InvitationsParametres.vue'
 import SoutienParametres from '../components/SoutienParametres.vue'
 import ConventionsParametres from '../components/ConventionsParametres.vue'
@@ -393,6 +394,7 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
   </section>
 
   <RelaisParametres />
+  <EmailsParametres />
 
   <InvitationsParametres />
 
