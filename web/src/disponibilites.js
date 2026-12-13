@@ -58,7 +58,9 @@ export function postesPour(pid, fonctions, besoins, sources) {
   const groupes = new Map() // jour|fonction|projet → Map(événement → { e, n })
   const libre = new Map()
   for (const b of besoins) {
-    if (!fonctions.includes(b.fonction) || (b.e.convoques || []).includes(pid)) continue
+    // Déjà sur un poste de cet événement : rien à proposer. Simplement convoqué·e (sans poste) : proposé·e,
+    // c'est souvent la personne prévue pour le poste encore libre.
+    if (!fonctions.includes(b.fonction) || (b.e.postes || []).some((p) => p.personneId === pid)) continue
     if (!libre.has(b.e.id)) libre.set(b.e.id, !occupee(sources, pid, b.e))
     if (!libre.get(b.e.id)) continue
     const base = `${b.jour}|${b.fonction}|${b.s.cle}`
