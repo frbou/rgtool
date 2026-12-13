@@ -142,6 +142,10 @@ footer a { color: #d6d6d9; }
 .comparatif .o { color: var(--accent); font-weight: 700; font-size: 17px; }
 .comparatif .n { color: var(--doux); }
 .comparatif .prix td { font-size: 16px; color: var(--encre); }
+.propre-serveur { display: flex; gap: 18px; align-items: flex-start; margin-top: 22px; padding: 22px 26px; background: var(--carte); border: 2px solid var(--encre); border-radius: 14px; }
+.propre-serveur .ico { font-size: 34px; line-height: 1; }
+.propre-serveur h3 { margin: 0 0 8px; font-size: 21px; color: var(--encre); }
+.propre-serveur p { margin: 0; font-size: 16px; }
 @media (max-width: 900px) {
   nav a:not(.bouton) { display: none; }
   .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr 1fr; }
@@ -152,6 +156,7 @@ footer a { color: #d6d6d9; }
 }
 @media (max-width: 560px) {
   .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr; }
+  .propre-serveur { flex-direction: column; gap: 8px; padding: 18px; }
   .comparatif { font-size: 13.5px; } .comparatif th, .comparatif td { padding: 9px 8px; } .archi { padding: 10px; overflow-x: auto; } .archi svg { min-width: 760px; }
   .archi::after { content: '← faites glisser →'; display: block; text-align: center; color: var(--doux); font-size: 13px; margin-top: 6px; position: sticky; left: 0; }
 }
@@ -384,7 +389,13 @@ footer a { color: #d6d6d9; }
         <tr class="prix"><td>Prix</td><td>Gratuit</td><td class="avec"><b>20 € / an</b></td></tr>
       </tbody>
     </table>
-    <p class="archi-note">* Possible sans clé si vous avez votre propre hébergement web avec PHP : RGtool génère le fichier serveur à y déposer.</p>
+    <div class="propre-serveur">
+      <span class="ico">🛠️</span>
+      <div>
+        <h3>* Ou installez votre propre serveur, gratuitement</h3>
+        <p>Vous avez un hébergement web avec PHP (OVH, Hostinger, o2switch…) ? RGtool génère lui-même le fichier serveur : déposez-le sur votre hébergement et vous avez <b>toutes les fonctions en ligne sans clé</b> — synchronisation du téléphone, demandes de disponibilité, invitations et mises à jour. Un seul fichier, pas de base de données. Réglage dans RGtool : Paramètres → Synchronisation en ligne.</p>
+      </div>
+    </div>
     <p class="archi-note">Le serveur ne sert qu'à faire passer des messages chiffrés de bout en bout : vos données restent sur votre ordinateur. </p>
   </div>
 </section>
