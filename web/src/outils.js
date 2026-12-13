@@ -1,0 +1,184 @@
+// Outils de calcul (menu Outils) : sûreté (contrôle d'accès), SSIAP (ERP type L), DPS (grille RNMSC).
+// Règles et valeurs par défaut reprises de calculateurs en ligne utilisés sur le terrain.
+// Ce sont des aides : la composition définitive relève de la commission de sécurité / de l'autorité de police.
+
+// ---------------------------------------------------------------- Sûreté
+// Temps de passage par personne (s/pax), par type de contrôle : prudent (min), moyen (avg), optimiste (max)
+export const TEMPS_SURETE = {
+  sac: { min: 9, avg: 7, max: 6 },
+  palp: { min: 24, avg: 16, max: 12 },
+  both: { min: 24, avg: 18, max: 14 },
+}
+export const TYPES_SURETE = [
+  { id: 'sac', label: 'Sac', icone: '🎒', long: 'Contrôle sac' },
+  { id: 'palp', label: 'Palpation', icone: '🤲', long: 'Palpation seule' },
+  { id: 'both', label: 'Palp + Sac', icone: '🔒', long: 'Palpation + sac' },
+]
+export const SCENARIOS_SURETE = [
+  { id: 'min', label: 'Prudent', icone: '⚠' },
+  { id: 'avg', label: 'Moyen', icone: '◎' },
+  { id: 'max', label: 'Optimiste', icone: '✓' },
+]
+export const debitParHeure = (tps) => Math.round(3600 / tps)
+
+// durée (min) = effectif × tps ÷ (files × 60) ; files = effectif × tps ÷ (60 × durée) ; effectif = files × 60 × durée ÷ tps
+// cible : 'D' (durée), 'F' (files), 'E' (effectif). Renvoie null si les deux autres valeurs manquent.
+export function calculSurete(cible, { E, F, D }, tps) {
+  const ok = (v) => v > 0 && isFinite(v)
+  if (!ok(tps)) return null
+  if (cible === 'D') return ok(E) && ok(F) ? (E * tps) / (F * 60) : null
+  if (cible === 'F') return ok(E) && ok(D) ? (E * tps) / (60 * D) : null
+  if (cible === 'E') return ok(F) && ok(D) ? (F * 60 * D) / tps : null
+  return null
+}
+// Arrondi à l'affichage : files au-dessus (on n'ouvre pas une demi-file), effectif à l'unité, durée au dixième
+export function arrondiSurete(cible, v) {
+  if (v === null || !(v > 0) || !isFinite(v)) return null
+  if (cible === 'F') return Math.ceil(v)
+  if (cible === 'E') return Math.round(v)
+  return Math.round(v * 10) / 10
+}
+
+// ---------------------------------------------------------------- SSIAP (ERP type L, art. L14 §1)
+export function categorieTypeL(effectif) {
+  if (effectif > 1500) return 1
+  if (effectif > 700) return 2
+  if (effectif > 300) return 3
+  if (effectif > 50) return 4
+  return 5
+}
+export const LIBELLE_CATEGORIE = ['', '1re catégorie', '2e catégorie', '3e catégorie', '4e catégorie', '5e catégorie']
+
+// Configurations au choix pour les 2e, 3e et 4e catégories
+export const CONFIGS_SSIAP = [
+  {
+    id: 'scene',
+    titre: 'Scène intégrée ou adossée',
+    sous: 'Décors M2 / C-s2,d0 / bois M3',
+    ssi2: [
+      { n: 1, qui: 'Agent SSI', detail: '1 agent de sécurité incendie' },
+      { n: 2, qui: 'Désignés', detail: "2 personnes désignées · peuvent être employées à d'autres tâches" },
+    ],
+    ssi34: [{ n: 2, qui: 'Désignés', detail: "2 personnes désignées · peuvent être employées à d'autres tâches" }],
+    rep: [{ n: 1, qui: 'SSIAP 1', detail: 'Agent de représentation' }],
+  },
+  {
+    id: 'autres',
+    titre: 'Autres établissements',
+    sous: 'Décors M1, ou configuration sans aggravation particulière',
+    ssi2: [{ n: 1, qui: 'Désigné', detail: "1 personne désignée · peut être employée à d'autres tâches" }],
+    ssi34: [{ n: 1, qui: 'Désigné', detail: "1 personne désignée · peut être employée à d'autres tâches" }],
+    rep: [],
+  },
+]
+
+// → { categorie, libelle, ssi: [{n, qui, detail}], rep: [...], choix: bool (configuration à choisir), horsChamp }
+export function serviceSSIAP(effectif, configId) {
+  const categorie = categorieTypeL(effectif)
+  if (!(effectif > 0)) return null
+  if (categorie === 5) return { categorie, horsChamp: true, ssi: [], rep: [] }
+  if (categorie === 1) {
+    if (effectif > 3000) {
+      const agents = 2 + (effectif > 6000 ? Math.ceil((effectif - 6000) / 3000) : 0)
+      return {
+        categorie,
+        libelle: '1re catégorie · plus de 3 000 personnes',
+        ssi: [
+          { n: 1, qui: 'SSIAP 2', detail: "Chef d'équipe — ne peut pas être distrait de ses missions (noyau dur MS 46)" },
+          { n: '≥ 2', qui: 'SSIAP 1', detail: 'Agents de sécurité incendie — 1 agent au moins ne peut pas être distrait de ses missions (noyau dur MS 46)' },
+        ],
+        rep: [
+          { n: 1, qui: 'SSIAP 2', detail: 'Chef du service de représentation' },
+          { n: agents, qui: 'SSIAP 1', detail: '2 agents de base · +1 par fraction de 3 000 pers. au-delà de 6 000' },
+        ],
+      }
+    }
+    return {
+      categorie,
+      libelle: '1re catégorie · 1 501 à 3 000 personnes',
+      ssi: [
+        { n: 1, qui: 'SSIAP 2', detail: "Chef d'équipe" },
+        { n: '≥ 2', qui: 'SSIAP 1', detail: "Agents de sécurité incendie — effectif minimum : 3 personnes présentes simultanément dont le chef d'équipe · tous peuvent, par dérogation à MS 46 §2, être employés à d'autres tâches" },
+      ],
+      rep: [{ n: 1, qui: 'SSIAP 1', detail: 'Agent de représentation' }],
+    }
+  }
+  const c = CONFIGS_SSIAP.find((x) => x.id === configId)
+  if (!c) return { categorie, choix: true, ssi: [], rep: [] }
+  return { categorie, libelle: `${LIBELLE_CATEGORIE[categorie]} · ${c.titre} · ${c.sous}`, ssi: categorie === 2 ? c.ssi2 : c.ssi34, rep: c.rep }
+}
+
+// ---------------------------------------------------------------- DPS (RNMSC, arrêté du 7 novembre 2006)
+export const P2_DPS = [
+  { v: 0.25, label: 'Public assis — spectacle, cérémonie, réunion, restauration, rendez-vous sportif…' },
+  { v: 0.3, label: 'Public debout statique — exposition, foire, salon, comice agricole…' },
+  { v: 0.35, label: 'Public debout avec public statique — fête foraine, sportif avec protection…' },
+  { v: 0.4, label: 'Public debout dynamique — concert, danse, feria, carnaval, multi-jours avec hébergement…' },
+]
+export const E1_DPS = [
+  { v: 0.25, label: 'Structures permanentes / voies publiques / accès aisés' },
+  { v: 0.3, label: 'Structures non permanentes (tribunes, chapiteaux…) / espaces naturels ≤ 2 ha / brancardage 150–300 m / pente > 100 m' },
+  { v: 0.35, label: 'Espaces naturels 2–5 ha / brancardage 300–600 m / pente > 150 m / autres accès difficiles' },
+  { v: 0.4, label: 'Espaces naturels > 5 ha / brancardage > 600 m / pente > 300 m / talus, escaliers, voies non carrossables / progression difficile' },
+]
+export const E2_DPS = [
+  { v: 0.25, label: '≤ 10 minutes' },
+  { v: 0.3, label: '> 10 min et ≤ 20 minutes' },
+  { v: 0.35, label: '> 20 min et ≤ 30 minutes' },
+  { v: 0.4, label: '> 30 minutes' },
+]
+export const SEUILS_DPS = [
+  { ris: '≤ 0,25', type: "À la diligence de l'autorité de police", nb: '—' },
+  { ris: '0,25 – 1,125', type: 'PAPS', nb: '2' },
+  { ris: '1,125 – 12', type: 'DPS-PE', nb: '4 à 12' },
+  { ris: '12 – 36', type: 'DPS-ME', nb: '14 à 36' },
+  { ris: '> 36', type: 'DPS-GE', nb: '> 36' },
+]
+export const effectifPondere = (p1) => (p1 <= 100000 ? p1 : 100000 + (p1 - 100000) / 2)
+
+const COMPO_PE = {
+  4: { eq: '1 équipe de base', binomes: 0, chef2e: false, lots: '1 lot A' },
+  6: { eq: '1 équipe de base', binomes: 1, chef2e: false, lots: '1 lot A + 1 lot B' },
+  8: { eq: '1 équipe de base + 1 équipe', binomes: 1, chef2e: true, lots: '1 lot A + 1 lot B + 1 lot C' },
+  10: { eq: '1 équipe de base + 1 équipe', binomes: 1, chef2e: true, lots: '1 lot A + 1 lot B + 1 lot C' },
+  12: { eq: '1 équipe de base + 1 équipe', binomes: 2, chef2e: true, lots: '1 lot A + 2 lots B + 1 lot C' },
+}
+
+// → { P, i, ris, intervenants, niveau 0–4, libelle, composition [[clé, valeur]], alertes [] }
+export function calculDPS({ p1, p2, e1, e2 }) {
+  const P = effectifPondere(p1 || 0)
+  const i = Math.round((p2 + e1 + e2) * 1000) / 1000
+  const ris = i * (P / 1000)
+  let intervenants = 0
+  if (ris > 0.25 && ris <= 1.125) intervenants = 2
+  else if (ris > 1.125 && ris <= 4) intervenants = 4
+  else if (ris > 4) intervenants = Math.ceil(ris) % 2 === 0 ? Math.ceil(ris) : Math.ceil(ris) + 1
+  let niveau, libelle
+  if (ris <= 0.25) [niveau, libelle] = [0, "RIS ≤ 0,25 — à la diligence de l'autorité de police"]
+  else if (ris <= 1.125) [niveau, libelle] = [1, "PAPS — Point d'alerte et de premiers secours"]
+  else if (ris <= 12) [niveau, libelle] = [2, 'DPS-PE — Dispositif de petite envergure']
+  else if (ris <= 36) [niveau, libelle] = [3, 'DPS-ME — Dispositif de moyenne envergure']
+  else [niveau, libelle] = [4, 'DPS-GE — Dispositif de grande envergure']
+
+  const c = []
+  if (niveau === 0) {
+    c.push(['Dispositif', 'Aucun DPS obligatoire'], ['Note', "Vérifier avec l'autorité de police si un PAPS reste conseillé"])
+  } else if (niveau === 1) {
+    c.push(['Type', "PAPS — Point d'alerte et de premiers secours"], ['Intervenants', '2 (1 équipier secouriste + 1 équipier ou secouriste)'], ['Matériel', '1 lot C + 1 DAE (défibrillateur automatisé externe)'], ['Commandement', '1 des 2 équipiers désigné chef'], ['Nota', 'Aucun stagiaire ni mineur dans un PAPS'])
+  } else if (niveau === 2) {
+    const x = COMPO_PE[Math.min(intervenants, 12)] || COMPO_PE[12]
+    c.push(['Type', 'DPS-PE — 1 poste de secours'], ['Intervenants secouristes', `${intervenants} (RIS arrondi au pair supérieur)`], ['Équipes', x.eq])
+    if (x.binomes) c.push(['Binôme(s)', `${x.binomes} binôme(s) de 2 secouristes`])
+    if (x.chef2e) c.push(["Chef d'équipe", '1 (pour la 2e équipe)'])
+    c.push(['Matériel', x.lots], ['Commandement', 'Chef de poste'])
+  } else if (niveau === 3) {
+    c.push(['Type', 'DPS-ME — Dispositif de moyenne envergure'], ['Intervenants secouristes', `${intervenants}`], ['Postes de secours', `${intervenants <= 24 ? 2 : 3} postes`], ['LAT', '2 logisticiens administratifs et techniques minimum'], ['Commandement', 'Chef de section'], ['Note', 'Peut nécessiter plusieurs associations agréées'])
+  } else {
+    c.push(['Type', 'DPS-GE — Dispositif de grande envergure'], ['Intervenants secouristes', `${intervenants}`], ['Secteurs', `${Math.max(2, Math.ceil(intervenants / 36))} minimum (chaque secteur = DPS-PE ou DPS-ME)`], ['Postes de secours', '≥ 4 répartis sur ≥ 2 secteurs'], ['LAT', '2 minimum par secteur'], ['Commandement', 'Chef de dispositif → chefs de secteur → chefs de poste'], ['PCO', 'Poste de commandement opérationnel obligatoire'])
+  }
+  const alertes = []
+  if (p1 > 100000) alertes.push('Public de plus de 100 000 personnes : coefficient modérateur appliqué (pondération RNMSC).')
+  if (e2 >= 0.35) alertes.push('Délai des secours de plus de 20 min : si les structures fixes sont à plus de 30 min, un DPS-PE est obligatoire a minima (pas de simple PAPS).')
+  if (niveau >= 3) alertes.push(`${niveau === 3 ? 'DPS-ME' : 'DPS-GE'} : peut nécessiter plusieurs associations agréées de sécurité civile et un coordinateur inter-associatif.`)
+  return { P, i, ris, intervenants, niveau, libelle, composition: c, alertes }
+}

@@ -13,6 +13,7 @@ import Lieux from './views/Lieux.vue'
 import LieuFiche from './views/LieuFiche.vue'
 import Planning from './views/Planning.vue'
 import Aide from './views/Aide.vue'
+import Outils from './views/Outils.vue'
 import Heures from './views/Heures.vue'
 import Notes from './views/Notes.vue'
 import Bureau from './views/Bureau.vue'
@@ -46,6 +47,7 @@ const router = createRouter({
     { path: '/lieux/:id', component: LieuFiche, props: true },
     { path: '/parametres', component: Parametres },
     { path: '/aide', component: Aide },
+    { path: '/outils/:outil?', component: Outils, props: true },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

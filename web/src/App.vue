@@ -64,8 +64,9 @@ const GROUPES_MENU = {
   projets: ['/projets', '/planning'],
   rh: ['/contrats', '/disponibilites', '/plannings-individuels', '/heures'],
   repertoire: ['/annuaire', '/compagnies', '/lieux'],
+  outils: ['/outils'],
 }
-const ouverts = reactive({ projets: true, rh: false, repertoire: false, ...JSON.parse(localStorage.getItem('rg-menu-groupes') || '{}') })
+const ouverts = reactive({ projets: true, rh: false, repertoire: false, outils: false, ...JSON.parse(localStorage.getItem('rg-menu-groupes') || '{}') })
 const creationProjet = ref(false)
 const basculerGroupe = (g) => {
   ouverts[g] = !ouverts[g]
@@ -262,6 +263,16 @@ async function lancerMaj() {
           </router-link>
           <router-link to="/compagnies" class="lien" active-class="actif"><Icone nom="compagnies" :taille="16" /><span class="texte">Compagnies et groupes</span></router-link>
           <router-link to="/lieux" class="lien" active-class="actif"><Icone nom="lieux" :taille="16" /><span class="texte">Lieux</span></router-link>
+        </div>
+
+        <button class="lien groupe" :class="{ ouvert: ouverts.outils, dedans: dansGroupe('outils') }" :aria-expanded="ouverts.outils" @click="basculerGroupe('outils')">
+          <Icone nom="outils" /><span class="texte">Outils</span>
+          <Icone nom="chevron" :taille="14" class="chevron" />
+        </button>
+        <div v-if="ouverts.outils" class="sous-menu">
+          <router-link to="/outils/surete" class="lien" active-class="actif"><Icone nom="surete" :taille="16" /><span class="texte">Sûreté</span></router-link>
+          <router-link to="/outils/ssiap" class="lien" active-class="actif"><Icone nom="ssiap" :taille="16" /><span class="texte">SSIAP</span></router-link>
+          <router-link to="/outils/dps" class="lien" active-class="actif"><Icone nom="dps" :taille="16" /><span class="texte">DPS</span></router-link>
         </div>
       </nav>
 
