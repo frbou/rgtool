@@ -49,6 +49,25 @@ export function categorieTypeL(effectif) {
 }
 export const LIBELLE_CATEGORIE = ['', '1re catégorie', '2e catégorie', '3e catégorie', '4e catégorie', '5e catégorie']
 
+// Questions posées pour les 2e, 3e et 4e catégories (salle de spectacles)
+export const SCENES_SSIAP = [
+  { id: 'integre', titre: 'Intégré à la salle', sous: 'Scène dans le volume de la salle' },
+  { id: 'adosse', titre: 'Adossé à la salle', sous: 'Scène contiguë, ouverte sur la salle' },
+  { id: 'isolable', titre: 'Isolable', sous: 'Séparé de la salle (mur, rideau de fer)' },
+  { id: 'aucun', titre: "Pas d'espace scénique", sous: 'Aire de jeu, salle sans scène' },
+]
+export const DECORS_SSIAP = [
+  { id: 'm1', titre: 'Décors M1', sous: 'Ou mieux (B-s2,d0, A…)' },
+  { id: 'm2', titre: 'Décors M2', sous: 'Ou C-s2,d0, ou bois M3' },
+  { id: 'aucun', titre: 'Pas de décors', sous: '' },
+]
+// L 14 §1 : configuration aggravée si espace scénique intégré ou adossé ET décors M2 / C-s2,d0 / bois M3
+export function configSSIAP(scene, decors) {
+  if (!scene) return ''
+  if (scene === 'integre' || scene === 'adosse') return decors ? (decors === 'm2' ? 'scene' : 'autres') : ''
+  return 'autres'
+}
+
 // Configurations au choix pour les 2e, 3e et 4e catégories
 export const CONFIGS_SSIAP = [
   {

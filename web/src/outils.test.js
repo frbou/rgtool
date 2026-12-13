@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculSurete, arrondiSurete, debitParHeure, TEMPS_SURETE, categorieTypeL, serviceSSIAP, conventionMS46Possible, effectifPondere, calculDPS, largeurUP, degagementsCO38, repartirUP, degagementsEtablissement, degagementsBalcon } from './outils.js'
+import { calculSurete, arrondiSurete, debitParHeure, TEMPS_SURETE, categorieTypeL, serviceSSIAP, configSSIAP, conventionMS46Possible, effectifPondere, calculDPS, largeurUP, degagementsCO38, repartirUP, degagementsEtablissement, degagementsBalcon } from './outils.js'
 
 describe('sûreté', () => {
   it('durée, files, effectif (palpation + sac, moyen 18 s)', () => {
@@ -32,6 +32,7 @@ describe('SSIAP (type L)', () => {
     expect(serviceSSIAP(500, 'scene').ssi.map((x) => x.n)).toEqual([2])
     expect(serviceSSIAP(500, 'autres').rep).toEqual([])
     expect(serviceSSIAP(40).horsChamp).toBe(true)
+    expect([configSSIAP('integre', 'm2'), configSSIAP('adosse', 'm1'), configSSIAP('adosse', ''), configSSIAP('isolable', ''), configSSIAP('', 'm2')]).toEqual(['scene', 'autres', '', 'autres', ''])
     expect(serviceSSIAP(2000).ssi.map((x) => x.qui)).toEqual(['SSIAP 2', 'SSIAP 1'])
     expect([300, 301].map(conventionMS46Possible)).toEqual([true, false])
     // L 14 §2 / §3 : pas de service de représentation, 1 personne désignée hors 1re catégorie

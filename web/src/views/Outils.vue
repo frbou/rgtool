@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { lieux } from '../annuaire.js'
 import {
   TEMPS_SURETE, TYPES_SURETE, SCENARIOS_SURETE, debitParHeure, calculSurete, arrondiSurete,
-  categorieTypeL, LIBELLE_CATEGORIE, CONFIGS_SSIAP, ACTIVITES_SSIAP, serviceSSIAP, conventionMS46Possible,
+  categorieTypeL, LIBELLE_CATEGORIE, SCENES_SSIAP, DECORS_SSIAP, configSSIAP, ACTIVITES_SSIAP, serviceSSIAP, conventionMS46Possible,
   P2_DPS, E1_DPS, E2_DPS, SEUILS_DPS, effectifPondere, calculDPS,
   largeurUP, degagementsEtablissement, nomNiveau,
 } from '../outils.js'
@@ -28,7 +28,6 @@ watch(lieuChoisi, (id) => {
   s.E = l.erp.effectif
   if (s.cible === 'E') s.cible = 'D'
   jauge.value = l.erp.effectif
-  config.value = ''
   d.p1 = l.erp.effectif
   if (actif.value === 'degagements') ajouterSalle(l.nom, l.erp.effectif)
   lieuChoisi.value = ''
@@ -69,9 +68,10 @@ function choisirCible(id) {
 
 // ---------- SSIAP ----------
 const jauge = ref(null)
-const config = ref('')
+const scene = ref('')
+const decors = ref('')
+const config = computed(() => configSSIAP(scene.value, decors.value))
 const categorie = computed(() => (jauge.value > 0 ? categorieTypeL(jauge.value) : 0))
-watch(categorie, () => (config.value = ''))
 const activite = ref('spectacle')
 const ssiap = computed(() => serviceSSIAP(jauge.value, config.value, activite.value))
 
@@ -185,12 +185,21 @@ const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP
         <span v-if="categorie" class="cat" :class="'c' + categorie">{{ LIBELLE_CATEGORIE[categorie] }}</span>
       </label>
       <template v-if="activite === 'spectacle' && categorie >= 2 && categorie <= 4">
-        <h3>Configuration de la salle</h3>
+        <h3>Espace scénique</h3>
         <div class="types">
-          <button v-for="c in CONFIGS_SSIAP" :key="c.id" type="button" class="type" :class="{ choisi: config === c.id }" @click="config = c.id">
+          <button v-for="c in SCENES_SSIAP" :key="c.id" type="button" class="type" :class="{ choisi: scene === c.id }" @click="scene = c.id">
             <b>{{ c.titre }}</b><span class="small muted">{{ c.sous }}</span>
           </button>
         </div>
+        <template v-if="scene === 'integre' || scene === 'adosse'">
+          <h3>Décors</h3>
+          <div class="types">
+            <button v-for="c in DECORS_SSIAP" :key="c.id" type="button" class="type" :class="{ choisi: decors === c.id }" @click="decors = c.id">
+              <b>{{ c.titre }}</b><span class="small muted">{{ c.sous }}</span>
+            </button>
+          </div>
+        </template>
+        <p v-if="config === 'autres'" class="small muted">→ « Autres établissements » de L 14 §1 : l'aggravation ne vise que l'espace scénique intégré ou adossé avec décors M2, C-s2,d0 ou bois M3.</p>
       </template>
       <p v-if="ssiap?.horsChamp" class="small">5e catégorie : l'article L 14 ne s'applique pas (établissements de 5e catégorie : dispositions PE du règlement).</p>
       <template v-if="ssiap?.libelle">
