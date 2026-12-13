@@ -185,7 +185,7 @@
 <ol class="etapes">
   <li><span class="ui">Publier RG x.y.z</span> : RG fabrique les zips Mac et Windows à partir des programmes de la clé (<b>jamais vos données</b>) et les envoie sur votre serveur. À refaire après chaque nouvelle version : les invité·es voient alors <span class="ui">⬆ Mettre à jour (RG x.y.z)</span> sous le nom, en haut du menu.</li>
   <li>Nom (et e-mail, téléphone) → <span class="ui">Créer le lien</span> → envoyez-le par e-mail ou SMS. Le lien ouvre une page de téléchargement avec la marche à suivre ; <b>sans lien valide, rien n'est accessible</b>.</li>
-  <li>La personne installe RG, saisit son nom et colle le lien au premier lancement : son téléphone se synchronise par votre serveur, dans une boîte à part chiffrée avec sa propre clé (vous ne pouvez pas lire ses données).</li>
+  <li>La personne installe RG, saisit son nom et colle le lien au premier lancement : son téléphone se synchronise par votre serveur, dans une boîte à part chiffrée avec sa propre clé (vous ne pouvez pas lire ses données). Si une licence est active à ce moment-là (licence offerte aux testeur·euses, voir Soutenir RGtool), RG propose aussitôt d'installer l'app mobile, avec son QR code.</li>
   <li>Suivi : téléchargements, activation, envois en attente. <span class="ui">Retirer l'accès</span> coupe le lien et la synchronisation (réversible) ; ✕ supprime l'invitation.</li>
 </ol>
 <p>Premier lancement sur un autre ordinateur : macOS refuse d'abord un programme non signé (Réglages Système → Confidentialité et sécurité → <b>Ouvrir quand même</b>, ou clic droit → Ouvrir) ; Windows affiche « Windows a protégé votre ordinateur » (<b>Informations complémentaires → Exécuter quand même</b>).</p>
@@ -762,6 +762,7 @@
   <li>La clé est vérifiée sans connexion, sur l'ordinateur. À son expiration, RG continue de fonctionner normalement ; seuls le rappel et la mention reviennent.</li>
   <li><b>Invité·e sur le serveur de quelqu'un</b> : la personne qui invite peut réserver la synchronisation en ligne sur son hébergement aux clés Soutien. Sans clé, RG et ses mises à jour restent disponibles, mais rien n'est envoyé sur son serveur ; la clé activée dans RG lui est transmise toute seule. Clé expirée : 30 jours de délai, puis lecture seule (rien n'est perdu).</li>
   <li><b>Vous invitez</b> : Paramètres → Régisseur·euses invité·es → <span class="ui">Réserver la synchronisation sur mon serveur aux invité·es ayant une clé Soutien</span>, puis téléchargez et redéposez index.php. L'état de chaque invité·e (clé ✓, expirée, sans clé) s'affiche dans la liste.</li>
+  <li><b>Testeur·euses</b> (seulement sur l'ordinateur du mainteneur de RGtool, qui a la clé privée des clés Soutien) : case <span class="ui">Testeur·euse : offrir une licence perpétuelle</span> à la création de l'invitation, ou bouton <span class="ui">★ Licence</span> sur une invitation existante. La clé, sans date de fin, est déposée sur le serveur et s'active toute seule dans le RG de la personne à sa première synchronisation ; elle figure aussi dans l'e-mail d'invitation, à coller dans Paramètres → Soutenir RGtool en secours. index.php v9 requis.</li>
 </ul>
 
 <p class="pied">Guide d'utilisation de RGtool (RG) — régie générale. La notice courte reste accessible dans l'application (menu Aide). Pour imprimer ce guide ou en faire un PDF : Fichier → Imprimer.</p>

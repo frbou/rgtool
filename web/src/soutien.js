@@ -11,7 +11,7 @@ export const LIENS_DON = [
 export const PRIX_SOUTIEN = '20 € par an'
 export const JOURS_ENTRE_RAPPELS = 30
 
-export const soutien = reactive({ charge: false, actif: false, nom: '', fin: '', expiree: false, dernierRappel: '', cle: '' })
+export const soutien = reactive({ charge: false, actif: false, nom: '', fin: '', expiree: false, dernierRappel: '', cle: '', peutFabriquer: false })
 
 function appliquer(e) {
   Object.assign(soutien, { nom: '', fin: '', expiree: false, cle: '' }, e, { charge: true })

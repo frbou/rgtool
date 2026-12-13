@@ -1,9 +1,12 @@
 <script setup>
+import { ref as refAccueil } from 'vue'
+const mobileAccueil = refAccueil(false) // premier lancement avec licence active : QR de l'app mobile
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { state, STATUT_CLASSES, formatPeriode, isoLocal, ajouterJours } from '../state.js'
 import NouveauProjet from '../components/NouveauProjet.vue'
 import PremierLancement from '../components/PremierLancement.vue'
+import QrTelephone from '../components/QrTelephone.vue'
 import TacheLigne from '../components/TacheLigne.vue'
 import { toutes, grouper, chargerTaches } from '../taches.js'
 import { agregePlanning, chargerPlanningsAgreges, calculerControles, fmtH, isoMinute, ensembleEmbauches, fmtHeureCourt } from '../planning.js'
@@ -143,7 +146,8 @@ function joursAvant(date) {
 </script>
 
 <template>
-  <PremierLancement v-if="state.config && !state.config.identite?.nom" />
+  <PremierLancement v-if="state.config && !state.config.identite?.nom" @termine="(r) => (mobileAccueil = r.licence)" />
+  <QrTelephone v-if="mobileAccueil" accueil @fermer="mobileAccueil = false" />
   <div class="entete">
     <div>
       <h1>Tableau de bord</h1>

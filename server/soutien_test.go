@@ -7,6 +7,9 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,5 +67,43 @@ func TestCleSoutien(t *testing.T) {
 	// Signée par une autre clé
 	if _, err := verifierCleSoutien(signerPourTest(t, nouvelleCle(t), `{"nom":"X"}`)); err == nil {
 		t.Fatal("clé d'une autre signature acceptée")
+	}
+}
+
+func TestFabriquerCleSoutien(t *testing.T) {
+	priv := nouvelleCle(t)
+	der, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ancienne, ancienFichier := clePubliqueSoutien, fichierClePrivee
+	defer func() { clePubliqueSoutien, fichierClePrivee = ancienne, ancienFichier }()
+	clePubliqueSoutien = base64.StdEncoding.EncodeToString(der)
+	f := filepath.Join(t.TempDir(), "cle.pem")
+	fichierClePrivee = func() string { return f }
+	if peutFabriquerSoutien() {
+		t.Fatal("sans fichier : ne doit pas pouvoir fabriquer")
+	}
+	if _, err := fabriquerCleSoutien("X", ""); err == nil {
+		t.Fatal("sans fichier : clé fabriquée")
+	}
+	p8, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: p8}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cle, err := fabriquerCleSoutien("Camille Testeuse", "")
+	if err != nil || !peutFabriquerSoutien() {
+		t.Fatal(err)
+	}
+	if e := etatSoutien(Doc{"cle": cle}, time.Now().AddDate(40, 0, 0)); e["actif"] != true || e["nom"] != "Camille Testeuse" || e["fin"] != "" {
+		t.Fatalf("licence perpétuelle refusée : %v", e)
+	}
+	// Clé privée qui ne correspond pas à la clé publique de RG : refusée
+	clePubliqueSoutien = ancienne
+	if _, err := fabriquerCleSoutien("X", ""); err == nil {
+		t.Fatal("clé privée étrangère acceptée")
 	}
 }

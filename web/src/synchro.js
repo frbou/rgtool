@@ -1,6 +1,6 @@
 import { toast } from './state.js'
 import { relais, relaisActif, lister, lire, supprimer, publier, associationIphone, envoyerCleSoutien } from './relais.js'
-import { soutien, cleAEnvoyer } from './soutien.js'
+import { soutien, cleAEnvoyer, enregistrerCleSoutien } from './soutien.js'
 import { importerRetourIphone, resumeImport } from './iphone.js'
 
 // Boucle de synchronisation en ligne (lancée par App.vue) :
@@ -42,6 +42,11 @@ async function relever() {
   const fichiers = await lister()
   // Invité·e dont le serveur exige une clé Soutien : la clé active de RG lui est envoyée si besoin
   if (cleAEnvoyer(relais.soutienServeur, soutien)) await envoyerCleSoutien(soutien.cle)
+  // Licence perpétuelle offerte par la personne qui invite : activée ici si RG n'a pas de clé active
+  if (relais.licenceOfferte && soutien.charge && !soutien.actif && soutien.cle !== relais.licenceOfferte) {
+    await enregistrerCleSoutien(relais.licenceOfferte)
+    if (soutien.actif) toast(`Licence RGtool activée (${soutien.nom}) : merci de tester RGtool !`, 'ok')
+  }
   relais.iphoneVu = !!fichiers.iphone // l'iPhone dépose « iphone » quand il est associé
   const retours = Object.keys(fichiers).filter((n) => n.startsWith('retour-')).sort()
   let n = 0

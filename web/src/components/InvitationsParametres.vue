@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { state, toast } from '../state.js'
-import { relais, chargerRelais, enregistrerRelais, relaisActif, estInvite, listerInvites, inviter, revoquerInvite, oublierInvite, lienInvitation, publierPaquet, publierVersion, VERSION_SERVEUR, versionPlusRecente } from '../relais.js'
+import { soutien, chargerSoutien } from '../soutien.js'
+import { relais, chargerRelais, enregistrerRelais, relaisActif, estInvite, listerInvites, inviter, offrirLicence, revoquerInvite, oublierInvite, lienInvitation, publierPaquet, publierVersion, VERSION_SERVEUR, versionPlusRecente } from '../relais.js'
 
 // Paramètres → Régisseur·euses invité·es : diffuser RG par lien personnel (téléchargement +
 // synchronisation de leur téléphone sur votre serveur), révocable ; publication des versions.
@@ -25,6 +26,7 @@ async function charger() {
 }
 onMounted(async () => {
   if (!relais.charge) await chargerRelais()
+  if (!soutien.charge) await chargerSoutien()
   if (relaisActif() && !estInvite()) charger()
 })
 const serveurAJour = computed(() => !relais.versionServeur || relais.versionServeur >= VERSION_SERVEUR)
@@ -62,17 +64,30 @@ async function publier() {
 
 // --- Inviter ---
 const nouveau = ref({ nom: '', email: '', telephone: '' })
+const testeur = ref(false) // licence perpétuelle offerte
 const dernier = ref(null)
 async function ajouter() {
-  const inv = await action('inviter', () => inviter(nouveau.value))
+  let inv = await action('inviter', () => inviter(nouveau.value))
+  if (inv && testeur.value) {
+    const cle = await action('inviter', () => offrirLicence(inv))
+    if (cle) inv = { ...inv, licence: cle }
+  }
   if (inv) {
     dernier.value = inv
     nouveau.value = { nom: '', email: '', telephone: '' }
+    testeur.value = false
+    await charger()
+  }
+}
+async function licence(inv) {
+  if (!confirm(`Offrir à ${inv.nom} une licence perpétuelle (clé Soutien sans date de fin) ? Elle s'active toute seule dans son RG à la prochaine synchronisation.`)) return
+  if (await action('lic' + inv.id, () => offrirLicence(inv))) {
+    toast(`Licence perpétuelle offerte à ${inv.nom}`)
     await charger()
   }
 }
 const message = (inv) =>
-  `Bonjour ${inv.nom.split(' ')[0]},\n\nJe t'invite à utiliser RGtool, mon application de régie générale (planning, équipe, feuilles de route, Jour J…). Voici ton lien personnel pour la télécharger (Mac ou Windows) :\n${lienInvitation(inv)}\n\nGarde-le : il sert aussi au premier lancement (synchronisation avec ton téléphone, nouvelles versions). Il est personnel, ne le transmets pas.${state.config?.identite?.nom ? '\n\n' + state.config.identite.nom : ''}`
+  `Bonjour ${inv.nom.split(' ')[0]},\n\nJe t'invite à utiliser RGtool, mon application de régie générale (planning, équipe, feuilles de route, Jour J…). Voici ton lien personnel pour la télécharger (Mac ou Windows) :\n${lienInvitation(inv)}\n\nGarde-le : il sert aussi au premier lancement (synchronisation avec ton téléphone, nouvelles versions). Il est personnel, ne le transmets pas.${inv.licence ? `\n\nMerci de tester RGtool : tu as une licence perpétuelle. Elle s'active toute seule au premier lancement ; sinon, colle cette clé dans Paramètres → Soutenir RGtool :\n${inv.licence}` : ''}${state.config?.identite?.nom ? '\n\n' + state.config.identite.nom : ''}`
 const mailto = (inv) => `mailto:${encodeURIComponent(inv.email || '')}?subject=${encodeURIComponent('Invitation à RGtool')}&body=${encodeURIComponent(message(inv))}`
 const sms = (inv) => `sms:${(inv.telephone || '').replace(/[^+0-9]/g, '')}?&body=${encodeURIComponent(`RGtool, ton lien personnel : ${lienInvitation(inv)}`)}`
 const copie = ref('')
@@ -141,6 +156,7 @@ const mo = (o) => (o / 1048576).toFixed(1).replace('.', ',') + ' Mo'
                 <template v-if="inv.d?.taille"> · {{ mo(inv.d.taille) }} en attente</template>
                 <template v-if="distant && !inv.d"> · ⚠ inconnue du serveur</template>
                 <template v-if="inv.d?.soutien?.exige"> · <span :class="inv.d.soutien.etat === 'ok' ? 'ok' : 'err'">{{ ETATS_SOUTIEN[inv.d.soutien.etat] }}</span><template v-if="inv.d.soutien.fin"> (jusqu'au {{ fmt(inv.d.soutien.fin) }})</template></template>
+                <template v-if="inv.licence || inv.d?.licence"> · <span class="ok">★ licence perpétuelle</span></template>
                 <template v-if="inv.d?.revoque"> · <b>accès retiré</b></template>
               </div>
             </td>
@@ -148,6 +164,7 @@ const mo = (o) => (o / 1048576).toFixed(1).replace('.', ',') + ' Mo'
               <button class="btn discret mini" @click="copier(inv)">{{ copie === inv.id ? 'Copié ✓' : 'Copier le lien' }}</button>
               <a class="btn discret mini" :href="mailto(inv)">✉︎</a>
               <a v-if="inv.telephone" class="btn discret mini" :href="sms(inv)">SMS</a>
+              <button v-if="soutien.peutFabriquer && !inv.licence && !inv.d?.licence" class="btn discret mini" :disabled="occupe === 'lic' + inv.id || !serveurAJour" title="Testeur·euse : clé Soutien sans date de fin" @click="licence(inv)">★ Licence</button>
               <button class="btn discret mini" :disabled="occupe === 'rev' + inv.id" @click="basculer(inv)">{{ inv.d?.revoque ? 'Rétablir' : "Retirer l'accès" }}</button>
               <button class="btn discret mini danger" aria-label="Supprimer l'invitation" :disabled="occupe === 'oub' + inv.id" @click="oublier(inv)">✕</button>
             </td>
@@ -160,8 +177,11 @@ const mo = (o) => (o / 1048576).toFixed(1).replace('.', ',') + ' Mo'
         <input v-model="nouveau.telephone" type="tel" placeholder="Téléphone (facultatif)" aria-label="Téléphone" />
         <button class="btn primaire" :disabled="!nouveau.nom.trim() || occupe === 'inviter' || !serveurAJour">{{ occupe === 'inviter' ? 'Création…' : 'Créer le lien' }}</button>
       </form>
+      <p v-if="soutien.peutFabriquer" class="small">
+        <label class="case"><input v-model="testeur" type="checkbox" /> <b>Testeur·euse</b> : offrir une licence perpétuelle (clé Soutien sans date de fin, activée toute seule dans son RG)</label>
+      </p>
       <p v-if="dernier" class="small ok">
-        Lien créé pour {{ dernier.nom }} :
+        Lien créé pour {{ dernier.nom }}<template v-if="dernier.licence"> (★ licence perpétuelle)</template> :
         <button class="btn discret mini" @click="copier(dernier)">{{ copie === dernier.id ? 'Copié ✓' : 'Copier' }}</button>
         <a class="btn discret mini" :href="mailto(dernier)">Envoyer par e-mail</a>
         <a v-if="dernier.telephone" class="btn discret mini" :href="sms(dernier)">par SMS</a>

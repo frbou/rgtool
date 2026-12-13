@@ -8,6 +8,7 @@ import { lienAssociation, relaisActif } from '../relais.js'
 // ouvre l'app RGtool Jour J déjà reliée à RG (synchronisation en ligne active),
 // sinon simplement l'app, à installer sur l'écran d'accueil.
 const emit = defineEmits(['fermer'])
+const props = defineProps({ accueil: Boolean }) // premier lancement avec licence active
 const APP = 'https://frbou.github.io/rg-jourj/'
 const relie = computed(() => relaisActif())
 const lien = computed(() => (relie.value ? lienAssociation() : APP))
@@ -30,7 +31,8 @@ async function copier() {
 <template>
   <div class="voile" @mousedown.self="emit('fermer')" @keydown.esc="emit('fermer')">
     <div class="modale qr-modale" role="dialog" aria-label="QR code pour le téléphone">
-      <h2>Installer l'app sur le téléphone</h2>
+      <h2>{{ props.accueil ? 'Votre licence est active : installez l’app mobile' : 'Installer l\'app sur le téléphone' }}</h2>
+      <p v-if="props.accueil" class="small">RGtool Jour J, sur votre téléphone : déroulé du jour, main courante, contacts, pointage des heures, vos dispos. Scannez ce code maintenant (ou plus tard : Paramètres → Synchronisation en ligne → 📱 QR code).</p>
       <div class="qr-bloc">
         <div class="qr" v-html="svg"></div>
         <div class="consignes small">
@@ -43,7 +45,7 @@ async function copier() {
       </div>
       <div class="actions">
         <button class="btn" @click="copier">Copier le lien</button>
-        <button class="btn primaire" @click="emit('fermer')">Fermer</button>
+        <button class="btn primaire" @click="emit('fermer')">{{ props.accueil ? 'Plus tard' : 'Fermer' }}</button>
       </div>
     </div>
   </div>

@@ -34,6 +34,7 @@ export const api = {
   saveSoutien: (d) => call('PUT', '/soutien', d),
   retirerSoutien: () => call('DELETE', '/soutien'),
   soutienRappel: () => call('POST', '/soutien/rappel'),
+  fabriquerSoutien: (d) => call('POST', '/soutien/fabriquer', d),
   config: () => call('GET', '/config'),
   saveConfig: (d) => call('PUT', '/config', d),
 

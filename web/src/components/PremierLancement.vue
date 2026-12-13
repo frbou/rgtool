@@ -4,6 +4,9 @@ import { api } from '../api.js'
 import { state, toast } from '../state.js'
 import { relais, chargerRelais, accepterInvitation, estInvite } from '../relais.js'
 import { tour } from '../synchro.js'
+import { soutien, chargerSoutien } from '../soutien.js'
+
+const emit = defineEmits(['termine'])
 
 // Premier lancement (identité vide) : nom, coordonnées et lien d'invitation éventuel.
 const id = state.config?.identite || {}
@@ -19,11 +22,13 @@ async function valider() {
       if (!relais.charge) await chargerRelais()
       const r = await accepterInvitation(lien.value)
       toast(`Invitation acceptée${r.nom ? ' (' + r.nom + ')' : ''} : synchronisation en ligne activée`, 'ok')
-      tour()
+      await tour() // la licence offerte par la personne qui invite s'active pendant ce premier tour
     }
     const c = { ...state.config, identite: { ...state.config.identite, ...f.value, nom: f.value.nom.trim(), initiales: initiales(f.value.nom.trim()) } }
     state.config = await api.saveConfig(c)
     toast('Bienvenue dans RGtool !', 'ok')
+    if (!soutien.charge) await chargerSoutien()
+    emit('termine', { licence: !!soutien.actif }) // licence active : l'app mobile est proposée tout de suite
   } catch (e) {
     toast(e.message, 'erreur')
   } finally {

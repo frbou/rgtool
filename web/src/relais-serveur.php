@@ -11,7 +11,7 @@ const MAX_FICHIER = 40 * 1024 * 1024;
 const MAX_TOTAL = 400 * 1024 * 1024;   // boîte de la personne qui invite
 const MAX_INVITE = 200 * 1024 * 1024;  // boîte de chaque invité·e
 const MAX_PAQUET = 120 * 1024 * 1024;  // zip de RG
-const VERSION_SERVEUR = 8;
+const VERSION_SERVEUR = 9;
 const MAX_DEMANDE = 256 * 1024;  // demande de disponibilité (chiffrée)
 const MAX_REPONSE = 64 * 1024;   // réponse d'un·e intermittent·e (chiffrée)
 const MAX_DEMANDES = 1000;       // demandes ouvertes par boîte
@@ -465,7 +465,7 @@ if ($f === '' && $op !== '') {
     foreach ($invites as $k => $x) {
       $l[$k] = ['nom' => $x['nom'] ?? '', 'cree' => $x['cree'] ?? '', 'inscrit' => $x['inscrit'] ?? '', 'revoque' => !empty($x['revoque']),
         'telechargements' => $x['telechargements'] ?? [], 'taille' => is_dir("$dir/boites/$k") ? tailleDossier("$dir/boites/$k") : 0,
-        'soutien' => infosSoutien($x)];
+        'soutien' => infosSoutien($x), 'licence' => !empty($x['cleSoutien'])];
     }
     reponse(200, ['invites' => $l, 'paquet' => infosPaquet()]);
   }
@@ -499,6 +499,15 @@ if ($f === '' && $op !== '') {
     reponse(200, ['ok' => true]);
   }
   if (!isset($invites[$id])) reponse(404, ['erreur' => 'Invitation inconnue']);
+  // Licence offerte (testeur·euse) : clé Soutien fabriquée par RG, remise à l'invité·e par la liste
+  if ($op === 'licence') {
+    $c = verifierCleSoutien($d['cle'] ?? '');
+    if ($c === null) reponse(400, ['erreur' => function_exists('openssl_verify') ? 'Clé Soutien non valide' : 'Serveur : extension PHP openssl absente']);
+    $invites[$id]['soutien'] = $c;
+    $invites[$id]['cleSoutien'] = trim((string)$d['cle']);
+    ecrireJson($fichierInvites, $invites);
+    reponse(200, ['ok' => true]);
+  }
   if ($op === 'revoquer') {
     $invites[$id]['revoque'] = !empty($d['revoque']);
     ecrireJson($fichierInvites, $invites);
@@ -521,7 +530,7 @@ if ($f === '') {
     $l[$n] = @file_get_contents("$boite/$n.rev") ?: '0';
   }
   reponse(200, ['fichiers' => $l, 'heure' => gmdate('c'), 'version' => VERSION_SERVEUR, 'proprio' => $proprio, 'paquet' => infosPaquet(),
-    'soutien' => $proprio ? null : infosSoutien($invite)]);
+    'soutien' => $proprio ? null : infosSoutien($invite), 'cleSoutien' => $proprio ? '' : ($invite['cleSoutien'] ?? '')]);
 }
 if (!preg_match('/^[a-z0-9-]{1,80}$/', $f)) reponse(400, ['erreur' => 'Nom invalide']);
 $chemin = "$boite/$f.rg";

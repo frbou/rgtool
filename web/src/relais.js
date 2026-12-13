@@ -7,7 +7,7 @@ import PHP from './relais-serveur.php?raw'
 // Tout est chiffré ici (AES-256-GCM) avec une clé secrète que le serveur ne connaît pas :
 // le serveur ne voit que du charabia et le haché du jeton d'accès.
 // data/relais.json : { url, secret, actif, invitation (code reçu, si invité·e), invites [{id, nom, email, telephone, code, cree}] (si on invite) }
-export const relais = reactive({ charge: false, doc: {}, derniere: '', erreur: '', enCours: false, iphoneVu: false, versionServeur: 0, paquet: null, soutienServeur: null })
+export const relais = reactive({ charge: false, doc: {}, derniere: '', erreur: '', enCours: false, iphoneVu: false, versionServeur: 0, paquet: null, soutienServeur: null, licenceOfferte: '' })
 
 export async function chargerRelais() {
   relais.doc = await api.global('relais')
@@ -70,12 +70,13 @@ async function appel(params, corps, doc = relais.doc) {
   if (!r.ok) throw new Error(d.erreur || `Erreur serveur ${r.status}`)
   return d
 }
-export const VERSION_SERVEUR = 8 // version du index.php généré par ce RG
+export const VERSION_SERVEUR = 9 // version du index.php généré par ce RG
 export const lister = (doc) =>
   appel({}, undefined, doc).then((d) => {
     relais.versionServeur = d.version || 1
     relais.paquet = d.paquet || null
     relais.soutienServeur = d.soutien || null // invité·e : clé Soutien exigée par ce serveur ?
+    relais.licenceOfferte = d.cleSoutien || '' // invité·e testeur·euse : licence offerte par la personne qui invite
     return d.fichiers || {}
   })
 export async function lire(nom) {
@@ -142,6 +143,13 @@ export async function inviter({ nom, email = '', telephone = '' }) {
   return inv
 }
 const nouvelIdInvite = () => [...crypto.getRandomValues(new Uint8Array(8))].map((x) => (x % 36).toString(36)).join('') + Date.now().toString(36)
+// Licence perpétuelle offerte (testeur·euse) : clé fabriquée par le RG local (clé privée sur cet ordinateur), déposée sur le serveur
+export async function offrirLicence(inv) {
+  const { cle } = await api.fabriquerSoutien({ nom: inv.nom })
+  await opProprio('licence', { id: inv.id, cle })
+  await enregistrerRelais({ invites: (relais.doc.invites || []).map((x) => (x.id === inv.id ? { ...x, licence: cle } : x)) })
+  return cle
+}
 export const revoquerInvite = (id, revoque) => opProprio('revoquer', { id, revoque })
 export async function oublierInvite(id) {
   await opProprio('oublier', { id })
