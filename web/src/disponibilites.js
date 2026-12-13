@@ -153,6 +153,33 @@ export function texteMail({ prenom, message, dates, lien, limite, identite = {} 
 }
 export const sujetMail = (du, au, identite = {}) => `Disponibilités ${fmtPeriode(du, au)}${identite.nom ? ' — ' + identite.nom : ''}`
 
+// --- Affecter une personne sur toute la plage demandée ---
+// Pour chaque poste qui lui a été proposé (personne.postes) à une date où elle a répondu « dispo » :
+// les événements de ce jour, de ce projet et de cette fonction compris dans les horaires du poste,
+// avec un poste libre, où elle n'est pas déjà sur un poste ni prise ailleurs (même horaire).
+// → [{ sCle, sNom, eId, posteId, jour, fonction }]
+export function ciblesAffectation(sources, x) {
+  const out = []
+  const pris = [] // événements retenus dans ce lot (pas deux à la même heure)
+  const vus = new Set()
+  for (const p of x.postes || []) {
+    if (x.reponse?.jours?.[p.jour] !== 'oui') continue
+    for (const s of sources) {
+      if (!actif(s) || (p.projetId ? s.cle !== p.projetId : s.nom !== p.projet)) continue
+      for (const e of s.doc.items || []) {
+        if (vus.has(e.id) || horsTravail(e) || e.debut?.slice(0, 10) !== p.jour || e.debut < p.debut || e.fin > p.fin) continue
+        if ((e.postes || []).some((y) => y.personneId === x.pid)) continue
+        const libre = (e.postes || []).find((y) => !y.personneId && y.fonction === p.fonction)
+        if (!libre || occupee(sources, x.pid, e) || pris.some((y) => chevauche(y, e))) continue
+        vus.add(e.id)
+        pris.push(e)
+        out.push({ sCle: s.cle, sNom: s.nom, eId: e.id, posteId: libre.id, jour: p.jour, fonction: p.fonction })
+      }
+    }
+  }
+  return out
+}
+
 // --- Confirmation après affectation ---
 // Postes tenus par une personne entre du et au (projets actifs, hors repas) : un par jour, fonction
 // et projet, du début du premier à la fin du dernier événement → [{ cle, jour, fonction, projet, lieuId, debut, fin }]

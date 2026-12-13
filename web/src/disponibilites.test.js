@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
-const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation } = await import('./disponibilites.js')
+const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation, ciblesAffectation } = await import('./disponibilites.js')
 const { candidats } = await import('./postes.js')
 const { personnes } = await import('./annuaire.js')
 
@@ -134,5 +134,31 @@ describe('confirmation après affectation', () => {
     const t = texteConfirmation({ prenom: 'Sacha', affectations: l, nomLieu: () => 'Grande salle', identite: { nom: 'Alex' } })
     expect(t).toContain("C'est confirmé, je compte sur toi")
     expect(t).toContain('– mercredi 30 décembre : Régie son · 14 h – 22 h 30 · Jour de l’an — Grande salle')
+  })
+})
+
+describe('affecter sur toute la plage', () => {
+  const src = () => [{ cle: 'p', nom: 'Jour de l’an', statut: 'Confirmé', doc: { items: [
+    evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [libre('1', 'Régie son'), libre('2', 'Régie son')], ['sacha']),
+    evt('s', '2026-12-30T21:15', '2026-12-30T22:30', [libre('3', 'Régie son')], ['sacha']),
+    evt('m', '2026-12-31T10:00', '2026-12-31T12:00', [libre('4', 'Régie son')]),
+    evt('n', '2026-12-31T15:00', '2026-12-31T17:00', [libre('5', 'Régie son')]),
+  ] } }]
+  const x = (postes, jours) => ({ pid: 'sacha', postes, reponse: { jours } })
+  const p30 = { jour: '2026-12-30', fonction: 'Régie son', projet: 'Jour de l’an', projetId: 'p', debut: '2026-12-30T14:00', fin: '2026-12-30T22:30' }
+  const p30am = { ...p30, fin: '2026-12-30T16:00' }
+  const p31 = { jour: '2026-12-31', fonction: 'Régie son', projet: 'Jour de l’an', projetId: 'p', debut: '2026-12-31T10:00', fin: '2026-12-31T17:00' }
+  it('tous les événements du poste proposé, aux dates dispo seulement', () => {
+    expect(ciblesAffectation(src(), x([p30, p31], { '2026-12-30': 'oui', '2026-12-31': 'non' })).map((c) => c.eId)).toEqual(['a', 's'])
+    expect(ciblesAffectation(src(), x([p30, p31], { '2026-12-30': 'oui', '2026-12-31': 'oui' })).map((c) => c.eId)).toEqual(['a', 's', 'm', 'n'])
+  })
+  it('poste de l’après-midi seulement : pas le soir', () => {
+    expect(ciblesAffectation(src(), x([p30am], { '2026-12-30': 'oui' })).map((c) => c.eId)).toEqual(['a'])
+  })
+  it('déjà sur un poste de l’événement : pas deux fois ; plus de poste libre : rien', () => {
+    const s = src()
+    s[0].doc.items[0].postes[0].personneId = 'sacha'
+    s[0].doc.items[1].postes[0].personneId = 'autre'
+    expect(ciblesAffectation(s, x([p30], { '2026-12-30': 'oui' }))).toEqual([])
   })
 })

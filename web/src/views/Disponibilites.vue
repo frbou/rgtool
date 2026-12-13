@@ -4,13 +4,13 @@ import { state, toast } from '../state.js'
 import { api } from '../api.js'
 import { smtp, chargerSmtp } from '../emails.js'
 import { personnes, lieux, nomComplet, equipeDe } from '../annuaire.js'
-import { agregePlanning, chargerPlanningsAgreges, planningDe, synchroniserAgrege, fmtHeureCourt } from '../planning.js'
-import { affecter, candidats } from '../postes.js'
+import { agregePlanning, chargerPlanningsAgreges, planningDe, synchroniserAgrege } from '../planning.js'
+import { affecter } from '../postes.js'
 import { nouvelId } from '../collection.js'
 import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, lienFragile, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
 import {
   demandesDispo, besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, horairesPoste, etatDispo, resumeReponse, messageParDefaut,
-  texteMail, sujetMail, contenuPage, affectationsPersonne, empreinteAffectations, texteConfirmation, sujetConfirmation, periodeParDefaut, releverReponsesDispo, fmtPeriode,
+  texteMail, sujetMail, contenuPage, affectationsPersonne, empreinteAffectations, ciblesAffectation, texteConfirmation, sujetConfirmation, periodeParDefaut, releverReponsesDispo, fmtPeriode,
 } from '../disponibilites.js'
 
 // RH → Disponibilités : demander leurs disponibilités aux intermittent·es dont le métier
@@ -143,7 +143,7 @@ async function creerDemande(mode) {
       id: nouvelId('dsp'), cree: new Date().toISOString(), du: f.du, au: f.au, limite: f.limite, message: f.message.trim(), close: false,
       personnes: choisis.value.map((x) => ({
         pid: x.p.id, lien: nouveauLienDispo(), dates: x.dates, envoye: '', reponse: null, rev: '',
-        postes: x.choisis.map(({ jour, fonction, projet, debut, fin }) => ({ jour, fonction, projet, debut, fin })),
+        postes: x.choisis.map(({ cle, jour, fonction, projet, debut, fin }) => ({ jour, fonction, projet, projetId: cle.split('|')[2], debut, fin })),
       })),
     }
     // Pages de réponse sur le serveur (chiffrées), ouvertes jusqu'à la fin de la période
@@ -304,44 +304,56 @@ async function supprimer(d) {
   await demandesDispo.supprimer(d.id, 'Demande de disponibilités supprimée')
 }
 
-// --- Postes à pourvoir et réponses : affectation ---
-const periodeAff = computed(() => {
-  const ouvertes = demandesDispo.etat.doc.items.filter((d) => !d.close)
-  if (!ouvertes.length) return null
-  return { du: ouvertes.map((d) => d.du).sort()[0], au: ouvertes.map((d) => d.au).sort().at(-1) }
-})
-const dispo = (pid, jour) => etatDispo(demandesDispo.etat.doc.items, pid, jour)
-const postesAff = computed(() => {
-  if (!pret.value || !periodeAff.value) return []
+// --- Affectation : une personne sur toute la plage où elle est dispo ---
+// Par demande ouverte, les personnes qui ont répondu « dispo » à au moins une date, avec les postes
+// encore libres qu'on peut leur donner (ciblesAffectation) : un seul bouton pour tout affecter.
+const aAffecter = computed(() => {
+  if (!pret.value) return []
   const out = []
-  for (const b of besoinsPeriode(agregePlanning.sources, periodeAff.value.du, periodeAff.value.au)) {
-    const l = candidats(b.poste, b.e, { projetId: b.s.cle, sources: agregePlanning.sources, equipeItems: [], dispo })
-    const oui = l.filter((c) => dispo(c.p.id, b.jour) === 'oui')
-    const attente = l.filter((c) => c.competent && dispo(c.p.id, b.jour) === 'attente').length
-    out.push({ ...b, oui, attente })
+  for (const d of demandesDispo.etat.doc.items) {
+    if (d.close) continue
+    for (const x of d.personnes || []) {
+      const oui = (x.postes || []).filter((p) => x.reponse?.jours?.[p.jour] === 'oui')
+      if (!oui.length) continue
+      const cibles = ciblesAffectation(agregePlanning.sources, x)
+      // Un bouton par jour : postes proposés ce jour-là et événements à affecter
+      const jours = [...new Set(oui.map((p) => p.jour))].sort().map((jour) => ({
+        jour, postes: oui.filter((p) => p.jour === jour), cibles: cibles.filter((c) => c.jour === jour),
+        tenu: affectationsPersonne(agregePlanning.sources, x.pid, jour, jour).length > 0,
+      }))
+      out.push({ d, x, jours })
+    }
   }
   return out
 })
-async function affecterDispo(b, pid) {
-  const col = planningDe(b.s.cle)
-  if (!col.etat.charge) await col.charger()
-  const e = col.trouver(b.e.id)
-  const poste = e?.postes?.find((p) => p.id === b.poste.id)
-  if (!poste || poste.personneId) return toast('Ce poste a changé entre-temps : rechargez la page', 'erreur')
-  affecter(e, poste, pid)
-  await col.sauver()
-  synchroniserAgrege(b.s.cle, col.etat.doc.items)
-  const eq = equipeDe(b.s.cle)
-  if (!eq.etat.charge) await eq.charger()
-  let ajoute = false
-  if (!eq.etat.doc.items.some((a) => a.personneId === pid)) {
-    await eq.ajouter({ id: nouvelId('aff'), personneId: pid, fonction: poste.fonction, debut: '', fin: '', contrat: 'a_faire', dpae: false, dpaeDate: '', cachets: [], notes: '' })
-    ajoute = true
+async function affecterJour(r, j) {
+  const { d, x } = r
+  const cibles = j.cibles
+  if (!cibles.length) return
+  let n = 0
+  const ajoutes = []
+  for (const sCle of [...new Set(cibles.map((c) => c.sCle))]) {
+    const col = planningDe(sCle)
+    if (!col.etat.charge) await col.charger()
+    for (const c of cibles.filter((y) => y.sCle === sCle)) {
+      const e = col.trouver(c.eId)
+      const poste = e?.postes?.find((p) => p.id === c.posteId && !p.personneId) || e?.postes?.find((p) => !p.personneId && p.fonction === c.fonction)
+      if (!poste || e.postes.some((p) => p.personneId === x.pid)) continue
+      affecter(e, poste, x.pid)
+      n++
+    }
+    await col.sauver()
+    synchroniserAgrege(sCle, col.etat.doc.items)
+    // Personnel embauché : ajouté à l'équipe du projet s'il n'y est pas
+    const eq = equipeDe(sCle)
+    if (!eq.etat.charge) await eq.charger()
+    if (!eq.etat.doc.items.some((a) => a.personneId === x.pid)) {
+      await eq.ajouter({ id: nouvelId('aff'), personneId: x.pid, fonction: cibles.find((c) => c.sCle === sCle).fonction, debut: '', fin: '', contrat: 'a_faire', dpae: false, dpaeDate: '', cachets: [], notes: '' })
+      ajoutes.push(cibles.find((c) => c.sCle === sCle).sNom)
+    }
   }
-  // Confirmation proposée tout de suite (ou plus tard, dans le tableau de la demande : colonne Confirmation)
-  const dem = demandes.value.find((d) => !d.close && d.du <= b.jour && b.jour <= d.au && d.personnes.some((x) => x.pid === pid))
-  const x = dem?.personnes.find((y) => y.pid === pid)
-  toast(`${nom(pid)} affecté·e : ${poste.fonction}, ${fmtJour(b.jour)} (${b.s.nom})${ajoute ? " ; ajouté·e à l'équipe (contrat et DPAE à faire)" : ''}`, 'ok', x ? { label: '✉︎ Confirmer', fn: () => confirmer(dem, x) } : null)
+  if (!n) return toast('Ces postes ont changé entre-temps : rien à affecter', 'erreur')
+  toast(`${nom(x.pid)} affecté·e le ${fmtJour(j.jour)} (${n} événement${n > 1 ? 's' : ''})${ajoutes.length ? ` ; ajouté·e à l'équipe de ${ajoutes.join(', ')} (contrat et DPAE à faire)` : ''}`, 'ok', { label: '✉︎ Confirmer', fn: () => confirmer(d, x) })
 }
 </script>
 
@@ -425,22 +437,19 @@ async function affecterDispo(b, pid) {
       </template>
     </section>
 
-    <section v-if="postesAff.length" class="panneau">
-      <h2>Postes à pourvoir et disponibles</h2>
-      <p class="small muted">Postes libres sur la période des demandes ouvertes, avec les personnes qui ont répondu « disponible » ce jour-là (métier correspondant en premier).</p>
+    <section v-if="aAffecter.length" class="panneau">
+      <h2>Disponibles à affecter</h2>
+      <p class="small muted">Personnes qui ont répondu « disponible » : un bouton <b>Affecter</b> par jour les place sur tous les événements du poste proposé ce jour-là (convocation + équipe du projet), puis ✉︎ Confirmer.</p>
       <table class="liste">
         <tbody>
-          <tr v-for="b in postesAff" :key="b.poste.id">
-            <td class="nowrap"><b>{{ fmtJour(b.jour) }}</b> <span class="small muted">{{ fmtHeureCourt(b.e.debut) }}</span></td>
-            <td><b>{{ b.fonction }}</b><div class="small muted">{{ b.e.titre || b.e.type }} · {{ b.s.nom }}</div></td>
+          <tr v-for="r in aAffecter" :key="r.d.id + r.x.pid">
+            <td class="nowrap"><b>{{ nom(r.x.pid) }}</b><div v-if="r.x.reponse?.commentaire" class="small muted commentaire-aff">💬 {{ r.x.reponse.commentaire }}</div></td>
             <td>
-              <div v-for="c in b.oui" :key="c.p.id" class="dispo-ligne">
-                <span :class="{ muted: !c.competent }">{{ nomComplet(c.p) }}</span>
-                <span v-for="x in c.badges.filter((y) => y.genre === 'alerte' || (y.genre === 'moyen' && !c.competent))" :key="x.t" class="small alerte-txt">{{ x.t }}</span>
-                <span v-if="!c.competent" class="small muted">(autre métier)</span>
-                <button class="btn mini" :class="{ primaire: c.competent && !c.conflit }" @click="affecterDispo(b, c.p.id)">Affecter</button>
+              <div v-for="j in r.jours" :key="j.jour" class="jour-aff">
+                <span class="small"><b>{{ fmtJour(j.jour) }}</b> · {{ j.postes.map((p) => p.fonction + ' ' + horairesPoste(p)).join(' ; ') }}</span>
+                <button v-if="j.cibles.length" class="btn primaire mini" :title="j.cibles.map((c) => c.fonction + ' (' + c.sNom + ')').join('\n')" @click="affecterJour(r, j)">Affecter</button>
+                <span v-else class="small" :class="j.tenu ? 'ok-txt' : 'muted'">{{ j.tenu ? '✓ affecté·e' : 'plus de poste libre' }}</span>
               </div>
-              <span v-if="!b.oui.length" class="small muted">{{ b.attente ? `${b.attente} réponse(s) attendue(s)` : 'Personne de disponible pour l\'instant' }}</span>
             </td>
           </tr>
         </tbody>
@@ -547,6 +556,8 @@ tr.commentaire td { border-bottom: 1px solid var(--line); color: var(--ink); pad
 .mini { font-size: 12.5px; padding: 3px 8px; }
 .ok-txt { color: var(--ok); }
 .grille-dispo .conf { text-align: left; font-size: 12px; }
+.jour-aff { display: flex; gap: 10px; align-items: center; padding: 3px 0; }
+.commentaire-aff { white-space: normal; max-width: 260px; }
 .dispo-ligne { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 .detail li { margin: 3px 0; }
 @media (prefers-color-scheme: dark) {
