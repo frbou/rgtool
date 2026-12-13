@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   CATALOGUE_DEFAUT, FAMILLES, besoins, rapprocher, puissance, listesLocation, lireCSV, devinerColonnes,
   trouverReference, lignesImport, fusionnerInventaire, cumuler,
+  lignesAMouvoir, modeDe, etapesDe, chargesVehicules, etatPointage, avancementEtape,
 } from './materiel.js'
 
 const cat = new Map(CATALOGUE_DEFAUT.map((x) => [x.id, x]))
@@ -72,5 +73,26 @@ describe('import CSV', () => {
   it("fusionne avec l'inventaire existant", () => {
     const f = fusionnerInventaire([{ refId: 'mat_pc1k', qte: 4, note: '' }], [{ refId: 'mat_pc1k', qte: 2 }, { refId: 'mat_vp', qte: 1 }])
     expect(cumuler(f)).toEqual(new Map([['mat_pc1k', 6], ['mat_vp', 1]]))
+  })
+})
+
+describe('transport et pointage', () => {
+  const lignes = rapprocher([{ refId: 'mat_pc1k', qte: 12 }, { refId: 'mat_vp', qte: 1 }, { refId: 'mat_sm58', qte: 2 }], [{ refId: 'mat_pc1k', qte: 8 }], refs)
+  const dec = { 'mat_pc1k': { source: 'location', loueurId: 'st_x' }, 'mat_vp': { source: 'production' }, 'mat_sm58': { source: 'trouver' } }
+  const mouv = lignesAMouvoir(lignes, [{ refId: 'mat_table', qte: 1 }], dec)
+  it('lignes qui bougent et mode par défaut', () => {
+    expect(mouv.map((m) => [m.cle, m.qte, modeDe(m)])).toEqual([['loc:mat_pc1k', 4, 'livraison'], ['prod:mat_vp', 1, 'camion'], ['cie:mat_table', 1, 'cie']])
+    expect(etapesDe('livraison')).toEqual(['livraison', 'retour'])
+  })
+  it('poids par véhicule', () => {
+    const t = { 'loc:mat_pc1k': { mode: 'camion', vehiculeId: 'v1' }, 'prod:mat_vp': { mode: 'camion', vehiculeId: 'v1' } }
+    expect(chargesVehicules(mouv, t, refs)).toEqual({ v1: { poids: 28, sansPoids: 1 } })
+  })
+  it('pointage : attente, complet, écart, avancement', () => {
+    const p = { 'loc:mat_pc1k': { livraison: { qte: 3, le: 'x' } }, 'cie:mat_table': { dechargement: { qte: 1, le: 'x' } } }
+    expect(etatPointage(mouv[0], p, 'livraison')).toMatchObject({ attendu: 4, compte: 3, etat: 'ecart' })
+    expect(etatPointage(mouv[0], p, 'retour').etat).toBe('attente')
+    expect(avancementEtape(mouv, {}, p, 'dechargement')).toEqual({ total: 2, faites: 1, ecarts: 0 })
+    expect(avancementEtape(mouv, {}, p, 'livraison')).toEqual({ total: 1, faites: 1, ecarts: 1 })
   })
 })

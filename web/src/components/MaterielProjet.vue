@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch, watchEffect } from 'vue'
+import { ref, computed, watch, watchEffect } from 'vue'
 import { api } from '../api.js'
 import { state, toast, formatPeriode } from '../state.js'
 import { lieux, structures, personnes, trouverSpectacle } from '../annuaire.js'
@@ -7,7 +7,10 @@ import { programmationDe } from '../programmation.js'
 import { smtp, chargerSmtp } from '../emails.js'
 import {
   chargerCatalogue, reference, nomRef, materielDe, besoins, rapprocher, puissance, listesLocation, decisionVide, STATUTS,
+  lignesAMouvoir, avancementEtape, ETAPES,
 } from '../materiel.js'
+import TransportMateriel from './TransportMateriel.vue'
+import PointageMateriel from './PointageMateriel.vue'
 import InventaireMateriel from './InventaireMateriel.vue'
 import RapprochementMateriel from './RapprochementMateriel.vue'
 
@@ -159,11 +162,25 @@ function retirerEquivalent(refId, eqId) {
   sauver()
 }
 const nbPropositions = computed(() => lignes.value.filter((l) => l.propositions.length).length)
+// Sous-onglets : besoins / transport / pointage
+const VUES = [{ v: 'besoins', label: 'Besoins et locations' }, { v: 'transport', label: 'Transport' }, { v: 'pointage', label: 'Pointage' }]
+const vue = ref(localStorage.getItem('rg-materiel-vue') || 'besoins')
+watch(vue, (v) => localStorage.setItem('rg-materiel-vue', v))
+const mouv = computed(() => lignesAMouvoir(lignes.value, cie.value, d.value.decisions || {}))
+const ecartsPointage = computed(() => ETAPES.reduce((t, e) => t + avancementEtape(mouv.value, d.value.transport || {}, d.value.pointages || {}, e.v).ecarts, 0))
 const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 </script>
 
 <template>
   <div class="materiel-projet">
+    <nav class="vues no-print">
+      <button v-for="x in VUES" :key="x.v" :class="{ actif: vue === x.v }" @click="vue = x.v">
+        {{ x.label }}<span v-if="x.v === 'transport' && mouv.length" class="compte">{{ mouv.length }}</span><span v-if="x.v === 'pointage' && ecartsPointage" class="compte rouge">{{ ecartsPointage }}</span>
+      </button>
+    </nav>
+    <TransportMateriel v-if="vue === 'transport' && doc.etat.charge" :d="d" :mouv="mouv" :projet="projet" @sauver="sauver" />
+    <PointageMateriel v-else-if="vue === 'pointage' && doc.etat.charge" :d="d" :mouv="mouv" :projet="projet" @sauver="sauver" />
+    <template v-else>
     <div class="panneau">
       <div class="tete">
         <h2>Matériel</h2>
@@ -216,6 +233,7 @@ const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
       <p class="small muted">Matériel demandé en plus des fiches techniques (accueil, réception, conférence…). Compté dans les besoins ci-dessus.</p>
       <InventaireMateriel v-if="doc.etat.charge" v-model="ajouts" vide="Aucun ajout." />
     </div>
+    </template>
   </div>
 </template>
 
@@ -235,4 +253,9 @@ const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 .location { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .location ul { margin: 4px 0 0; padding-left: 20px; }
 h3 { margin: 0 0 6px; }
+.vues { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.vues button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font: inherit; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
+.vues button.actif { color: inherit; border-bottom-color: var(--accent); font-weight: 600; }
+.vues .compte { margin-left: 6px; font-size: 11px; background: var(--line); border-radius: 9px; padding: 1px 6px; }
+.vues .compte.rouge { background: var(--danger, #c0392b); color: #fff; }
 </style>

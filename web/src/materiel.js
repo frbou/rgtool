@@ -393,3 +393,66 @@ export function fusionnerInventaire(liste, ajouts, extra = {}) {
   }
   return out
 }
+
+// ------------------------------------------------------------------ transport et pointage
+// Projet (materiel.json) : vehicules [{ id, nom, charge (kg) }],
+//   transport { cle: { mode, vehiculeId, colis } },
+//   pointages { cle: { etape: { qte, le, note } } }
+// cle d'une ligne qui bouge : 'loc:refId' (location), 'prod:refId' (fourni par la production), 'cie:refId' (amené par la compagnie)
+export const MODES = [
+  { v: 'livraison', label: 'Livré et repris par le loueur' },
+  { v: 'camion', label: 'Dans un de nos véhicules' },
+  { v: 'cie', label: 'Transport de la compagnie' },
+]
+export const ETAPES = [
+  { v: 'livraison', label: 'Livraison', aide: 'réception du matériel livré' },
+  { v: 'chargement', label: 'Chargement', aide: 'au départ (dépôt, loueur)' },
+  { v: 'dechargement', label: 'Déchargement', aide: 'arrivée au lieu' },
+  { v: 'rechargement', label: 'Rechargement', aide: 'en fin d\'exploitation' },
+  { v: 'retour', label: 'Retour', aide: 'rendu au loueur ou au dépôt' },
+]
+export const etapesDe = (mode) =>
+  ({ livraison: ['livraison', 'retour'], camion: ['chargement', 'dechargement', 'rechargement', 'retour'], cie: ['dechargement', 'rechargement'] })[mode] || []
+
+// Lignes qui bougent : manque en location ou fourni par la production, matériel amené par les compagnies
+// lignes : rapprocher() ; cie : [{ refId, qte }] → [{ cle, refId, qte, origine: 'loc' | 'prod' | 'cie', loueurId }]
+export function lignesAMouvoir(lignes, cie, decisions = {}) {
+  const out = []
+  for (const l of lignes) {
+    const d = decisions[l.refId]
+    if (!l.manque || !d) continue
+    if (d.source === 'location') out.push({ cle: 'loc:' + l.refId, refId: l.refId, qte: l.manque, origine: 'loc', loueurId: d.loueurId || '' })
+    if (d.source === 'production') out.push({ cle: 'prod:' + l.refId, refId: l.refId, qte: l.manque, origine: 'prod', loueurId: '' })
+  }
+  for (const c of cie) out.push({ cle: 'cie:' + c.refId, refId: c.refId, qte: c.qte, origine: 'cie', loueurId: '' })
+  return out
+}
+export const modeParDefaut = (origine) => (origine === 'loc' ? 'livraison' : origine === 'cie' ? 'cie' : 'camion')
+export const modeDe = (m, transport = {}) => transport[m.cle]?.mode || modeParDefaut(m.origine)
+
+// Poids chargé par véhicule (kg, références sans poids ignorées) → { vehiculeId: { poids, sansPoids } }
+export function chargesVehicules(mouv, transport = {}, refs = () => null) {
+  const out = {}
+  for (const m of mouv) {
+    const t = transport[m.cle]
+    if (modeDe(m, transport) !== 'camion' || !t?.vehiculeId) continue
+    const v = (out[t.vehiculeId] ||= { poids: 0, sansPoids: 0 })
+    const p = refs(m.refId)?.poids
+    if (p) v.poids += p * m.qte
+    else v.sansPoids++
+  }
+  return out
+}
+
+// État d'une ligne à une étape : compte saisi vs attendu
+export function etatPointage(m, pointages = {}, etape) {
+  const p = pointages[m.cle]?.[etape]
+  if (!p) return { attendu: m.qte, compte: null, etat: 'attente' }
+  return { attendu: m.qte, compte: p.qte, le: p.le, note: p.note || '', etat: p.qte >= m.qte ? 'ok' : 'ecart' }
+}
+// Avancement d'une étape : lignes concernées, pointées, écarts
+export function avancementEtape(mouv, transport, pointages, etape) {
+  const concernees = mouv.filter((m) => etapesDe(modeDe(m, transport)).includes(etape))
+  const etats = concernees.map((m) => etatPointage(m, pointages, etape).etat)
+  return { total: concernees.length, faites: etats.filter((e) => e !== 'attente').length, ecarts: etats.filter((e) => e === 'ecart').length }
+}

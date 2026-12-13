@@ -357,7 +357,18 @@ func seedDemo(s *Store, auj time.Time) error {
 		"mat_par-led":       loc("str_loueur", "demande", 180),
 		"mat_brouillard":    loc("str_loueur", "a_traiter", 60),
 		"mat_hf-serre-tete": M{"source": "production", "loueurId": "", "statut": "confirme", "prix": nil, "note": ""},
-	}}, "projets", id, "materiel.json"); err != nil {
+	},
+		// Transport : un camion de la production pour les HF, compagnies avec leur transport ; pointage commencé
+		"vehicules": L{M{"id": "veh_camion", "nom": "Camion 20 m³", "charge": 3000}},
+		"transport": M{
+			"prod:mat_hf-serre-tete": M{"mode": "camion", "vehiculeId": "veh_camion", "colis": "Valise HF"},
+		},
+		"pointages": M{
+			"loc:mat_par-led":    M{"livraison": M{"qte": 10, "le": jour(0) + "T09:10", "note": "2 à venir avec le retour du loueur"}},
+			"loc:mat_brouillard": M{"livraison": M{"qte": 2, "le": jour(0) + "T09:10", "note": ""}},
+			"cie:mat_chaise":     M{"dechargement": M{"qte": 4, "le": jour(0) + "T09:30", "note": ""}},
+		},
+	}, "projets", id, "materiel.json"); err != nil {
 		return err
 	}
 
