@@ -70,7 +70,7 @@ async function appel(params, corps, doc = relais.doc) {
   if (!r.ok) throw new Error(d.erreur || `Erreur serveur ${r.status}`)
   return d
 }
-export const VERSION_SERVEUR = 7 // version du index.php généré par ce RG
+export const VERSION_SERVEUR = 8 // version du index.php généré par ce RG
 export const lister = (doc) =>
   appel({}, undefined, doc).then((d) => {
     relais.versionServeur = d.version || 1

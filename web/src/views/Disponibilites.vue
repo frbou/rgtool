@@ -10,7 +10,7 @@ import { nouvelId } from '../collection.js'
 import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, lienFragile, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
 import {
   demandesDispo, besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, horairesPoste, etatDispo, resumeReponse, messageParDefaut,
-  texteMail, sujetMail, contenuPage, periodeParDefaut, releverReponsesDispo, fmtPeriode,
+  texteMail, sujetMail, contenuPage, affectationsPersonne, empreinteAffectations, texteConfirmation, sujetConfirmation, periodeParDefaut, releverReponsesDispo, fmtPeriode,
 } from '../disponibilites.js'
 
 // RH → Disponibilités : demander leurs disponibilités aux intermittent·es dont le métier
@@ -238,6 +238,41 @@ function marquerEnvoye(x) {
   demandesDispo.sauver()
 }
 
+// --- Confirmation aux personnes affectées (période de la demande) ---
+const nomLieu = (id) => (id ? lieux.trouver(id)?.nom || '' : '')
+const affectations = (d, x) => affectationsPersonne(agregePlanning.sources, x.pid, d.du, d.au)
+// '' (rien d'affecté) | 'a-envoyer' | 'a-renvoyer' (affectations changées depuis) | 'envoyee'
+function etatConfirmation(d, x) {
+  const l = affectations(d, x)
+  if (!l.length) return ''
+  if (!x.confirme) return 'a-envoyer'
+  return x.confirme.empreinte === empreinteAffectations(l) ? 'envoyee' : 'a-renvoyer'
+}
+const messageConfirmation = (d, x) => {
+  const l = affectations(d, x)
+  return { a: personnes.trouver(x.pid)?.email || '', sujet: sujetConfirmation(l, identite.value), corps: texteConfirmation({ prenom: prenom(x.pid), affectations: l, nomLieu, identite: identite.value }) }
+}
+async function confirmer(d, x) {
+  const m = messageConfirmation(d, x)
+  try {
+    if (!m.a) {
+      await navigator.clipboard.writeText(m.corps)
+      toast("Pas d'e-mail sur sa fiche : texte de confirmation copié (à envoyer par SMS…)", 'ok')
+    } else if (smtpPret.value) {
+      const r = await api.envoyerEmails([m])
+      const res = r.resultats?.[0]
+      if (!res?.ok) return toast(res?.erreur || 'Envoi impossible', 'erreur')
+      toast(`Confirmation envoyée à ${nom(x.pid)}`, 'ok')
+    } else {
+      await api.ouvrirEmail(m)
+    }
+    x.confirme = { le: new Date().toISOString(), empreinte: empreinteAffectations(affectations(d, x)) }
+    await demandesDispo.sauver()
+  } catch (e) {
+    toast(e.message, 'erreur')
+  }
+}
+
 // --- Demandes en cours ---
 const demandes = computed(() => [...demandesDispo.etat.doc.items].sort((a, b) => Number(!!a.close) - Number(!!b.close) || (b.cree || '').localeCompare(a.cree || '')))
 const joursDe = (d) => [...new Set((d.personnes || []).flatMap((x) => x.dates.map((j) => j.jour)))].sort()
@@ -303,7 +338,10 @@ async function affecterDispo(b, pid) {
     await eq.ajouter({ id: nouvelId('aff'), personneId: pid, fonction: poste.fonction, debut: '', fin: '', contrat: 'a_faire', dpae: false, dpaeDate: '', cachets: [], notes: '' })
     ajoute = true
   }
-  toast(`${nom(pid)} affecté·e : ${poste.fonction}, ${fmtJour(b.jour)} (${b.s.nom})${ajoute ? " ; ajouté·e à l'équipe (contrat et DPAE à faire)" : ''}`, 'ok')
+  // Confirmation proposée tout de suite (ou plus tard, dans le tableau de la demande : colonne Confirmation)
+  const dem = demandes.value.find((d) => !d.close && d.du <= b.jour && b.jour <= d.au && d.personnes.some((x) => x.pid === pid))
+  const x = dem?.personnes.find((y) => y.pid === pid)
+  toast(`${nom(pid)} affecté·e : ${poste.fonction}, ${fmtJour(b.jour)} (${b.s.nom})${ajoute ? " ; ajouté·e à l'équipe (contrat et DPAE à faire)" : ''}`, 'ok', x ? { label: '✉︎ Confirmer', fn: () => confirmer(dem, x) } : null)
 }
 </script>
 
@@ -427,6 +465,7 @@ async function affecterDispo(b, pid) {
             <tr>
               <th></th>
               <th v-for="j in joursDe(d)" :key="j" class="jour">{{ fmtJour(j) }}</th>
+              <th class="conf">Confirmation</th>
               <th v-if="!d.close"></th>
             </tr>
           </thead>
@@ -444,6 +483,14 @@ async function affecterDispo(b, pid) {
                 <td v-for="j in joursDe(d)" :key="j" class="c" :class="cellule(x, j)" :title="x.dates.find((y) => y.jour === j)?.lignes.join('\n')">
                   {{ { oui: '✓', non: '✕', attente: '…', nonenvoye: '·' }[cellule(x, j)] || '' }}
                 </td>
+                <td class="conf nowrap">
+                  <template v-if="etatConfirmation(d, x)">
+                    <span v-if="etatConfirmation(d, x) === 'envoyee'" class="small ok-txt" :title="affectations(d, x).map((y) => fmtJour(y.jour) + ' ' + y.fonction).join(', ')">✓ le {{ new Date(x.confirme.le).toLocaleDateString('fr-FR') }}</span>
+                    <button v-else class="btn mini" :class="{ primaire: etatConfirmation(d, x) === 'a-envoyer' }" :title="messageConfirmation(d, x).corps" @click="confirmer(d, x)">
+                      ✉︎ {{ etatConfirmation(d, x) === 'a-renvoyer' ? 'Reconfirmer (modifié)' : `Confirmer (${affectations(d, x).length})` }}
+                    </button>
+                  </template>
+                </td>
                 <td v-if="!d.close" class="actions nowrap">
                   <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="Ouvrir dans ma messagerie" @click="mailto(d, x)">✉︎</button>
                   <button v-if="smtpPret && personnes.trouver(x.pid)?.email" class="btn discret mini" :title="x.envoye ? 'Renvoyer l\'e-mail' : 'Envoyer l\'e-mail'" @click="envoyerMails(d, [x])">{{ x.envoye ? 'Renvoyer' : 'Envoyer' }}</button>
@@ -453,7 +500,7 @@ async function affecterDispo(b, pid) {
                 </td>
               </tr>
               <tr v-if="x.reponse?.commentaire" class="commentaire">
-                <td :colspan="joursDe(d).length + 2" class="small">💬 {{ x.reponse.commentaire }}</td>
+                <td :colspan="joursDe(d).length + 3" class="small">💬 {{ x.reponse.commentaire }}</td>
               </tr>
             </template>
           </tbody>
@@ -494,13 +541,16 @@ tr.exclu { opacity: 0.5; }
 .grille-dispo td.qui { min-width: 190px; }
 .grille-dispo td.c { text-align: center; font-weight: 700; min-width: 52px; }
 .c.oui { background: #e2f4e8; color: #2e7d4f; }
-.c.non { background: var(--soft); color: var(--muted); }
+.c.non { background: #fbe9e7; color: var(--err); }
 .c.attente, .c.nonenvoye { color: var(--muted); }
 tr.commentaire td { border-bottom: 1px solid var(--line); color: var(--ink); padding-top: 0; }
 .mini { font-size: 12.5px; padding: 3px 8px; }
+.ok-txt { color: var(--ok); }
+.grille-dispo .conf { text-align: left; font-size: 12px; }
 .dispo-ligne { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
 .detail li { margin: 3px 0; }
 @media (prefers-color-scheme: dark) {
   .c.oui { background: #1d3527; color: #8fd4a8; }
+  .c.non { background: #3a1f1c; color: #f08a7e; }
 }
 </style>

@@ -140,18 +140,58 @@ const fmtJourLong = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR'
 export const fmtPeriode = (du, au) => (du === au ? `le ${fmtJourLong(du)}` : `du ${fmtJourLong(du)} au ${fmtJourLong(au)}`)
 
 export const messageParDefaut = (du, au) =>
-  `Je prépare les plannings ${fmtPeriode(du, au)} et je cherche du monde sur les dates ci-dessous. Pouvez-vous m'indiquer vos disponibilités, date par date ?`
+  `Je prépare les plannings ${fmtPeriode(du, au)} et je cherche du monde sur les dates ci-dessous. Peux-tu m'indiquer tes disponibilités, date par date ?`
 
 // E-mail d'une personne (texte brut) : bonjour, message, dates, lien, signature
 export function texteMail({ prenom, message, dates, lien, limite, identite = {} }) {
   const l = [`Bonjour${prenom ? ' ' + prenom : ''},`, '', message, '']
   for (const j of dates) l.push(`– ${fmtJourLong(j.jour)} : ${j.lignes.join(' ; ')}`)
-  l.push('', 'Pour répondre (dispo / pas dispo pour chaque date) :', lien, '')
-  if (limite) l.push(`Merci de répondre avant le ${fmtJourLong(limite)}.`)
+  l.push('', 'Pour répondre (dispo / pas dispo pour chaque date, une seule fois) :', lien, '')
+  if (limite) l.push(`Merci de me répondre avant le ${fmtJourLong(limite)}.`)
   l.push('', 'Merci !', [identite.nom, identite.fonction].filter(Boolean).join(' — '), identite.telephone || '')
   return l.join('\n').trim()
 }
 export const sujetMail = (du, au, identite = {}) => `Disponibilités ${fmtPeriode(du, au)}${identite.nom ? ' — ' + identite.nom : ''}`
+
+// --- Confirmation après affectation ---
+// Postes tenus par une personne entre du et au (projets actifs, hors repas) : un par jour, fonction
+// et projet, du début du premier à la fin du dernier événement → [{ cle, jour, fonction, projet, lieuId, debut, fin }]
+export function affectationsPersonne(sources, pid, du, au) {
+  const m = new Map()
+  for (const s of sources) {
+    if (!actif(s)) continue
+    for (const e of s.doc.items || []) {
+      const jour = e.debut?.slice(0, 10)
+      if (!jour || jour < du || jour > au || horsTravail(e)) continue
+      for (const p of e.postes || []) {
+        if (p.personneId !== pid) continue
+        const cle = `${jour}|${p.fonction}|${s.cle}`
+        const x = m.get(cle) || { cle, jour, fonction: p.fonction, projet: s.nom, lieuId: e.lieuId || '', debut: e.debut, fin: e.fin }
+        if (e.debut < x.debut) x.debut = e.debut
+        if (e.fin > x.fin) x.fin = e.fin
+        if (!x.lieuId && e.lieuId) x.lieuId = e.lieuId
+        m.set(cle, x)
+      }
+    }
+  }
+  return [...m.values()].sort((a, b) => a.debut.localeCompare(b.debut))
+}
+// Empreinte des affectations confirmées : si elle change, la confirmation est à renvoyer
+export const empreinteAffectations = (l) => l.map((x) => `${x.cle}|${x.debut}|${x.fin}`).join(';')
+export function texteConfirmation({ prenom, affectations, nomLieu = () => '', identite = {} }) {
+  const l = [`Bonjour${prenom ? ' ' + prenom : ''},`, '', `C'est confirmé, je compte sur toi :`, '']
+  for (const x of affectations) {
+    const lieu = nomLieu(x.lieuId)
+    l.push(`– ${fmtJourLong(x.jour)} : ${x.fonction} · ${horairesPoste(x)} · ${x.projet}${lieu ? ' — ' + lieu : ''}`)
+  }
+  l.push('', 'Je reviens vers toi pour le contrat et la feuille de route.', '', 'Merci !', [identite.nom, identite.fonction].filter(Boolean).join(' — '), identite.telephone || '')
+  return l.join('\n').trim()
+}
+export const sujetConfirmation = (affectations, identite = {}) => {
+  const j = [...new Set(affectations.map((x) => x.jour))]
+  const quand = j.length === 1 ? fmtJourLong(j[0]) : `${j.length} dates`
+  return `Confirmation : ${quand}${identite.nom ? ' — ' + identite.nom : ''}`
+}
 
 // Contenu chiffré lu par la page de réponse
 export const contenuPage = ({ demande, personne, identite = {} }) => ({

@@ -11,7 +11,7 @@ const MAX_FICHIER = 40 * 1024 * 1024;
 const MAX_TOTAL = 400 * 1024 * 1024;   // boîte de la personne qui invite
 const MAX_INVITE = 200 * 1024 * 1024;  // boîte de chaque invité·e
 const MAX_PAQUET = 120 * 1024 * 1024;  // zip de RG
-const VERSION_SERVEUR = 7;
+const VERSION_SERVEUR = 8;
 const MAX_DEMANDE = 256 * 1024;  // demande de disponibilité (chiffrée)
 const MAX_REPONSE = 64 * 1024;   // réponse d'un·e intermittent·e (chiffrée)
 const MAX_DEMANDES = 1000;       // demandes ouvertes par boîte
@@ -165,8 +165,8 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
   const erreur = (t) => { app.textContent = ''; app.append(el('h1', '', 'Disponibilités'), el('div', 'etat ko', t)); };
   const id = new URLSearchParams(location.search).get('d');
   const k = new URLSearchParams(location.hash.slice(1)).get('k');
-  if (!k) return erreur('Lien incomplet : ouvrez le lien complet reçu par e-mail (avec la partie après #).');
-  if (!window.crypto || !crypto.subtle) return erreur('Navigateur trop ancien pour cette page : essayez avec Safari, Chrome ou Firefox à jour.');
+  if (!k) return erreur('Lien incomplet : ouvre le lien complet reçu par e-mail (avec la partie après #).');
+  if (!window.crypto || !crypto.subtle) return erreur('Navigateur trop ancien pour cette page : essaie avec Safari, Chrome ou Firefox à jour.');
   const enc = new TextEncoder();
   const cle = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode('rg-enc:' + k)), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -181,15 +181,16 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
     d = await dechiffrer(j.demande);
     if (j.reponse) rep = await dechiffrer(j.reponse);
     ouverte = j.ouverte;
-  } catch (e) { return erreur('Lien invalide ou incomplet : ouvrez le lien complet reçu par e-mail.'); }
+  } catch (e) { return erreur('Lien invalide ou incomplet : ouvre le lien complet reçu par e-mail.'); }
   const choix = Object.assign({}, rep && rep.jours);
   const fmtJour = (iso) => { const s = new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
   app.textContent = '';
   document.title = 'Disponibilités — ' + (d.de && d.de.nom || '');
-  app.append(el('h1', '', 'Vos disponibilités'));
+  app.append(el('h1', '', 'Tes disponibilités'));
   app.append(el('p', 'sous', 'Demande de ' + (d.de && d.de.nom || '') + (d.pour ? ' pour ' + d.pour : '') + (d.limite ? ' · réponse souhaitée avant le ' + new Date(d.limite + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '')));
   if (d.message) app.append(el('div', 'message', d.message));
-  if (!ouverte) app.append(el('div', 'etat ko', 'Cette demande est close : vous ne pouvez plus modifier votre réponse.'));
+  const fige = !ouverte || !!rep; // réponse déjà envoyée : définitive
+  if (!ouverte && !rep) app.append(el('div', 'etat ko', 'Cette demande est close : tu ne peux plus y répondre.'));
   const outils = el('div', 'outils');
   const liste = el('div');
   const blocs = [];
@@ -200,26 +201,27 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
     const c = el('div', 'choix');
     const oui = el('button', 'b-oui', '✓ Disponible'); const non = el('button', 'b-non', '✕ Pas disponible');
     oui.type = non.type = 'button';
-    oui.disabled = non.disabled = !ouverte;
+    oui.disabled = non.disabled = fige;
     const maj = () => { b.className = 'jour' + (choix[j.jour] ? ' ' + choix[j.jour] : ''); };
     oui.onclick = () => { choix[j.jour] = 'oui'; maj(); }; non.onclick = () => { choix[j.jour] = 'non'; maj(); };
     c.append(oui, non); b.append(c); maj(); blocs.push(maj); liste.append(b);
   }
-  if (ouverte && (d.dates || []).length > 1) {
+  if (!fige && (d.dates || []).length > 1) {
     const tout = (v) => () => { for (const j of d.dates) choix[j.jour] = v; blocs.forEach((f) => f()); };
     const a = el('button', '', 'Tout disponible'); a.onclick = tout('oui');
     const z = el('button', '', 'Rien de disponible'); z.onclick = tout('non');
     outils.append(a, z);
   }
   app.append(outils, liste);
-  app.append(el('p', 'ligne', 'Un commentaire ? (horaires possibles, autre date…)'));
-  const com = el('textarea'); com.value = rep && rep.commentaire || ''; com.disabled = !ouverte; com.maxLength = 2000;
-  app.append(com);
+  const com = el('textarea'); com.value = rep && rep.commentaire || ''; com.disabled = fige; com.maxLength = 2000;
+  if (!fige) app.append(el('p', 'ligne', 'Un commentaire ? (horaires possibles, autre date…)'), com);
+  else if (com.value) app.append(el('div', 'message', 'Ton commentaire : ' + com.value));
   const etat = el('div');
-  if (ouverte) {
-    const bouton = el('button', 'envoyer', rep ? 'Mettre à jour ma réponse' : 'Envoyer ma réponse');
+  if (!fige) {
+    const bouton = el('button', 'envoyer', 'Envoyer ma réponse');
     bouton.onclick = async () => {
       const manque = (d.dates || []).filter((j) => !choix[j.jour]).length;
+      if (manque && !confirm(manque + ' date(s) sans réponse : envoyer quand même ? Ta réponse ne pourra plus être modifiée.')) return;
       etat.className = 'etat'; etat.textContent = '';
       bouton.disabled = true;
       try {
@@ -227,15 +229,17 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erreur || 'Erreur ' + r.status);
         etat.className = 'etat ok';
-        etat.textContent = 'Merci, c\'est envoyé !' + (manque ? ' (' + manque + ' date(s) sans réponse)' : '') + ' Vous pouvez revenir sur ce lien pour modifier votre réponse.';
-        bouton.textContent = 'Mettre à jour ma réponse';
-      } catch (e) { etat.className = 'etat ko'; etat.textContent = 'Envoi impossible : ' + e.message + '. Vérifiez votre connexion et réessayez.'; }
+        etat.textContent = 'Merci, c\'est envoyé ! Pour un changement, contacte directement ' + (d.de && d.de.nom || 'la personne qui t\'a écrit') + '.';
+        bouton.remove(); outils.remove();
+        liste.querySelectorAll('button').forEach((b) => { b.disabled = true; }); com.disabled = true;
+        return;
+      } catch (e) { etat.className = 'etat ko'; etat.textContent = 'Envoi impossible : ' + e.message + '. Vérifie ta connexion et réessaie.'; }
       bouton.disabled = false;
     };
     app.append(bouton);
   }
   app.append(etat);
-  if (rep && rep.le) app.append(el('p', 'ligne', 'Réponse enregistrée le ' + new Date(rep.le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.'));
+  if (rep && rep.le) app.append(el('div', 'etat ok', 'Ta réponse a été envoyée le ' + new Date(rep.le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '. Pour un changement, contacte directement ' + (d.de && d.de.nom || 'la personne qui t\'a écrit') + '.'));
   const ct = el('div', 'contact');
   if (d.de && (d.de.telephone || d.de.email)) {
     ct.append(document.createTextNode('Contact : ' + (d.de.nom || '') + ' '));
@@ -243,7 +247,7 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
     if (d.de.email) { const a = el('a', '', d.de.email); a.href = 'mailto:' + d.de.email; ct.append(a); }
     app.append(ct);
   }
-  app.append(el('p', 'muted', 'Page chiffrée de bout en bout : le serveur ne voit ni les dates ni votre réponse. Réalisé avec RGtool.'));
+  app.append(el('p', 'muted', 'Page chiffrée de bout en bout : le serveur ne voit ni les dates ni ta réponse. Réalisé avec RGtool.'));
 })();
 </script></body></html>
 HTML;
@@ -343,7 +347,9 @@ if (isset($_GET['d'])) {
   }
   if ($op === 'repondre') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
-    if (($meta['expire'] ?? 0) < time()) reponse(410, ['erreur' => 'Cette demande est close : contactez directement la personne qui vous l\'a envoyée']);
+    if (($meta['expire'] ?? 0) < time()) reponse(410, ['erreur' => 'Cette demande est close : contacte directement la personne qui te l\'a envoyée']);
+    // Réponse définitive : une fois envoyée, elle ne se modifie plus (changement : contacter la personne)
+    if (is_file("$dd/reponse.rg")) reponse(409, ['erreur' => 'Ta réponse a déjà été envoyée : pour un changement, contacte directement la personne qui t\'a écrit']);
     $corps = file_get_contents('php://input', false, null, 0, MAX_REPONSE + 1);
     if ($corps === false || strlen($corps) > MAX_REPONSE) reponse(413, ['erreur' => 'Réponse trop longue']);
     if (strncmp($corps, 'rg1:', 4) !== 0) reponse(400, ['erreur' => 'Contenu non chiffré refusé']);

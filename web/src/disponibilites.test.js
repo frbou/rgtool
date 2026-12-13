@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
-const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail } = await import('./disponibilites.js')
+const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation } = await import('./disponibilites.js')
 const { candidats } = await import('./postes.js')
 const { personnes } = await import('./annuaire.js')
 
@@ -112,4 +112,27 @@ it('liens en lettres et chiffres seulement (pas de - ou _ coupé par les message
     expect(lienFragile(l)).toBe(false)
   }
   expect(lienFragile({ id: 'h7W4KPDRcrO5FBsgdG8noAS-2OkxpmAe', k: 'f03fbe8OcustUsdsK0w24aX4yXfYfKt-' })).toBe(true)
+})
+
+describe('confirmation après affectation', () => {
+  const src = [{ cle: 'p', nom: 'Jour de l’an', statut: 'Confirmé', doc: { items: [
+    evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [{ id: '1', fonction: 'Régie son', personneId: 'sacha' }, libre('2', 'Régie son')]),
+    evt('s', '2026-12-30T21:15', '2026-12-30T22:30', [{ id: '3', fonction: 'Régie son', personneId: 'sacha' }]),
+    { id: 'r', type: 'Repas', debut: '2026-12-30T19:00', fin: '2026-12-30T20:00', postes: [{ id: '4', fonction: 'Régie son', personneId: 'sacha' }] },
+    evt('z', '2027-02-01T14:00', '2027-02-01T16:00', [{ id: '5', fonction: 'Régie son', personneId: 'sacha' }]), // hors période
+  ] } }]
+  const l = affectationsPersonne(src, 'sacha', '2026-12-29', '2027-01-10')
+  it('postes tenus, par jour : début du premier, fin du dernier, hors repas', () => {
+    expect(l.map((x) => [x.jour, x.fonction, x.debut.slice(11), x.fin.slice(11)])).toEqual([['2026-12-30', 'Régie son', '14:00', '22:30']])
+  })
+  it('empreinte : change si un horaire change', () => {
+    const avant = empreinteAffectations(l)
+    src[0].doc.items[1].fin = '2026-12-30T23:00'
+    expect(empreinteAffectations(affectationsPersonne(src, 'sacha', '2026-12-29', '2027-01-10'))).not.toBe(avant)
+  })
+  it('texte tutoyé avec date, poste, horaires, projet et lieu', () => {
+    const t = texteConfirmation({ prenom: 'Sacha', affectations: l, nomLieu: () => 'Grande salle', identite: { nom: 'Alex' } })
+    expect(t).toContain("C'est confirmé, je compte sur toi")
+    expect(t).toContain('– mercredi 30 décembre : Régie son · 14 h – 22 h 30 · Jour de l’an — Grande salle')
+  })
 })
