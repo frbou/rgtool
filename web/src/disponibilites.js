@@ -227,6 +227,22 @@ export const sujetConfirmation = (affectations, identite = {}) => {
   return `Confirmation : ${quand}${identite.nom ? ' — ' + identite.nom : ''}`
 }
 
+// --- Décliner : pas retenu·e cette fois, prioritaire sur les prochaines demandes ---
+export function texteDeclin({ prenom, du, au, identite = {} }) {
+  const l = [`Bonjour${prenom ? ' ' + prenom : ''},`, '', `Merci d'avoir répondu pour mes besoins ${fmtPeriode(du, au)}.`,
+    'Finalement, je ne peux pas te retenir cette fois-ci : les postes sont pourvus.',
+    'Je te mets en priorité sur mes prochaines demandes.', '', 'Merci et à bientôt,', [identite.nom, identite.fonction].filter(Boolean).join(' — '), identite.telephone || '']
+  return l.join('\n').trim()
+}
+export const sujetDeclin = (du, au, identite = {}) => `Disponibilités ${fmtPeriode(du, au)} : pas retenu cette fois${identite.nom ? ' — ' + identite.nom : ''}`
+// Personnes déclinées dans une demande et pas encore sollicitées depuis : pid → date du déclin
+export function prioritaires(demandes) {
+  const m = new Map()
+  for (const d of demandes) for (const x of d.personnes || []) if (x.decline?.le && !(m.get(x.pid) > x.decline.le)) m.set(x.pid, x.decline.le)
+  for (const d of demandes) for (const x of d.personnes || []) if (m.has(x.pid) && d.cree > m.get(x.pid)) m.delete(x.pid)
+  return m
+}
+
 // Contenu chiffré lu par la page de réponse
 export const contenuPage = ({ demande, personne, identite = {} }) => ({
   de: { nom: identite.nom || '', telephone: identite.telephone || '', email: identite.email || '' },

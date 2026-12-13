@@ -10,7 +10,7 @@ import { nouvelId } from '../collection.js'
 import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, lienFragile, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
 import {
   demandesDispo, besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, horairesPoste, etatDispo, resumeReponse, messageParDefaut,
-  texteMail, sujetMail, contenuPage, affectationsPersonne, affectationsDeLaDemande, empreinteAffectations, ciblesAffectation, texteConfirmation, sujetConfirmation, periodeParDefaut, releverReponsesDispo, fmtPeriode,
+  texteMail, sujetMail, contenuPage, affectationsPersonne, affectationsDeLaDemande, empreinteAffectations, ciblesAffectation, texteConfirmation, sujetConfirmation, texteDeclin, sujetDeclin, prioritaires, periodeParDefaut, releverReponsesDispo, fmtPeriode,
 } from '../disponibilites.js'
 
 // RH → Disponibilités : demander leurs disponibilités aux intermittent·es dont le métier
@@ -104,9 +104,12 @@ const selection = computed(() => {
   }
   // Déjà sollicité·e pour toutes ces dates (demande ouverte ou réponse) : décoché par défaut
   for (const x of l) x.deja = x.postes.length > 0 && x.postes.every((y) => etatDispo(demandesDispo.etat.doc.items, x.p.id, y.jour) !== null)
-  return l
+  // Déclinée lors d'une demande précédente : en tête, cochée
+  const prio = prioritaires(demandesDispo.etat.doc.items)
+  for (const x of l) x.prioritaire = prio.get(x.p.id) || ''
+  return l.sort((a, b) => !!b.prioritaire - !!a.prioritaire)
 })
-const estCoche = (x) => x.choisis.length > 0 && (coches.value.has(x.p.id) ? coches.value.get(x.p.id) : !x.deja)
+const estCoche = (x) => x.choisis.length > 0 && (coches.value.has(x.p.id) ? coches.value.get(x.p.id) : !x.deja || !!x.prioritaire)
 const choisis = computed(() => selection.value.filter(estCoche))
 function basculerPoste(x, y) {
   const k = x.p.id + '|' + y.cle
@@ -252,20 +255,40 @@ const messageConfirmation = (d, x) => {
   const l = affectations(d, x)
   return { a: personnes.trouver(x.pid)?.email || '', sujet: sujetConfirmation(l, identite.value), corps: texteConfirmation({ prenom: prenom(x.pid), affectations: l, nomLieu, identite: identite.value }) }
 }
+// Envoi d'un message à une personne : SMTP, sinon messagerie par défaut, sans e-mail : texte copié
+async function envoyerA(x, m, quoi) {
+  if (!m.a) {
+    await navigator.clipboard.writeText(m.corps)
+    toast(`Pas d'e-mail sur sa fiche : texte ${quoi} copié (à envoyer par SMS…)`, 'ok')
+  } else if (smtpPret.value) {
+    const r = await api.envoyerEmails([m])
+    const res = r.resultats?.[0]
+    if (!res?.ok) {
+      toast(res?.erreur || 'Envoi impossible', 'erreur')
+      return false
+    }
+    toast(`Message ${quoi} envoyé à ${nom(x.pid)}`, 'ok')
+  } else {
+    await api.ouvrirEmail(m)
+  }
+  return true
+}
+const messageDeclin = (d, x) => ({ a: personnes.trouver(x.pid)?.email || '', sujet: sujetDeclin(d.du, d.au, identite.value), corps: texteDeclin({ prenom: prenom(x.pid), du: d.du, au: d.au, identite: identite.value }) })
+// Décliner : seulement une personne qui a répondu « dispo » au moins une fois et n'est affectée à rien de la demande
+const peutDecliner = (d, x) => !x.decline && !affectations(d, x).length && Object.values(x.reponse?.jours || {}).includes('oui')
+async function decliner(d, x) {
+  try {
+    if (!(await envoyerA(x, messageDeclin(d, x), 'de déclin'))) return
+    x.decline = { le: new Date().toISOString() }
+    await demandesDispo.sauver()
+  } catch (e) {
+    toast(e.message, 'erreur')
+  }
+}
 async function confirmer(d, x) {
   const m = messageConfirmation(d, x)
   try {
-    if (!m.a) {
-      await navigator.clipboard.writeText(m.corps)
-      toast("Pas d'e-mail sur sa fiche : texte de confirmation copié (à envoyer par SMS…)", 'ok')
-    } else if (smtpPret.value) {
-      const r = await api.envoyerEmails([m])
-      const res = r.resultats?.[0]
-      if (!res?.ok) return toast(res?.erreur || 'Envoi impossible', 'erreur')
-      toast(`Confirmation envoyée à ${nom(x.pid)}`, 'ok')
-    } else {
-      await api.ouvrirEmail(m)
-    }
+    if (!(await envoyerA(x, m, 'de confirmation'))) return
     x.confirme = { le: new Date().toISOString(), empreinte: empreinteAffectations(affectations(d, x)) }
     await demandesDispo.sauver()
   } catch (e) {
@@ -314,7 +337,7 @@ const aAffecter = computed(() => {
     if (d.close) continue
     for (const x of d.personnes || []) {
       const oui = (x.postes || []).filter((p) => x.reponse?.jours?.[p.jour] === 'oui')
-      if (!oui.length) continue
+      if (!oui.length || x.decline) continue
       const cibles = ciblesAffectation(agregePlanning.sources, x)
       // Un bouton par jour : postes proposés ce jour-là et événements à affecter
       const jours = [...new Set(oui.map((p) => p.jour))].sort().map((jour) => ({
@@ -395,6 +418,7 @@ async function affecterJour(r, j) {
               <td>
                 <b>{{ nomComplet(x.p) }}</b>
                 <span v-if="!x.auto" class="small muted"> (ajouté·e)</span>
+                <span v-if="x.prioritaire" class="small prio" :title="`Pas retenu·e le ${new Date(x.prioritaire).toLocaleDateString('fr-FR')} : priorité promise`"> ★ prioritaire</span>
                 <span v-if="x.deja" class="small muted"> · déjà sollicité·e</span>
                 <div class="small muted">{{ x.fonctions.join(', ') }}</div>
               </td>
@@ -499,6 +523,8 @@ async function affecterJour(r, j) {
                       ✉︎ {{ etatConfirmation(d, x) === 'a-renvoyer' ? 'Reconfirmer (modifié)' : `Confirmer (${affectations(d, x).length})` }}
                     </button>
                   </template>
+                  <span v-else-if="x.decline" class="small muted" title="Prioritaire sur vos prochaines demandes">non retenu·e le {{ new Date(x.decline.le).toLocaleDateString('fr-FR') }} · ★</span>
+                  <button v-else-if="peutDecliner(d, x)" class="btn discret mini" :title="messageDeclin(d, x).corps" @click="decliner(d, x)">Décliner</button>
                 </td>
                 <td v-if="!d.close" class="actions nowrap">
                   <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="Ouvrir dans ma messagerie" @click="mailto(d, x)">✉︎</button>
@@ -556,6 +582,7 @@ tr.commentaire td { border-bottom: 1px solid var(--line); color: var(--ink); pad
 .mini { font-size: 12.5px; padding: 3px 8px; }
 .ok-txt { color: var(--ok); }
 .grille-dispo .conf { text-align: left; font-size: 12px; }
+.prio { color: var(--accent); font-weight: 600; }
 .jour-aff { display: flex; gap: 10px; align-items: center; padding: 3px 0; }
 .commentaire-aff { white-space: normal; max-width: 260px; }
 .dispo-ligne { display: flex; gap: 8px; align-items: center; padding: 2px 0; }

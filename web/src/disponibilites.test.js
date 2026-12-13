@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
-const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation, ciblesAffectation, affectationsDeLaDemande } = await import('./disponibilites.js')
+const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation, ciblesAffectation, affectationsDeLaDemande, prioritaires, texteDeclin } = await import('./disponibilites.js')
 const { candidats } = await import('./postes.js')
 const { personnes } = await import('./annuaire.js')
 
@@ -172,4 +172,21 @@ it('confirmation : seulement les dates et fonctions proposées dans la demande',
   const d = { du: '2026-12-14', au: '2027-01-10' }
   const x = { pid: 'sacha', postes: [{ jour: '2026-12-29', fonction: 'Machiniste' }, { jour: '2026-12-30', fonction: 'Régie son' }] }
   expect(affectationsDeLaDemande(src, d, x).map((a) => a.jour)).toEqual(['2026-12-30'])
+})
+
+describe('décliner', () => {
+  it('prioritaire jusqu’à la demande suivante qui le ou la sollicite', () => {
+    const d1 = { cree: '2026-12-01T10:00', personnes: [{ pid: 'sacha', decline: { le: '2026-12-05T10:00' } }, { pid: 'alex' }] }
+    expect([...prioritaires([d1]).keys()]).toEqual(['sacha'])
+    const d2 = { cree: '2026-12-10T10:00', personnes: [{ pid: 'alex' }] }
+    expect([...prioritaires([d1, d2]).keys()]).toEqual(['sacha'])
+    const d3 = { cree: '2026-12-12T10:00', personnes: [{ pid: 'sacha' }] }
+    expect(prioritaires([d1, d2, d3]).size).toBe(0)
+  })
+  it('texte tutoyé : pas retenu, priorité', () => {
+    const t = texteDeclin({ prenom: 'Sacha', du: '2026-12-29', au: '2026-12-30', identite: { nom: 'Alex' } })
+    expect(t).toContain('je ne peux pas te retenir cette fois-ci')
+    expect(t).toContain('Je te mets en priorité sur mes prochaines demandes.')
+    expect(t.split('\n')[0]).toBe('Bonjour Sacha,')
+  })
 })
