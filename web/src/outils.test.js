@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { calculSurete, arrondiSurete, debitParHeure, TEMPS_SURETE, categorieTypeL, serviceSSIAP, effectifPondere, calculDPS, largeurUP, degagementsCO38, repartirUP, degagementsEtablissement, degagementsBalcon } from './outils.js'
+import { calculSurete, arrondiSurete, debitParHeure, TEMPS_SURETE, categorieTypeL, serviceSSIAP, conventionMS46Possible, effectifPondere, calculDPS, largeurUP, degagementsCO38, repartirUP, degagementsEtablissement, degagementsBalcon } from './outils.js'
 
 describe('sûreté', () => {
   it('durée, files, effectif (palpation + sac, moyen 18 s)', () => {
@@ -32,10 +32,12 @@ describe('SSIAP (type L)', () => {
     expect(serviceSSIAP(500, 'scene').ssi.map((x) => x.n)).toEqual([2])
     expect(serviceSSIAP(500, 'autres').rep).toEqual([])
     expect(serviceSSIAP(40).horsChamp).toBe(true)
+    expect(serviceSSIAP(2000).ssi.map((x) => x.qui)).toEqual(['SSIAP 2', 'SSIAP 1'])
+    expect([300, 301].map(conventionMS46Possible)).toEqual([true, false])
     // L 14 §2 / §3 : pas de service de représentation, 1 personne désignée hors 1re catégorie
     expect(serviceSSIAP(500, '', 'projection')).toMatchObject({ rep: [], ssi: [{ n: 1 }] })
     expect(serviceSSIAP(2000, '', 'autre').rep).toEqual([])
-    expect(serviceSSIAP(5000, '', 'projection').ssi[0].detail).toMatch(/chef d'équipe/)
+    expect(serviceSSIAP(5000, '', 'projection').ssi[0].detail).toMatch(/seul à ne pas pouvoir/)
   })
 })
 

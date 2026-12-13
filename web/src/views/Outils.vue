@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { lieux } from '../annuaire.js'
 import {
   TEMPS_SURETE, TYPES_SURETE, SCENARIOS_SURETE, debitParHeure, calculSurete, arrondiSurete,
-  categorieTypeL, LIBELLE_CATEGORIE, CONFIGS_SSIAP, ACTIVITES_SSIAP, serviceSSIAP,
+  categorieTypeL, LIBELLE_CATEGORIE, CONFIGS_SSIAP, ACTIVITES_SSIAP, serviceSSIAP, conventionMS46Possible,
   P2_DPS, E1_DPS, E2_DPS, SEUILS_DPS, effectifPondere, calculDPS,
   largeurUP, degagementsEtablissement, nomNiveau,
 } from '../outils.js'
@@ -206,6 +206,8 @@ const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP
         </table>
         <p v-else class="small muted">Aucun service de représentation requis pour cette configuration.</p>
         </template>
+        <p v-if="conventionMS46Possible(jauge)" class="alerte small">ℹ Effectif total ≤ 300 : le service de sécurité peut être confié à l'organisateur par une <b>convention</b> avec l'exploitant (MS 46 §3), si l'établissement est sans hébergement et dispose d'une alarme générale ne nécessitant pas de surveillance humaine. L'organisateur doit connaître et faire appliquer les consignes, prendre les premières mesures et garder les cheminements d'évacuation libres ; convention annexée au registre de sécurité.</p>
+        <p class="small muted">Qualifications (MS 48) : chef d'équipe = SSIAP 2, agent = SSIAP 1. Personnes désignées : désignées par l'exploitant, entraînées aux moyens de secours et à l'évacuation (MS 46 §1 a).</p>
         <p class="note small"><b>Toutes les personnes désignées</b> doivent avoir reçu une formation sécurité incendie (L 14 §4). La composition peut être <b>modifiée</b> après avis de la sous-commission départementale.</p>
       </template>
     </section>

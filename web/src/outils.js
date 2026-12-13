@@ -91,7 +91,10 @@ export function serviceSSIAP(effectif, configId, activite = 'spectacle') {
     if (effectif > 3000)
       return {
         categorie, libelle: `1re catégorie · plus de 3 000 personnes · ${lib}`, rep: [],
-        ssi: [{ n: '', qui: 'Agents SSI', detail: p ? "Agents de sécurité incendie conformes à MS 46 · seul le chef d'équipe ne peut pas être employé à d'autres tâches" : 'Agents de sécurité incendie conformes à MS 46' }],
+        ssi: [
+          { n: 1, qui: 'SSIAP 2', detail: p ? "Chef d'équipe — seul à ne pas pouvoir être employé à d'autres tâches (L 14 §2)" : "Chef d'équipe — ne doit pas être distrait de ses missions (MS 46 §1)" },
+          { n: '≥ 2', qui: 'SSIAP 1', detail: p ? "Agents de sécurité incendie — 3 personnes au moins dont le chef d'équipe (MS 46 §1) ; peuvent être employés à d'autres tâches (L 14 §2)" : "Agents de sécurité incendie — 3 personnes au moins dont le chef d'équipe ; 1 agent au moins non distrait de ses missions (MS 46 §1)" },
+        ],
       }
     return {
       categorie, libelle: `1re catégorie · 1 501 à 3 000 personnes · ${lib}`, rep: [],
@@ -105,7 +108,8 @@ export function serviceSSIAP(effectif, configId, activite = 'spectacle') {
         categorie,
         libelle: '1re catégorie · plus de 3 000 personnes',
         ssi: [
-          { n: '', qui: 'Agents SSI', detail: "Agents de sécurité incendie conformes à MS 46 (L 14 §1) — composition fixée par MS 46 (en pratique 1 SSIAP 2 chef d'équipe + 2 SSIAP 1 au moins ; MS 46 non relu ici)" },
+          { n: 1, qui: 'SSIAP 2', detail: "Chef d'équipe — ne doit pas être distrait de ses missions spécifiques (MS 46 §1)" },
+          { n: '≥ 2', qui: 'SSIAP 1', detail: "Agents de sécurité incendie — 3 personnes au moins présentes simultanément dont le chef d'équipe, effectif adapté à l'importance de l'établissement ; 1 agent au moins ne doit pas être distrait de ses missions, les autres peuvent faire de la maintenance technique en liaison permanente avec le poste de sécurité (MS 46 §1)" },
         ],
         rep: [
           { n: 1, qui: 'SSIAP 2', detail: 'Chef du service de représentation' },
@@ -117,7 +121,8 @@ export function serviceSSIAP(effectif, configId, activite = 'spectacle') {
       categorie,
       libelle: '1re catégorie · 1 501 à 3 000 personnes',
       ssi: [
-        { n: '', qui: 'Agents SSI', detail: "Agents de sécurité incendie pouvant, par dérogation à MS 46 §2, être employés à d'autres tâches (L 14 §1) — composition selon MS 46 (en pratique 1 SSIAP 2 + 2 SSIAP 1 ; MS 46 non relu ici)" },
+        { n: 1, qui: 'SSIAP 2', detail: "Chef d'équipe" },
+        { n: '≥ 2', qui: 'SSIAP 1', detail: "Agents de sécurité incendie — 3 personnes au moins présentes simultanément dont le chef d'équipe (MS 46 §1) ; tous peuvent, par dérogation (L 14 §1), être employés à d'autres tâches" },
       ],
       rep: [{ n: 1, qui: 'SSIAP 1', detail: 'Agent de représentation' }],
     }
@@ -126,6 +131,10 @@ export function serviceSSIAP(effectif, configId, activite = 'spectacle') {
   if (!c) return { categorie, choix: true, ssi: [], rep: [] }
   return { categorie, libelle: `${LIBELLE_CATEGORIE[categorie]} · ${c.titre} · ${c.sous}`, ssi: categorie === 2 ? c.ssi2 : c.ssi34, rep: c.rep }
 }
+
+// MS 46 §3 : convention exploitant ↔ organisateur possible (hors 1re catégorie, sans hébergement,
+// alarme générale sans surveillance humaine, effectif total ≤ 300)
+export const conventionMS46Possible = (effectif) => effectif > 0 && effectif <= 300
 
 // ---------------------------------------------------------------- DPS (RNMSC, arrêté du 7 novembre 2006)
 export const P2_DPS = [
