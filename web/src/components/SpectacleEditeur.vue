@@ -2,12 +2,14 @@
 import { computed, ref } from 'vue'
 import { personnes, nomComplet, STATUTS_SPECTACLE, fmtDuree } from '../annuaire.js'
 import Documents from './Documents.vue'
+import InventaireMateriel from './InventaireMateriel.vue'
 
 // Fiche d'un spectacle, dans sa compagnie.
 const props = defineProps({ spectacle: Object, structure: Object })
 const emit = defineEmits(['valider', 'supprimer', 'fermer'])
 
 const s = ref(JSON.parse(JSON.stringify(props.spectacle)))
+s.value.materiel ||= []
 const estNouveau = !props.structure.spectacles?.some((x) => x.id === props.spectacle.id)
 
 // Distribution : parmi les membres de la compagnie
@@ -54,6 +56,12 @@ function valider() {
         <label class="champ"><span>Démontage (heures)</span><input v-model.number="s.montage.demontage" type="number" min="0" step="0.5" /></label>
         <label class="champ"><span>Services / personnel demandé</span><input v-model="s.montage.services" placeholder="2 services, 1 régisseur lumière du lieu…" /></label>
         <label class="champ large"><span>Besoins techniques</span><textarea v-model="s.besoinsTech" rows="3" placeholder="Son, lumière, vidéo, puissance électrique, noir salle…"></textarea></label>
+      </div>
+
+      <div class="bloc-dist">
+        <div class="titre-dist"><span class="lbl">Fiche technique matériel ({{ s.materiel.length }})</span></div>
+        <p class="muted small">Ce que le spectacle demande au lieu, et ce que la compagnie amène. Repris dans l'onglet Matériel des projets qui le programment.</p>
+        <InventaireMateriel v-model="s.materiel" avec-fournisseur vide="Aucun matériel renseigné." />
       </div>
 
       <div class="bloc-dist">

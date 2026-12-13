@@ -15,6 +15,7 @@ const sections = [
   { id: 'partage', titre: 'Partage avec les régisseurs' },
   { id: 'todo', titre: 'Agenda, to-do et notes' },
   { id: 'outils', titre: 'Outils : sûreté, SSIAP, DPS, dégagements' },
+  { id: 'materiel', titre: 'Matériel' },
   { id: 'exports', titre: 'Exports' },
   { id: 'securite', titre: 'Sécurité et sauvegardes' },
   { id: 'maj', titre: 'Mettre à jour, dépanner' },
@@ -184,6 +185,16 @@ const sections = [
         <li><b>DPS</b> : dispositif prévisionnel de secours selon la grille RNMSC (RIS, nombre d'intervenants, composition).</li>
         <li><b>Dégagements</b> : nombre de dégagements et unités de passage (CO 38) par salle, par niveau et pour l'établissement, avec plusieurs salles.</li>
         <li>« Reprendre la jauge d'un lieu » utilise l'effectif ERP de la fiche du lieu. Ce sont des aides : la décision revient à la commission de sécurité ou à l'autorité de police.</li>
+      </ul>
+    </section>
+
+    <section id="materiel" class="panneau">
+      <h2>Matériel</h2>
+      <ul>
+        <li><b>Catalogue</b> (Répertoire → Matériel) : références communes, pré-remplies ; même <b>groupe</b> = interchangeables au rapprochement.</li>
+        <li><b>Inventaire d'un lieu</b> (fiche du lieu) et <b>fiche technique matériel d'un spectacle</b> (fourni par le lieu ou amené par la compagnie) ; import d'une liste CSV.</li>
+        <li><b>Onglet Matériel du projet</b> : besoins des spectacles programmés + ajouts, rapprochés de l'inventaire du lieu (sur place, équivalent, partiel, manquant) ; pour le manque : source, loueur, statut, prix ; demandes de devis par loueur.</li>
+        <li>Loueurs : fiche de type « Loueur / prestataire » dans Compagnies et groupes.</li>
       </ul>
     </section>
 

@@ -86,6 +86,7 @@ export function lieuVide() {
     quai: '',
     erp: { type: '', typesAnnexes: [], categorie: '', effectif: null },
     contacts: [],
+    materiel: [], // inventaire : [{ refId, qte, note }] (materiel.js)
     notes: '',
   }
 }
@@ -212,7 +213,7 @@ export const structures = creerCollection({
   charger: () => api.global('structures'),
   enregistrer: (d) => api.saveGlobal('structures', d),
 })
-export const TYPES_STRUCTURE = ['Compagnie', 'Groupe', 'Artiste solo', 'Collectif', 'Ensemble', 'Orchestre', 'Autre']
+export const TYPES_STRUCTURE = ['Compagnie', 'Groupe', 'Artiste solo', 'Collectif', 'Ensemble', 'Orchestre', 'Loueur / prestataire', 'Autre']
 export const DISCIPLINES = ['Théâtre', 'Musique', 'Danse', 'Cirque', 'Arts de la rue', 'Marionnette', 'Jeune public', 'Pluridisciplinaire', 'Autre']
 export const ROLES_STRUCTURE = [
   'Artiste', 'Musicien·ne', 'Comédien·ne', 'Danseur·euse', 'Direction artistique', 'Mise en scène',
@@ -246,6 +247,7 @@ export function spectacleVide() {
     publicCible: 'Tout public', ageMin: null, distribution: [],
     plateau: { ouverture: null, profondeur: null, hauteur: null },
     montage: { heures: null, demontage: null, services: '' }, besoinsTech: '', notes: '',
+    materiel: [], // fiche technique : [{ refId, qte, fournit 'cie' | 'accueil', note }] (materiel.js)
   }
 }
 export const tousSpectacles = computed(() =>

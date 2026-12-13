@@ -5,6 +5,7 @@ import { state, toast, formatPeriode } from '../state.js'
 import { lieux, lieuVide, personnes, personneVide, nomComplet, TYPES_ERP, CATEGORIES_ERP, categorieSelonEffectif, libelleTypeErp } from '../annuaire.js'
 import ChoixPersonne from '../components/ChoixPersonne.vue'
 import Documents from '../components/Documents.vue'
+import InventaireMateriel from '../components/InventaireMateriel.vue'
 import { nouvelId } from '../collection.js'
 import { garderModifications } from '../garde.js'
 import BarreEnregistrer from '../components/BarreEnregistrer.vue'
@@ -211,6 +212,12 @@ async function supprimer() {
           </tr>
         </tbody>
       </table>
+    </section>
+
+    <section class="panneau">
+      <h2>Inventaire du matériel</h2>
+      <p class="small muted">Matériel disponible sur place (scène, son, lumière, vidéo, accroche, énergie). Sert au rapprochement avec les fiches techniques des spectacles. Importez la liste envoyée par le lieu (CSV) ou ajoutez les références une à une.</p>
+      <InventaireMateriel v-model="f.materiel" vide="Aucun inventaire." />
     </section>
 
     <section class="panneau">

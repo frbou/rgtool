@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"time"
 )
 
@@ -91,7 +92,11 @@ func seedDemo(s *Store, auj time.Time) error {
 			"quai":     "Quai à niveau, porte 2,50 × 3 m, accès direct plateau. Semi-remorque impossible : 20 m³ maximum.",
 			"erp":      M{"type": "L", "typesAnnexes": L{"N"}, "categorie": "3", "effectif": 480},
 			"contacts": L{M{"personneId": "per_anne", "fonction": "Direction technique"}, M{"personneId": "per_olivier", "fonction": "Chargé·e de production"}},
-			"notes":    "Plateau 12 × 9 m, hauteur sous grill 8 m. Pendrillonnage à l'allemande."},
+			"notes":    "Plateau 12 × 9 m, hauteur sous grill 8 m. Pendrillonnage à l'allemande.",
+			"materiel": materielDemo(M{"pc1k": 24, "dec-613": 12, "dec-614": 6, "par64": 12, "cycliode": 6, "console-lum": 1, "gradateur": 4, "pied-proj": 6,
+				"console-son-num": 1, "facade": 1, "sub": 2, "retour": 4, "sm58": 8, "sm57": 6, "pied-micro-grand": 10, "di": 4, "intercom-ceinture": 4,
+				"tapis-danse": 8, "pendrillon": 8, "frise": 4, "fond-noir": 1, "praticable": 6, "pieds-prat": 6, "chaise": 20,
+				"vp": 1, "ecran": 1, "palan-500": 4, "pont-tri": 6, "distrib": 2})},
 		M{"id": "lieu_parc", "nom": "Parc des Tilleuls — scène extérieure", "adresse": "Allée du Parc", "codePostal": "69100", "ville": "Villeurbanne",
 			"gps": "45.7672, 4.8815", "jauge": 1500, "acces": "Accès véhicules par le portail nord (clé à l'accueil de l'Espace culturel).",
 			"quai":     "Pas de quai : déchargement au pied de la scène. Alimentation 63 A tétra.",
@@ -117,7 +122,7 @@ func seedDemo(s *Store, auj time.Time) error {
 			"ficheTechnique": "Plan de feu adaptable, 24 circuits, 2 découpes au sol.",
 			"notes":          "",
 			"spectacles": L{M{
-				"id": "sp_precieuses", "titre": "Les Précieuses ridicules", "genre": "Théâtre (Molière)", "statut": "En tournée", "creation": "2025",
+				"id": "spc_precieuses", "titre": "Les Précieuses ridicules", "genre": "Théâtre (Molière)", "statut": "En tournée", "creation": "2025",
 				"duree": 85, "entracte": nil, "jauge": 400, "publicCible": "Tout public", "ageMin": 10,
 				"distribution": L{
 					M{"personneId": "per_helene", "role": "Comédien·ne"},
@@ -129,6 +134,9 @@ func seedDemo(s *Store, auj time.Time) error {
 				"montage":     M{"heures": 4, "demontage": 2, "services": "1 service de montage + raccord"},
 				"besoinsTech": "1 régisseur lumière, 1 régisseur plateau, 1 habilleuse. Tapis de danse noir.",
 				"notes":       "",
+				"materiel": append(materielDemo(M{"pc1k": 18, "dec-614": 10, "par64": 6, "brouillard": 1, "hf-serre-tete": 3, "tapis-danse": 8, "pendrillon": 8, "intercom-ceinture": 2}),
+					M{"refId": "mat_table", "qte": 1, "fournit": "cie", "note": "Table Louis XIII du décor"},
+					M{"refId": "mat_chaise", "qte": 4, "fournit": "cie", "note": "Chaises de décor"}),
 			}},
 		},
 		M{"id": "str_nuits", "nom": "Les Nuits Fauves", "type": "Groupe", "discipline": "Musique", "ville": "Grenoble",
@@ -143,7 +151,7 @@ func seedDemo(s *Store, auj time.Time) error {
 			"ficheTechnique": "Console façade fournie par le lieu (48 voies), retours : 4 wedges + 1 side.",
 			"notes":          "",
 			"spectacles": L{M{
-				"id": "sp_lumen", "titre": "Lumen — concert", "genre": "Pop électro", "statut": "En tournée", "creation": "2026",
+				"id": "spc_lumen", "titre": "Lumen — concert", "genre": "Pop électro", "statut": "En tournée", "creation": "2026",
 				"duree": 90, "entracte": nil, "jauge": 1500, "publicCible": "Tout public", "ageMin": nil,
 				"distribution": L{
 					M{"personneId": "per_lea", "role": "Musicien·ne"},
@@ -155,9 +163,15 @@ func seedDemo(s *Store, auj time.Time) error {
 				"montage":     M{"heures": 3, "demontage": 1, "services": "Balances 3 h"},
 				"besoinsTech": "Console 48 voies, 4 retours, praticable batterie 2 × 2 m hauteur 40 cm.",
 				"notes":       "",
+				"materiel": append(materielDemo(M{"console-son-num": 1, "retour": 4, "side": 1, "sm58": 4, "sm57": 6, "kit-batterie": 1, "di": 6, "pied-micro-grand": 10,
+					"praticable": 2, "asservi-spot": 8, "par-led": 12, "brouillard": 1}),
+					M{"refId": "mat_ears", "qte": 4, "fournit": "cie", "note": ""},
+					M{"refId": "mat_lecteur", "qte": 1, "fournit": "cie", "note": "Ordinateur de séquences"}),
 			}},
 		},
 	}
+	structures = append(structures, M{"id": "str_loueur", "nom": "Scène & Lumière Location", "type": "Loueur / prestataire", "discipline": "Autre", "ville": "Vénissieux",
+		"siteWeb": "", "licence": "", "membres": L{}, "accueil": M{"loges": "", "catering": "", "besoins": ""}, "ficheTechnique": "", "notes": "Livraison possible la veille, retour le lendemain."})
 	if err := ecrire(Doc{"items": structures}, "structures.json"); err != nil {
 		return err
 	}
@@ -235,14 +249,14 @@ func seedDemo(s *Store, auj time.Time) error {
 		return M{"transport": M{"charge": t, "montant": montantT}, "hebergement": M{"charge": h, "montant": nil}, "repas": M{"charge": r, "montant": nil}}
 	}
 	if err := ecrire(Doc{"items": L{
-		M{"id": "prg_precieuses", "spectacleId": "sp_precieuses", "structureId": "str_filtendu", "typeContrat": "Cession", "statut": "Signé",
+		M{"id": "prg_precieuses", "spectacleId": "spc_precieuses", "structureId": "str_filtendu", "typeContrat": "Cession", "statut": "Signé",
 			"reference": "CES-2026-014", "dateSignature": jour(-20), "interlocuteurId": "per_helene", "representations": 1,
 			"montantHT": 4500, "tauxTVA": 5.5, "coRealisation": M{"partCompagnie": nil, "minimumGaranti": nil}, "apport": nil,
 			"frais":      frais("Compagnie", "Organisateur (pris en charge)", "Organisateur (pris en charge)", 0),
 			"droits":     M{"societe": "SACD", "charge": "Organisateur", "taux": 12, "montant": 540},
 			"facture":    M{"recue": false, "date": "", "payee": false, "datePaiement": ""},
 			"accueillis": L{"per_helene", "per_bastien", "per_ines", "per_marc"}, "supplementaires": 0, "notes": ""},
-		M{"id": "prg_lumen", "spectacleId": "sp_lumen", "structureId": "str_nuits", "typeContrat": "Cession", "statut": "Contrat envoyé",
+		M{"id": "prg_lumen", "spectacleId": "spc_lumen", "structureId": "str_nuits", "typeContrat": "Cession", "statut": "Contrat envoyé",
 			"reference": "CES-2026-015", "dateSignature": "", "interlocuteurId": "per_lea", "representations": 1,
 			"montantHT": 3800, "tauxTVA": 5.5, "coRealisation": M{"partCompagnie": nil, "minimumGaranti": nil}, "apport": nil,
 			"frais":      frais("Organisateur (défraiement)", "Organisateur (pris en charge)", "Organisateur (pris en charge)", 350),
@@ -277,14 +291,14 @@ func seedDemo(s *Store, auj time.Time) error {
 		evt("evt_r1", "Repas", "Déjeuner équipe", J0, "12:00", J0, "13:00", "lieu_salle", "technique", techs, "", "", "Cantine de l'Espace culturel."),
 		evt("evt_m3", "Montage", "Son et patch scène extérieure", J0, "13:00", J0, "18:00", "lieu_parc", "technique", L{"per_julien", "per_sofiane", "per_thomas"}, "", "", ""),
 		evt("evt_m4", "Montage", "Réglages lumière grande salle", J0, "13:00", J0, "19:00", "lieu_salle", "technique", L{"per_camille", "per_nina"}, "", "", ""),
-		evt("evt_j1", "Montage", "Déchargement et montage décor", J, "09:00", J, "13:00", "lieu_salle", "technique", L{"per_sofiane", "per_thomas", "per_camille", "per_marc"}, "sp_precieuses", "str_filtendu", "Arrivée du 20 m³ de la compagnie vers 9 h."),
+		evt("evt_j1", "Montage", "Déchargement et montage décor", J, "09:00", J, "13:00", "lieu_salle", "technique", L{"per_sofiane", "per_thomas", "per_camille", "per_marc"}, "spc_precieuses", "str_filtendu", "Arrivée du 20 m³ de la compagnie vers 9 h."),
 		evt("evt_j2", "Repas", "Déjeuner", J, "13:00", J, "14:00", "lieu_salle", "tous", join(L{"per_sofiane", "per_thomas", "per_camille", "per_julien", "per_elodie"}, th), "", "", ""),
-		evt("evt_j3", "Raccord", "Raccord son théâtre", J, "14:00", J, "15:00", "lieu_salle", "technique", L{"per_julien", "per_marc"}, "sp_precieuses", "str_filtendu", "À déplacer : Julien est aussi aux balances (conflit volontaire pour la démo)."),
-		evt("evt_j4", "Raccord", "Balances Lumen", J, "14:00", J, "17:00", "lieu_parc", "tous", join(L{"per_julien", "per_thomas"}, nf), "sp_lumen", "str_nuits", ""),
-		evt("evt_j5", "Raccord", "Raccord Les Précieuses ridicules", J, "15:30", J, "17:30", "lieu_salle", "tous", join(L{"per_camille", "per_elodie"}, th), "sp_precieuses", "str_filtendu", "Filage technique puis raccord comédiens."),
+		evt("evt_j3", "Raccord", "Raccord son théâtre", J, "14:00", J, "15:00", "lieu_salle", "technique", L{"per_julien", "per_marc"}, "spc_precieuses", "str_filtendu", "À déplacer : Julien est aussi aux balances (conflit volontaire pour la démo)."),
+		evt("evt_j4", "Raccord", "Balances Lumen", J, "14:00", J, "17:00", "lieu_parc", "tous", join(L{"per_julien", "per_thomas"}, nf), "spc_lumen", "str_nuits", ""),
+		evt("evt_j5", "Raccord", "Raccord Les Précieuses ridicules", J, "15:30", J, "17:30", "lieu_salle", "tous", join(L{"per_camille", "per_elodie"}, th), "spc_precieuses", "str_filtendu", "Filage technique puis raccord comédiens."),
 		evt("evt_j6", "Repas", "Dîner", J, "18:00", J, "19:00", "lieu_salle", "tous", join(techs, L{"per_elodie"}, th, nf), "", "", "Catering en loges pour Les Nuits Fauves."),
-		evt("evt_j7", "Représentation", "Les Précieuses ridicules", J, "19:00", J, "20:25", "lieu_salle", "tous", join(L{"per_camille", "per_nina", "per_sofiane", "per_elodie"}, th), "sp_precieuses", "str_filtendu", "Ouverture des portes 18 h 30."),
-		evt("evt_j8", "Représentation", "Lumen — concert", J, "21:00", J, "22:30", "lieu_parc", "tous", join(L{"per_julien", "per_thomas"}, nf), "sp_lumen", "str_nuits", ""),
+		evt("evt_j7", "Représentation", "Les Précieuses ridicules", J, "19:00", J, "20:25", "lieu_salle", "tous", join(L{"per_camille", "per_nina", "per_sofiane", "per_elodie"}, th), "spc_precieuses", "str_filtendu", "Ouverture des portes 18 h 30."),
+		evt("evt_j8", "Représentation", "Lumen — concert", J, "21:00", J, "22:30", "lieu_parc", "tous", join(L{"per_julien", "per_thomas"}, nf), "spc_lumen", "str_nuits", ""),
 		evt("evt_j9", "Démontage", "Démontage général", J, "22:30", J+1, "01:30", "lieu_parc", "technique", join(techs, L{"per_marc", "per_hugo"}), "", "", "Chargement du 20 m³ de la compagnie en priorité."),
 	}
 	// Postes non nominatifs : représentation (poste lumière pourvu), démontage (2 machinistes à pourvoir)
@@ -331,6 +345,19 @@ func seedDemo(s *Store, auj time.Time) error {
 		},
 		"repas": L{},
 	}, "projets", id, "logistique.json"); err != nil {
+		return err
+	}
+
+	// Matériel du projet : sources du manque déjà choisies pour une partie
+	loc := func(loueur, statut string, prix any) M {
+		return M{"source": "location", "loueurId": loueur, "statut": statut, "prix": prix, "note": ""}
+	}
+	if err := ecrire(Doc{"lieuId": "lieu_salle", "items": L{M{"refId": "mat_hf-main", "qte": 2, "note": "Présentation de saison"}}, "decisions": M{
+		"mat_asservi-spot":  loc("str_loueur", "demande", 480),
+		"mat_par-led":       loc("str_loueur", "demande", 180),
+		"mat_brouillard":    loc("str_loueur", "a_traiter", 60),
+		"mat_hf-serre-tete": M{"source": "production", "loueurId": "", "statut": "confirme", "prix": nil, "note": ""},
+	}}, "projets", id, "materiel.json"); err != nil {
 		return err
 	}
 
@@ -481,4 +508,18 @@ func seedDemo(s *Store, auj time.Time) error {
 		tache("tch_p6", "Vérifier l'alimentation 63 A de la scène extérieure", "a_faire", 1, 0, ""),
 		tache("tch_p7", "Préparer le plan de repli en cas d'orage", "a_faire", 3, 999, ""),
 	}}, "projets", id, "taches.json")
+}
+
+// Lignes de matériel de la démo (références du catalogue pré-rempli, voir web/src/materiel.js), triées pour un résultat stable
+func materielDemo(q M) L {
+	ids := make([]string, 0, len(q))
+	for id := range q {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := L{}
+	for _, id := range ids {
+		out = append(out, M{"refId": "mat_" + id, "qte": q[id], "fournit": "accueil", "note": ""})
+	}
+	return out
 }

@@ -5,3 +5,4 @@ data/
 *.zip
 .DS_Store
 server/apprg
+._*

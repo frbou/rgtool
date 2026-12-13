@@ -18,6 +18,7 @@ import AffectationsProjet from '../components/AffectationsProjet.vue'
 import EnregistrerModeleProjet from '../components/EnregistrerModeleProjet.vue'
 import PartageProjet from '../components/PartageProjet.vue'
 import AvancementProjet from '../components/AvancementProjet.vue'
+import MaterielProjet from '../components/MaterielProjet.vue'
 import { planningDe } from '../planning.js'
 import { listeConventions, conventionDuProjet } from '../conventions.js'
 import { lieux, structures, nomStructure, tousSpectacles, trouverSpectacle, fmtDuree } from '../annuaire.js'
@@ -33,6 +34,7 @@ const ONGLETS = [
   { id: 'equipe', label: 'Équipe', groupe: 'Préparer' },
   { id: 'planning', label: 'Planning', groupe: 'Préparer' },
   { id: 'affectations', label: 'Affectations', groupe: 'Préparer' },
+  { id: 'materiel', label: 'Matériel', titre: 'Matériel : besoins, ce qui est sur place, locations', groupe: 'Préparer' },
   { id: 'logistique', label: 'VHR', titre: 'Voyages, hébergement, restauration', groupe: 'Préparer' },
   { id: 'feuilles', label: 'Feuilles de route', groupe: 'Diffuser' },
   { id: 'partage', label: 'Partage', titre: 'Documents partagés avec les régisseurs (Nextcloud, Google Drive, OneDrive…)', groupe: 'Diffuser' },
@@ -378,6 +380,8 @@ onUnmounted(() => {
     <PlanningProjet v-else-if="ongletActif.id === 'planning'" :projet="projet" />
 
     <PointageProjet v-else-if="ongletActif.id === 'pointage'" :projet="projet" />
+
+    <MaterielProjet v-else-if="ongletActif.id === 'materiel'" :key="'mat-' + id" :projet="projet" />
 
     <LogistiqueProjet v-else-if="ongletActif.id === 'logistique'" :projet="projet" />
 

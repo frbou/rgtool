@@ -63,7 +63,7 @@ const route = useRoute()
 const GROUPES_MENU = {
   projets: ['/projets', '/planning'],
   rh: ['/contrats', '/disponibilites', '/plannings-individuels', '/heures'],
-  repertoire: ['/annuaire', '/compagnies', '/lieux'],
+  repertoire: ['/annuaire', '/compagnies', '/lieux', '/materiel'],
   outils: ['/outils'],
 }
 const ouverts = reactive({ projets: true, rh: false, repertoire: false, outils: false, ...JSON.parse(localStorage.getItem('rg-menu-groupes') || '{}') })
@@ -263,6 +263,7 @@ async function lancerMaj() {
           </router-link>
           <router-link to="/compagnies" class="lien" active-class="actif"><Icone nom="compagnies" :taille="16" /><span class="texte">Compagnies et groupes</span></router-link>
           <router-link to="/lieux" class="lien" active-class="actif"><Icone nom="lieux" :taille="16" /><span class="texte">Lieux</span></router-link>
+          <router-link to="/materiel" class="lien" active-class="actif"><Icone nom="materiel" :taille="16" /><span class="texte">Matériel</span></router-link>
         </div>
 
         <button class="lien groupe" :class="{ ouvert: ouverts.outils, dedans: dansGroupe('outils') }" :aria-expanded="ouverts.outils" @click="basculerGroupe('outils')">

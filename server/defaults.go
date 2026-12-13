@@ -86,6 +86,9 @@ var globalFiles = map[string]func() Doc{
 	"echeances":      defaultCollection,           // bureau : échéances administratives
 	"disponibilites": defaultCollection,           // demandes de disponibilité aux intermittent·es (liens, réponses)
 	"relais":         func() Doc { return Doc{} }, // synchronisation en ligne avec l'iPhone (adresse, clé secrète)
+	"materiel": func() Doc { // catalogue des références de matériel (pré-rempli par l'interface au premier chargement)
+		return Doc{"items": []any{}}
+	},
 	"intermittence": func() Doc { // bureau : mes heures d'intermittent (contrats, formations…) et réglages
 		return Doc{"items": []any{}, "reglages": map[string]any{}}
 	},
@@ -95,11 +98,12 @@ var projectFiles = map[string]func() Doc{
 	"planning":      defaultCollection,
 	"equipe":        defaultCollection,
 	"taches":        defaultCollection,
-	"programmation": defaultCollection, // spectacles achetés et leurs contrats
-	"pointage":      defaultCollection, // heures réellement travaillées (embauchés)
-	"notes":         defaultCollection, // prises de notes, comptes rendus de réunion
-	"journal":       defaultCollection, // journal de bord (messages horodatés pendant le déroulement)
-	"partage":       defaultPartage,    // partage Nextcloud : dossier et accès des régisseurs (écrit par le serveur)
+	"programmation": defaultCollection,                                                          // spectacles achetés et leurs contrats
+	"pointage":      defaultCollection,                                                          // heures réellement travaillées (embauchés)
+	"notes":         defaultCollection,                                                          // prises de notes, comptes rendus de réunion
+	"journal":       defaultCollection,                                                          // journal de bord (messages horodatés pendant le déroulement)
+	"partage":       defaultPartage,                                                             // partage Nextcloud : dossier et accès des régisseurs (écrit par le serveur)
+	"materiel":      func() Doc { return Doc{"items": []any{}, "decisions": map[string]any{}} }, // besoins en matériel, sources, locations
 	"logistique":    func() Doc { return Doc{"transports": []any{}, "hebergements": []any{}, "repas": []any{}} },
 }
 

@@ -118,6 +118,7 @@
     <li><a href="#memo">Mémo : une semaine type</a></li>
     <li><a href="#soutien">Soutenir RGtool (logiciel libre)</a></li>
     <li><a href="#outils">Outils : sûreté, SSIAP, DPS, dégagements</a></li>
+    <li><a href="#materiel">Matériel : inventaires, fiches techniques, locations</a></li>
   </ol>
 </nav>
 
@@ -774,6 +775,19 @@
   <li><b>DPS</b> (grille RNMSC, arrêté du 7 novembre 2006) : effectif du public P1 (pondéré au-delà de 100 000), comportement du public P2, environnement E1, délai des secours E2 → indice i = P2 + E1 + E2, RIS = i × P ÷ 1 000, nombre pair d'intervenants, type de dispositif (PAPS, DPS-PE, -ME, -GE) et composition (équipes, lots, commandement).</li>
   <li><b>Dégagements</b> (règlement de sécurité ERP, art. CO 38 et CO 36) : listez les salles (nom, niveau, effectif ; un lieu choisi dans la liste est ajouté avec son effectif ERP). RG calcule le nombre de dégagements et d'unités de passage pour chaque salle, pour chaque niveau (cumul de ses salles) et pour les sorties de l'établissement (effectif total), avec une répartition proposée et les largeurs (1 UP = 0,90 m, 2 UP = 1,40 m, au-delà n × 0,60 m). Règle : 1 à 19 personnes, 1 dégagement de 1 UP ; 20 à 50, 2 dégagements dont l'un d'au moins 1 UP ; 51 à 100, 2 de 1 UP (ou 1 de 2 UP + 1 accessoire) ; au-delà, 2 jusqu'à 500 + 1 par 500 ou fraction, 1 UP par 100 ou fraction, + 1 UP au-dessous de 501. Balcon (case à cocher, 300 personnes au plus) : 2 dégagements de 2 UP jusqu'à 200 personnes, de 3 UP de 201 à 300 (art. L 20 §4). Établissement de plusieurs salles : chaque salle de plus de 200 personnes doit avoir au moins un dégagement de 2 UP débouchant sur l'extérieur (art. L 23 §2). Rappels des articles L 20 à L 25 (circulations, fauteuils roulants, pentes, files d'attente, vestiaires). Distances, escaliers et cheminements dans la salle ne sont pas calculés.</li>
 </ul>
+
+<h2 id="materiel"><span class="num">21</span>Matériel : inventaires, fiches techniques, locations</h2>
+<p>Tout repose sur un <b>catalogue de références</b> commun (Répertoire → <span class="ui">Matériel</span>), pré-rempli au premier lancement avec le matériel courant : scène, son, lumière, vidéo, accroche / levage, énergie / câblage. Chaque référence a une famille, un nom, une marque et un modèle, une unité, un poids, une puissance (W), une charge maximale (CMU) et un <b>groupe</b> : les références d'un même groupe sont interchangeables au rapprochement (une découpe 613 du lieu couvre un besoin de découpe 614). Ajoutez, modifiez ou supprimez des références directement dans le tableau.</p>
+<ul>
+  <li><b>Inventaire d'un lieu</b> : fiche du lieu → <span class="ui">Inventaire du matériel</span>. Tapez une référence (suggestions du catalogue ; un nom inconnu peut être créé), la quantité et une remarque (état…). Enregistrez la fiche.</li>
+  <li><b>Fiche technique d'un spectacle</b> : Répertoire → Compagnies et groupes → le spectacle → <span class="ui">Fiche technique matériel</span>. Pour chaque ligne, <span class="ui">Fourni par</span> : le lieu ou l'organisateur (à trouver sur place), ou la compagnie (amené par elle).</li>
+  <li><b>Importer une liste (CSV)</b> : depuis un inventaire ou une fiche technique. Fichier CSV (Excel, Numbers : exporter en CSV) ou lignes collées depuis un tableur. RG devine les colonnes désignation et quantité (modifiables) et propose la référence correspondante ; sinon, créez-la (choisissez la famille) ou ignorez la ligne. Les quantités d'une même référence s'additionnent.</li>
+  <li><b>Onglet Matériel du projet</b> (groupe Préparer) : besoins = fiches techniques des spectacles programmés (hors contrats annulés) + <span class="ui">Ajouts du projet</span>, rapprochés de l'inventaire du lieu du projet (au choix s'il y en a plusieurs). Pour chaque référence : besoin, sur place, manque et état (✓ sur place, ≈ équivalent, ⚠ partiel, ✕ manquant). Pour le manque, choisissez la <b>source</b> (à trouver, location, fourni par la production), le <b>loueur</b>, le <b>statut</b> (à traiter, demandé, confirmé) et le prix HT. Le matériel amené par les compagnies est listé à part. En tête : compteurs, puissance totale, total des locations.</li>
+  <li><b>Loueurs</b> : fiche dans Répertoire → Compagnies et groupes, type « Loueur / prestataire » ; ajoutez-y un contact avec son e-mail.</li>
+  <li><b>Demandes de location</b> : une liste par loueur (lignes en location). <span class="ui">Copier</span> le texte, ou <span class="ui">✉︎ Demander un devis</span> : envoi par e-mail (réglage SMTP) ou ouverture de votre messagerie ; les lignes « à traiter » passent à « demandé ».</li>
+  <li><b>Rapprochement spectacle ↔ lieu</b> (Répertoire → Matériel → Rapprochement) : comparer une fiche technique à l'inventaire de n'importe quel lieu, hors projet, par exemple avant d'acheter un spectacle.</li>
+</ul>
+<p>À venir : colisage et transport (véhicules, poids), pointage du chargement, du déchargement, de la livraison et du retour, sur l'ordinateur puis sur le téléphone.</p>
 
 <p class="pied">Guide d'utilisation de RGtool (RG) — régie générale. La notice courte reste accessible dans l'application (menu Aide). Pour imprimer ce guide ou en faire un PDF : Fichier → Imprimer.</p>
 

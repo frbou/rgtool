@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest'
+import {
+  CATALOGUE_DEFAUT, FAMILLES, besoins, rapprocher, puissance, listesLocation, lireCSV, devinerColonnes,
+  trouverReference, lignesImport, fusionnerInventaire, cumuler,
+} from './materiel.js'
+
+const cat = new Map(CATALOGUE_DEFAUT.map((x) => [x.id, x]))
+const refs = (id) => cat.get(id)
+
+describe('catalogue', () => {
+  it('identifiants uniques, familles connues', () => {
+    expect(new Set(CATALOGUE_DEFAUT.map((x) => x.id)).size).toBe(CATALOGUE_DEFAUT.length)
+    expect(CATALOGUE_DEFAUT.every((x) => FAMILLES.includes(x.famille))).toBe(true)
+  })
+})
+
+describe('besoins et rapprochement', () => {
+  it('cumul des spectacles et des ajouts, part de la compagnie à part', () => {
+    const b = besoins(
+      [
+        { titre: 'A', materiel: [{ refId: 'mat_pc1k', qte: 8 }, { refId: 'mat_vp', qte: 1, fournit: 'cie' }] },
+        { titre: 'B', materiel: [{ refId: 'mat_pc1k', qte: 4, fournit: 'accueil' }] },
+      ],
+      [{ refId: 'mat_sm58', qte: 2 }],
+    )
+    const pc = b.find((x) => x.refId === 'mat_pc1k')
+    expect([pc.accueil, pc.cie, pc.origines.length]).toEqual([12, 0, 2])
+    expect(b.find((x) => x.refId === 'mat_vp')).toMatchObject({ accueil: 0, cie: 1 })
+    expect(b.find((x) => x.refId === 'mat_sm58').accueil).toBe(2)
+  })
+  it('sur place, partiel, manquant, équivalent du même groupe', () => {
+    const l = rapprocher(
+      [{ refId: 'mat_pc1k', qte: 12 }, { refId: 'mat_dec-614', qte: 6 }, { refId: 'mat_vp', qte: 1 }, { refId: 'mat_sm58', qte: 2 }],
+      [{ refId: 'mat_pc1k', qte: 8 }, { refId: 'mat_dec-614', qte: 4 }, { refId: 'mat_dec-613', qte: 6 }, { refId: 'mat_sm58', qte: 4 }],
+      refs,
+    )
+    const par = Object.fromEntries(l.map((x) => [x.refId, x]))
+    expect(par['mat_pc1k']).toMatchObject({ surPlace: 8, manque: 4, etat: 'partiel' })
+    expect(par['mat_dec-614']).toMatchObject({ surPlace: 4, manque: 0, etat: 'equiv', equivalents: [{ refId: 'mat_dec-613', qte: 2 }] })
+    expect(par['mat_vp']).toMatchObject({ surPlace: 0, manque: 1, etat: 'manque' })
+    expect(par['mat_sm58'].etat).toBe('ok')
+  })
+  it("un équivalent n'est pas pris s'il sert déjà sa propre référence", () => {
+    const l = rapprocher([{ refId: 'mat_dec-614', qte: 4 }, { refId: 'mat_dec-613', qte: 4 }], [{ refId: 'mat_dec-613', qte: 5 }], refs)
+    expect(l.map((x) => [x.refId, x.manque])).toEqual([['mat_dec-614', 3], ['mat_dec-613', 0]])
+  })
+  it('puissance et listes de location', () => {
+    expect(puissance([{ refId: 'mat_pc1k', qte: 10 }, { refId: 'mat_dec-2k', qte: 2 }], refs)).toBe(14000)
+    const l = rapprocher([{ refId: 'mat_pc1k', qte: 12 }, { refId: 'mat_vp', qte: 1 }], [{ refId: 'mat_pc1k', qte: 8 }], refs)
+    const lst = listesLocation(l, { 'mat_pc1k': { source: 'location', loueurId: 'st_x', prix: 40 }, 'mat_vp': { source: 'trouver' } })
+    expect(lst).toEqual([{ loueurId: 'st_x', lignes: [{ refId: 'mat_pc1k', qte: 4, prix: 40 }] }])
+  })
+})
+
+describe('import CSV', () => {
+  it('lit point-virgule, guillemets, et devine les colonnes', () => {
+    const t = '﻿Désignation;Qté;Remarque\n"PC 1 kW";12;"dont 2 HS"\nDécoupe 614 SX;6;\nMicro SM58;4;\n'
+    const l = lireCSV(t)
+    expect(l[1]).toEqual(['PC 1 kW', '12', 'dont 2 HS'])
+    const c = devinerColonnes(l)
+    expect(c).toEqual({ qte: 1, des: 0, entete: true })
+    const imp = lignesImport(l, c, CATALOGUE_DEFAUT)
+    expect(imp.map((x) => [x.qte, x.refId])).toEqual([[12, 'mat_pc1k'], [6, 'mat_dec-614'], [4, 'mat_sm58']])
+  })
+  it('trouve une référence par nom exact ou contenu', () => {
+    expect(trouverReference('pc 1kw', CATALOGUE_DEFAUT)).toBeNull()
+    expect(trouverReference('PC 1 kW', CATALOGUE_DEFAUT).id).toBe('mat_pc1k')
+    expect(trouverReference('Praticable 2 × 1 m Samia', CATALOGUE_DEFAUT).id).toBe('mat_praticable')
+  })
+  it("fusionne avec l'inventaire existant", () => {
+    const f = fusionnerInventaire([{ refId: 'mat_pc1k', qte: 4, note: '' }], [{ refId: 'mat_pc1k', qte: 2 }, { refId: 'mat_vp', qte: 1 }])
+    expect(cumuler(f)).toEqual(new Map([['mat_pc1k', 6], ['mat_vp', 1]]))
+  })
+})
