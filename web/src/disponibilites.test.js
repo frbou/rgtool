@@ -48,14 +48,14 @@ describe('besoins et profils', () => {
   })
   it('convoqué·e sans poste sur l’événement : postes quand même proposés ; sur un poste : non', () => {
     const src = [{ cle: 'p', nom: 'P', statut: 'En cours', doc: { items: [
-      evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [libre('1', 'Régie son'), libre('2', 'Régie son')], ['quentin']),
-      evt('s', '2026-12-30T21:15', '2026-12-30T22:30', [libre('3', 'Régie son')], ['quentin']),
+      evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [libre('1', 'Régie son'), libre('2', 'Régie son')], ['sacha']),
+      evt('s', '2026-12-30T21:15', '2026-12-30T22:30', [libre('3', 'Régie son')], ['sacha']),
     ] } }]
     const b = besoinsPeriode(src, '2026-12-30', '2026-12-30')
-    expect(postesPour('quentin', ['Régie son'], b, src).map((y) => y.fin.slice(11))).toEqual(['22:30', '16:00'])
-    src[0].doc.items[1].postes[0].personneId = 'quentin'
+    expect(postesPour('sacha', ['Régie son'], b, src).map((y) => y.fin.slice(11))).toEqual(['22:30', '16:00'])
+    src[0].doc.items[1].postes[0].personneId = 'sacha'
     const b2 = besoinsPeriode(src, '2026-12-30', '2026-12-30')
-    expect(postesPour('quentin', ['Régie son'], b2, src).map((y) => `${y.debut.slice(11)}-${y.fin.slice(11)} ${y.nb}`)).toEqual(['14:00-16:00 2'])
+    expect(postesPour('sacha', ['Régie son'], b2, src).map((y) => `${y.debut.slice(11)}-${y.fin.slice(11)} ${y.nb}`)).toEqual(['14:00-16:00 2'])
   })
   it('même besoin toute la journée : un seul poste « 2 × »', () => {
     const src = [{ cle: 'p', nom: 'P', statut: 'En cours', doc: { items: [
