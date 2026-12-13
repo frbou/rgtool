@@ -191,7 +191,7 @@ const sections = [
     <section id="materiel" class="panneau">
       <h2>Matériel</h2>
       <ul>
-        <li><b>Catalogue</b> (Répertoire → Matériel) : références communes, pré-remplies ; même <b>groupe</b> = interchangeables au rapprochement.</li>
+        <li><b>Catalogue</b> (Répertoire → Matériel) : références communes, pré-remplies ; même <b>groupe</b> = équivalents <b>proposés</b> au rapprochement, comptés seulement une fois acceptés dans le projet (accord entre régisseur·euses).</li>
         <li><b>Inventaire d'un lieu</b> (fiche du lieu) et <b>fiche technique matériel d'un spectacle</b> (fourni par le lieu ou amené par la compagnie) ; import d'une liste CSV.</li>
         <li><b>Onglet Matériel du projet</b> : besoins des spectacles programmés + ajouts, rapprochés de l'inventaire du lieu (sur place, équivalent, partiel, manquant) ; pour le manque : source, loueur, statut, prix ; demandes de devis par loueur.</li>
         <li>Loueurs : fiche de type « Loueur / prestataire » dans Compagnies et groupes.</li>

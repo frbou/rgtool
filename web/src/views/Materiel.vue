@@ -80,7 +80,7 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
       <input v-model="recherche" type="search" placeholder="Rechercher ou nommer une nouvelle référence" aria-label="Rechercher" @keydown.enter="ajouter" />
       <button class="btn primaire" @click="ajouter">＋ Référence</button>
     </div>
-    <p class="small muted">Les références d'un même <b>groupe</b> sont interchangeables : au rapprochement, une découpe 613 du lieu peut couvrir un besoin de découpe 614. Modifications enregistrées automatiquement.</p>
+    <p class="small muted">Les références d'un même <b>groupe</b> sont des équivalents possibles : au rapprochement, RG propose une découpe 613 du lieu pour un besoin de découpe 614, sans la compter ; l'équivalence s'accepte dans l'onglet Matériel du projet, après accord entre régisseur·euses. Modifications enregistrées automatiquement.</p>
     <datalist id="groupes-materiel"><option v-for="g in groupes" :key="g" :value="g" /></datalist>
     <div class="defile">
       <table class="liste catalogue">
@@ -122,7 +122,7 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
     <template v-if="sp && lieu">
       <div class="resume">
         <span class="etat ok">✓ {{ compte('ok') }} sur place</span>
-        <span class="etat equiv">≈ {{ compte('equiv') }} équivalent(s)</span>
+        <span v-if="resultat.some((l) => l.propositions.length)" class="etat propose">≈ {{ resultat.filter((l) => l.propositions.length).length }} équivalence(s) possible(s), à valider avec la compagnie</span>
         <span class="etat partiel">⚠ {{ compte('partiel') }} partiel(s)</span>
         <span class="etat manque">✕ {{ compte('manque') }} manquant(s)</span>
         <span v-if="watts" class="muted">· puissance des projecteurs et appareils : {{ (watts / 1000).toLocaleString('fr-FR') }} kW</span>
@@ -150,7 +150,7 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
 .mini { font-size: 12px; padding: 3px 8px; }
 .resume { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 8px 0 12px; font-size: 13.5px; font-weight: 600; }
 .etat.ok { color: #2e7d4f; }
-.etat.equiv { color: #2e6f9e; }
+.etat.propose { color: #2e6f9e; }
 .etat.partiel { color: #b7791f; }
 .etat.manque { color: var(--danger, #c0392b); }
 </style>

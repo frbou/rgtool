@@ -9,7 +9,8 @@ import { creerCollection, creerDocument, nouvelId } from './collection.js'
 // ligne d'inventaire (lieu) : { refId, qte, note }
 // ligne de fiche technique (spectacle) : { refId, qte, fournit: 'cie' | 'accueil', note }
 // projet (materiel.json) : { lieuId, items: [{ id, refId, qte, note }] (ajouts manuels),
-//   decisions: { refId: { source: 'trouver' | 'location' | 'production', loueurId, statut, prix, note } } }
+//   decisions: { refId: { source: 'trouver' | 'location' | 'production', loueurId, statut, prix, note,
+//     equivalents: [{ refId, qte }] (équivalences acceptées) } } }
 
 export const FAMILLES = ['Scène', 'Son', 'Lumière', 'Vidéo', 'Accroche / levage', 'Énergie / câblage']
 export const UNITES = ['pièce', 'lot', 'paire', 'mètre', 'lé']
@@ -210,27 +211,41 @@ export function besoins(spectacles, manuels = []) {
 
 // Rapprochement besoins ↔ inventaire du lieu.
 // besoinsAccueil : [{ refId, qte }] ; inventaire : [{ refId, qte }] ; refs : refId → { groupe }
-// 1) chaque besoin prend d'abord la même référence, 2) puis les références du même groupe restantes.
-// → [{ refId, besoin, surPlace, equivalents: [{ refId, qte }], manque, etat: ok | equiv | partiel | manque }]
-export function rapprocher(besoinsAccueil, inventaire, refs = () => null) {
+// acceptes : refId → [{ refId, qte }] équivalences validées entre régisseur·euses (décision du projet)
+// 1) chaque besoin prend la même référence ; 2) puis les équivalences acceptées ;
+// 3) pour le manque restant, des références du même groupe sont seulement PROPOSÉES (non comptées).
+// → [{ refId, besoin, surPlace, equivalents (acceptés), propositions, manque, etat: ok | equiv | partiel | manque }]
+export function rapprocher(besoinsAccueil, inventaire, refs = () => null, acceptes = () => null) {
   const stock = cumuler(inventaire)
   const lignes = besoinsAccueil
     .filter((b) => b.qte > 0)
     .map((b) => {
       const pris = Math.min(b.qte, stock.get(b.refId) || 0)
       if (pris) stock.set(b.refId, stock.get(b.refId) - pris)
-      return { refId: b.refId, besoin: b.qte, surPlace: pris, equivalents: [], manque: b.qte - pris }
+      return { refId: b.refId, besoin: b.qte, surPlace: pris, equivalents: [], propositions: [], manque: b.qte - pris }
     })
+  for (const l of lignes) {
+    for (const a of acceptes(l.refId) || []) {
+      const pris = Math.min(a.qte, stock.get(a.refId) || 0, l.manque)
+      if (!(pris > 0)) continue
+      stock.set(a.refId, stock.get(a.refId) - pris)
+      l.equivalents.push({ refId: a.refId, qte: pris })
+      l.manque -= pris
+    }
+  }
+  // Propositions : sur le stock restant, sans double proposition d'un même appareil
+  const reste = new Map(stock)
   for (const l of lignes) {
     const g = refs(l.refId)?.groupe
     if (!l.manque || !g) continue
-    for (const [id, q] of stock) {
-      if (!l.manque) break
+    let besoin = l.manque
+    for (const [id, q] of reste) {
+      if (!besoin) break
       if (id === l.refId || !(q > 0) || refs(id)?.groupe !== g) continue
-      const pris = Math.min(q, l.manque)
-      stock.set(id, q - pris)
-      l.equivalents.push({ refId: id, qte: pris })
-      l.manque -= pris
+      const p = Math.min(q, besoin)
+      reste.set(id, q - p)
+      l.propositions.push({ refId: id, qte: p })
+      besoin -= p
     }
   }
   for (const l of lignes) {

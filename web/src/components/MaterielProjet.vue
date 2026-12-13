@@ -53,7 +53,7 @@ const sansFiche = computed(() => spectacles.value.filter((sp) => !(sp.materiel |
 
 const bes = computed(() => besoins(spectacles.value, d.value.items || []))
 const lignes = computed(() =>
-  rapprocher(bes.value.map((b) => ({ refId: b.refId, qte: b.accueil })), lieu.value?.materiel || [], reference).map((l) => ({
+  rapprocher(bes.value.map((b) => ({ refId: b.refId, qte: b.accueil })), lieu.value?.materiel || [], reference, (id) => d.value.decisions?.[id]?.equivalents).map((l) => ({
     ...l,
     origines: bes.value.find((b) => b.refId === l.refId)?.origines,
   })),
@@ -146,6 +146,19 @@ async function demanderDevis(loc) {
   }
 }
 const imprimer = () => window.print()
+// Équivalences : proposées par RG, acceptées (ou non) après accord avec la compagnie
+function accepter(refId, p) {
+  const x = (d.value.decisions[refId] ||= decisionVide())
+  x.equivalents = [...(x.equivalents || []).filter((e) => e.refId !== p.refId), { refId: p.refId, qte: p.qte + ((x.equivalents || []).find((e) => e.refId === p.refId)?.qte || 0) }]
+  sauver()
+}
+function retirerEquivalent(refId, eqId) {
+  const x = d.value.decisions[refId]
+  if (!x) return
+  x.equivalents = (x.equivalents || []).filter((e) => e.refId !== eqId)
+  sauver()
+}
+const nbPropositions = computed(() => lignes.value.filter((l) => l.propositions.length).length)
 const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 </script>
 
@@ -170,14 +183,15 @@ const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 
       <div v-if="lignes.length || cie.length" class="resume">
         <span class="etat ok">✓ {{ compte('ok') }} sur place</span>
-        <span class="etat equiv">≈ {{ compte('equiv') }} équivalent(s)</span>
+        <span v-if="compte('equiv')" class="etat equiv">≈ {{ compte('equiv') }} équivalent(s) accepté(s)</span>
+        <span v-if="nbPropositions" class="etat propose">{{ nbPropositions }} équivalence(s) possible(s) à valider</span>
         <span class="etat partiel">⚠ {{ compte('partiel') }} partiel(s)</span>
         <span class="etat manque">✕ {{ compte('manque') }} manquant(s)</span>
         <span v-if="manques.length" class="muted">· {{ aTraiter }} manque(s) non confirmé(s)</span>
         <span v-if="watts" class="muted">· puissance : {{ (watts / 1000).toLocaleString('fr-FR') }} kW</span>
         <span v-if="totalLocation" class="muted">· location : {{ totalLocation.toLocaleString('fr-FR') }} € HT</span>
       </div>
-      <RapprochementMateriel v-if="doc.etat.charge" :lignes="lignes" :cie="cie" :decisions="d.decisions || {}" :loueurs="loueurs" @changer="sauver" />
+      <RapprochementMateriel v-if="doc.etat.charge" :lignes="lignes" :cie="cie" :decisions="d.decisions || {}" :loueurs="loueurs" @changer="sauver" @accepter="accepter" @retirer="retirerEquivalent" />
       <p v-if="manques.length && !loueurs.length" class="small muted no-print">Pour choisir un loueur, créez sa fiche dans Répertoire → Compagnies et groupes, type « Loueur / prestataire ».</p>
     </div>
 
@@ -215,6 +229,7 @@ const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 .resume { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 8px 0 12px; font-size: 13.5px; font-weight: 600; }
 .etat.ok { color: #2e7d4f; }
 .etat.equiv { color: #2e6f9e; }
+.etat.propose { color: #b7791f; font-weight: 500; }
 .etat.partiel { color: #b7791f; }
 .etat.manque { color: var(--danger, #c0392b); }
 .location { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }

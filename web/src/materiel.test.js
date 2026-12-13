@@ -28,21 +28,23 @@ describe('besoins et rapprochement', () => {
     expect(b.find((x) => x.refId === 'mat_vp')).toMatchObject({ accueil: 0, cie: 1 })
     expect(b.find((x) => x.refId === 'mat_sm58').accueil).toBe(2)
   })
-  it('sur place, partiel, manquant, équivalent du même groupe', () => {
-    const l = rapprocher(
-      [{ refId: 'mat_pc1k', qte: 12 }, { refId: 'mat_dec-614', qte: 6 }, { refId: 'mat_vp', qte: 1 }, { refId: 'mat_sm58', qte: 2 }],
-      [{ refId: 'mat_pc1k', qte: 8 }, { refId: 'mat_dec-614', qte: 4 }, { refId: 'mat_dec-613', qte: 6 }, { refId: 'mat_sm58', qte: 4 }],
-      refs,
-    )
-    const par = Object.fromEntries(l.map((x) => [x.refId, x]))
+  const inv = [{ refId: 'mat_pc1k', qte: 8 }, { refId: 'mat_dec-614', qte: 4 }, { refId: 'mat_dec-613', qte: 6 }, { refId: 'mat_sm58', qte: 4 }]
+  const bes = [{ refId: 'mat_pc1k', qte: 12 }, { refId: 'mat_dec-614', qte: 6 }, { refId: 'mat_vp', qte: 1 }, { refId: 'mat_sm58', qte: 2 }]
+  it("sur place, partiel, manquant ; un équivalent est proposé, pas compté", () => {
+    const par = Object.fromEntries(rapprocher(bes, inv, refs).map((x) => [x.refId, x]))
     expect(par['mat_pc1k']).toMatchObject({ surPlace: 8, manque: 4, etat: 'partiel' })
-    expect(par['mat_dec-614']).toMatchObject({ surPlace: 4, manque: 0, etat: 'equiv', equivalents: [{ refId: 'mat_dec-613', qte: 2 }] })
+    expect(par['mat_dec-614']).toMatchObject({ surPlace: 4, manque: 2, etat: 'partiel', equivalents: [], propositions: [{ refId: 'mat_dec-613', qte: 2 }] })
     expect(par['mat_vp']).toMatchObject({ surPlace: 0, manque: 1, etat: 'manque' })
     expect(par['mat_sm58'].etat).toBe('ok')
   })
-  it("un équivalent n'est pas pris s'il sert déjà sa propre référence", () => {
+  it('équivalence acceptée : comptée', () => {
+    const acc = { 'mat_dec-614': [{ refId: 'mat_dec-613', qte: 2 }] }
+    const par = Object.fromEntries(rapprocher(bes, inv, refs, (id) => acc[id]).map((x) => [x.refId, x]))
+    expect(par['mat_dec-614']).toMatchObject({ manque: 0, etat: 'equiv', equivalents: [{ refId: 'mat_dec-613', qte: 2 }], propositions: [] })
+  })
+  it("un équivalent n'est pas proposé s'il sert déjà sa propre référence", () => {
     const l = rapprocher([{ refId: 'mat_dec-614', qte: 4 }, { refId: 'mat_dec-613', qte: 4 }], [{ refId: 'mat_dec-613', qte: 5 }], refs)
-    expect(l.map((x) => [x.refId, x.manque])).toEqual([['mat_dec-614', 3], ['mat_dec-613', 0]])
+    expect(l.map((x) => [x.refId, x.manque, x.propositions])).toEqual([['mat_dec-614', 4, [{ refId: 'mat_dec-613', qte: 1 }]], ['mat_dec-613', 0, []]])
   })
   it('puissance et listes de location', () => {
     expect(puissance([{ refId: 'mat_pc1k', qte: 10 }, { refId: 'mat_dec-2k', qte: 2 }], refs)).toBe(14000)

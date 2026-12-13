@@ -10,11 +10,11 @@ const props = defineProps({
   decisions: { type: Object, default: null },
   loueurs: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['changer'])
+const emit = defineEmits(['changer', 'accepter', 'retirer'])
 
 const triees = computed(() => trierParFamille(props.lignes, reference))
 const nouvelleFamille = (liste, i) => i === 0 || reference(liste[i].refId)?.famille !== reference(liste[i - 1].refId)?.famille
-const ETATS = { ok: ['✓', 'Sur place'], equiv: ['≈', 'Équivalent sur place'], partiel: ['⚠', 'Partiel'], manque: ['✕', 'Manquant'] }
+const ETATS = { ok: ['✓', 'Sur place'], equiv: ['≈', 'Équivalent accepté'], partiel: ['⚠', 'Partiel'], manque: ['✕', 'Manquant'] }
 // Décision de chaque ligne en manque : créée par le parent (decisionVide) avant l'affichage
 const dec = (refId) => props.decisions[refId]
 const colonnes = computed(() => (props.decisions ? 9 : 5))
@@ -37,7 +37,14 @@ const origines = (l) => (l.origines || []).filter((o) => !o.cie).map((o) => `${o
           <tr>
             <td class="mat">
               {{ reference(l.refId)?.nom || 'Référence supprimée' }}
-              <div v-for="e in l.equivalents" :key="e.refId" class="small equiv">≈ {{ e.qte }} × {{ reference(e.refId)?.nom }}</div>
+              <div v-for="e in l.equivalents" :key="e.refId" class="small equiv">
+                ≈ accepté : {{ e.qte }} × {{ reference(e.refId)?.nom }}
+                <button v-if="decisions" type="button" class="lien-btn no-print" @click="emit('retirer', l.refId, e.refId)">retirer</button>
+              </div>
+              <div v-for="p in l.propositions" :key="'p' + p.refId" class="small propose">
+                ≈ possible : {{ p.qte }} × {{ reference(p.refId)?.nom }} <span class="muted">— à valider entre régisseur·euses</span>
+                <button v-if="decisions" type="button" class="lien-btn no-print" @click="emit('accepter', l.refId, p)">accepter</button>
+              </div>
               <div v-if="origines(l)" class="small muted">{{ origines(l) }}</div>
             </td>
             <td class="n">{{ l.besoin }}</td>
@@ -86,6 +93,8 @@ const origines = (l) => (l.origines || []).filter((o) => !o.cie).map((o) => `${o
 .etat { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .etat.ok { color: #2e7d4f; }
 .etat.equiv { color: #2e6f9e; }
+.propose { color: #b7791f; }
+.lien-btn { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .etat.partiel { color: #b7791f; }
 .etat.manque { color: var(--danger, #c0392b); }
 .equiv { color: #2e6f9e; }
