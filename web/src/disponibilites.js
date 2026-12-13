@@ -203,6 +203,13 @@ export function affectationsPersonne(sources, pid, du, au) {
   }
   return [...m.values()].sort((a, b) => a.debut.localeCompare(b.debut))
 }
+// Affectations à confirmer pour une demande : seulement les postes tenus aux dates et dans les
+// fonctions qui ont été proposées à la personne (pas ses autres dates sur la période)
+export function affectationsDeLaDemande(sources, d, x) {
+  const l = affectationsPersonne(sources, x.pid, d.du, d.au)
+  if (x.postes?.length) return l.filter((a) => x.postes.some((p) => p.jour === a.jour && p.fonction === a.fonction))
+  return l.filter((a) => (x.dates || []).some((j) => j.jour === a.jour)) // demandes d'avant la 1.54.2
+}
 // Empreinte des affectations confirmées : si elle change, la confirmation est à renvoyer
 export const empreinteAffectations = (l) => l.map((x) => `${x.cle}|${x.debut}|${x.fin}`).join(';')
 export function texteConfirmation({ prenom, affectations, nomLieu = () => '', identite = {} }) {

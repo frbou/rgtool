@@ -10,7 +10,7 @@ import { nouvelId } from '../collection.js'
 import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, lienFragile, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
 import {
   demandesDispo, besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, horairesPoste, etatDispo, resumeReponse, messageParDefaut,
-  texteMail, sujetMail, contenuPage, affectationsPersonne, empreinteAffectations, ciblesAffectation, texteConfirmation, sujetConfirmation, periodeParDefaut, releverReponsesDispo, fmtPeriode,
+  texteMail, sujetMail, contenuPage, affectationsPersonne, affectationsDeLaDemande, empreinteAffectations, ciblesAffectation, texteConfirmation, sujetConfirmation, periodeParDefaut, releverReponsesDispo, fmtPeriode,
 } from '../disponibilites.js'
 
 // RH → Disponibilités : demander leurs disponibilités aux intermittent·es dont le métier
@@ -240,7 +240,7 @@ function marquerEnvoye(x) {
 
 // --- Confirmation aux personnes affectées (période de la demande) ---
 const nomLieu = (id) => (id ? lieux.trouver(id)?.nom || '' : '')
-const affectations = (d, x) => affectationsPersonne(agregePlanning.sources, x.pid, d.du, d.au)
+const affectations = (d, x) => affectationsDeLaDemande(agregePlanning.sources, d, x)
 // '' (rien d'affecté) | 'a-envoyer' | 'a-renvoyer' (affectations changées depuis) | 'envoyee'
 function etatConfirmation(d, x) {
   const l = affectations(d, x)

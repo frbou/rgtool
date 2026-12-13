@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
-const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation, ciblesAffectation } = await import('./disponibilites.js')
+const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail, affectationsPersonne, empreinteAffectations, texteConfirmation, ciblesAffectation, affectationsDeLaDemande } = await import('./disponibilites.js')
 const { candidats } = await import('./postes.js')
 const { personnes } = await import('./annuaire.js')
 
@@ -161,4 +161,15 @@ describe('affecter sur toute la plage', () => {
     s[0].doc.items[1].postes[0].personneId = 'autre'
     expect(ciblesAffectation(s, x([p30], { '2026-12-30': 'oui' }))).toEqual([])
   })
+})
+
+it('confirmation : seulement les dates et fonctions proposées dans la demande', () => {
+  const src = [{ cle: 'p', nom: 'P', statut: 'Confirmé', doc: { items: [
+    evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [{ id: '1', fonction: 'Régie son', personneId: 'sacha' }]),
+    evt('b', '2026-12-29T22:00', '2026-12-29T22:30', [{ id: '2', fonction: 'Régie son', personneId: 'sacha' }]), // proposé en Machiniste
+    evt('c', '2027-01-01T13:00', '2027-01-01T23:00', [{ id: '3', fonction: 'Régie son', personneId: 'sacha' }]), // non proposé
+  ] } }]
+  const d = { du: '2026-12-14', au: '2027-01-10' }
+  const x = { pid: 'sacha', postes: [{ jour: '2026-12-29', fonction: 'Machiniste' }, { jour: '2026-12-30', fonction: 'Régie son' }] }
+  expect(affectationsDeLaDemande(src, d, x).map((a) => a.jour)).toEqual(['2026-12-30'])
 })
