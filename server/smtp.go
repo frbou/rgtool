@@ -14,7 +14,10 @@ import (
 	"net/http"
 	"net/mail"
 	"net/smtp"
+	"net/url"
 	"os"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -175,6 +178,25 @@ func envoyerEmails(r smtpReglages, msgs []emailSortant) ([]resultatEnvoi, error)
 	return res, nil
 }
 
+// Sans SMTP : message ouvert dans l'app de messagerie par défaut du système (Outlook, Mail,
+// Thunderbird…) par un lien mailto:, ouvert par le système plutôt que par le navigateur.
+func lienMailto(m emailSortant) string {
+	esc := func(t string) string { return strings.ReplaceAll(url.QueryEscape(t), "+", "%20") }
+	corps := strings.ReplaceAll(strings.ReplaceAll(m.Corps, "\r\n", "\n"), "\n", "\r\n")
+	return "mailto:" + strings.ReplaceAll(esc(m.A), "%40", "@") + "?subject=" + esc(m.Sujet) + "&body=" + esc(corps)
+}
+
+func ouvrirLien(u string) error {
+	switch runtime.GOOS {
+	case "darwin":
+		return exec.Command("open", u).Run()
+	case "windows":
+		return exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Run()
+	default:
+		return exec.Command("xdg-open", u).Run()
+	}
+}
+
 func (a *API) routesSMTP(mux *http.ServeMux) {
 	// Réglages sans le mot de passe
 	mux.HandleFunc("GET /api/smtp", func(w http.ResponseWriter, r *http.Request) {
@@ -214,6 +236,19 @@ func (a *API) routesSMTP(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/smtp", func(w http.ResponseWriter, r *http.Request) {
 		if err := os.Remove(a.store.path(smtpFichier)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	// POST /api/ouvrir-email {a, sujet, corps} : ouvre le message dans la messagerie par défaut
+	mux.HandleFunc("POST /api/ouvrir-email", func(w http.ResponseWriter, r *http.Request) {
+		var m emailSortant
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&m); err != nil || (m.A != "" && !adresseValide(m.A)) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Adresse e-mail invalide"})
+			return
+		}
+		if err := ouvrirLien(lienMailto(m)); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erreur": "Aucune messagerie ne s'est ouverte : choisissez une app de messagerie par défaut (Mac : Mail → Réglages → Général ; Windows : Paramètres → Applications par défaut), ou utilisez « Copier »"})
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

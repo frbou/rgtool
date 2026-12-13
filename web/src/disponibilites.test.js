@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
-const { besoinsPeriode, profilsCorrespondants, datesPour, etatDispo, resumeReponse, texteMail } = await import('./disponibilites.js')
+const { besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, etatDispo, resumeReponse, texteMail } = await import('./disponibilites.js')
 const { candidats } = await import('./postes.js')
 const { personnes } = await import('./annuaire.js')
 
@@ -30,12 +30,20 @@ describe('besoins et profils', () => {
   it('intermittent·es au métier correspondant, dates où ils sont libres, permanents exclus', () => {
     const p = profilsCorrespondants([lea, tom, sam], b, sources)
     expect(p.map((x) => x.p.id)).toEqual(['lea', 'tom'])
-    const dl = p.find((x) => x.p.id === 'lea').dates
-    expect(dl.map((j) => j.jour)).toEqual(['2027-03-02']) // le 3 : déjà convoquée sur Projet B
-    expect(dl[0].lignes[0]).toMatch(/^2 × Régie lumière · Montage 9 h–18 h · Projet A/)
+    const pl = p.find((x) => x.p.id === 'lea').postes
+    expect(pl.map((y) => y.jour)).toEqual(['2027-03-02']) // le 3 : déjà convoquée sur Projet B
+    expect(datesDepuisPostes(pl)).toEqual([{ jour: '2027-03-02', lignes: ['Régie lumière · 9 h – 18 h'] }])
   })
-  it('ajout à la main avec d’autres fonctions', () => {
-    expect(datesPour('sam', ['Régie lumière', 'Machiniste'], b, sources).map((j) => j.lignes.length)).toEqual([2, 1])
+  it('ajout à la main avec d’autres fonctions : un poste par jour et fonction', () => {
+    expect(postesPour('sam', ['Régie lumière', 'Machiniste'], b, sources).map((y) => `${y.jour} ${y.fonction}`)).toEqual(['2027-03-02 Machiniste', '2027-03-02 Régie lumière', '2027-03-03 Régie lumière'])
+  })
+  it('plusieurs événements le même jour : début du premier, fin du dernier', () => {
+    const src = [{ cle: 'p', nom: 'P', statut: 'En cours', doc: { items: [
+      evt('m', '2027-03-02T09:00', '2027-03-02T13:00', [libre('1', 'Machiniste')]),
+      evt('d', '2027-03-02T22:30', '2027-03-03T01:30', [libre('2', 'Machiniste')]),
+    ] } }]
+    const pl = postesPour('tom', ['Machiniste'], besoinsPeriode(src, '2027-03-01', '2027-03-05'), src)
+    expect(datesDepuisPostes(pl)[0].lignes).toEqual(['Machiniste · 9 h – 1 h 30 (+1)'])
   })
 })
 

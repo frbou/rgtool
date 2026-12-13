@@ -130,3 +130,11 @@ func TestAdresseValide(t *testing.T) {
 		}
 	}
 }
+
+func TestLienMailto(t *testing.T) {
+	u := lienMailto(emailSortant{A: "lea@exemple.fr", Sujet: "Dispos & co", Corps: "Bonjour Léa,\nLien : https://x/?d=1#k=2+3"})
+	attendu := "mailto:lea@exemple.fr?subject=Dispos%20%26%20co&body=Bonjour%20L%C3%A9a%2C%0D%0ALien%20%3A%20https%3A%2F%2Fx%2F%3Fd%3D1%23k%3D2%2B3"
+	if u != attendu {
+		t.Errorf("\n%s\n%s", u, attendu)
+	}
+}

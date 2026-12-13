@@ -9,7 +9,7 @@ import { affecter, candidats } from '../postes.js'
 import { nouvelId } from '../collection.js'
 import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
 import {
-  demandesDispo, besoinsPeriode, profilsCorrespondants, datesPour, etatDispo, resumeReponse, messageParDefaut,
+  demandesDispo, besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, horairesPoste, etatDispo, resumeReponse, messageParDefaut,
   texteMail, sujetMail, contenuPage, periodeParDefaut, releverReponsesDispo, fmtPeriode,
 } from '../disponibilites.js'
 
@@ -40,7 +40,6 @@ watch(
 const smtpPret = computed(() => smtp.pret) // envoi réglé dans Paramètres → Envoi des e-mails
 const serveurAncien = computed(() => relais.versionServeur && relais.versionServeur < VERSION_SERVEUR)
 const identite = computed(() => state.config?.identite || {})
-const nomLieu = (id) => (id ? lieux.trouver(id)?.nom || '' : '')
 const nom = (pid) => nomComplet(personnes.trouver(pid)) || 'Fiche supprimée'
 const prenom = (pid) => personnes.trouver(pid)?.prenom || ''
 const fmtJour = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
@@ -60,9 +59,10 @@ const resumeBesoins = computed(() => {
   }
   return [...m.values()].sort((a, b) => b.postes - a.postes)
 })
-const proposes = computed(() => (pret.value ? profilsCorrespondants(personnes.etat.doc.items, besoins.value, agregePlanning.sources, { nomLieu }) : []))
+const proposes = computed(() => (pret.value ? profilsCorrespondants(personnes.etat.doc.items, besoins.value, agregePlanning.sources) : []))
 const ajoutes = ref([]) // pid ajoutés à la main
 const coches = ref(new Map()) // choix manuels (pid → coché) ; par défaut : coché sauf si déjà sollicité·e
+const retires = ref(new Set()) // postes non proposés : 'pid|jour|fonction|projet'
 const fonctionsBesoin = computed(() => resumeBesoins.value.map((x) => x.fonction))
 const selection = computed(() => {
   const l = proposes.value.map((x) => ({ ...x, auto: true }))
@@ -72,14 +72,25 @@ const selection = computed(() => {
     if (!p) continue
     const siens = (p.metiers || []).filter((m) => fonctionsBesoin.value.includes(m))
     const fonctions = siens.length ? siens : fonctionsBesoin.value // pas de métier correspondant : toutes les dates
-    l.push({ p, fonctions, dates: datesPour(pid, fonctions, besoins.value, agregePlanning.sources, { nomLieu }), auto: false })
+    l.push({ p, fonctions, postes: postesPour(pid, fonctions, besoins.value, agregePlanning.sources), auto: false })
+  }
+  // Postes cochés de chaque personne → dates de l'e-mail et de la page
+  for (const x of l) {
+    x.choisis = x.postes.filter((y) => !retires.value.has(x.p.id + '|' + y.cle))
+    x.dates = datesDepuisPostes(x.choisis)
   }
   // Déjà sollicité·e pour toutes ces dates (demande ouverte ou réponse) : décoché par défaut
-  for (const x of l) x.deja = x.dates.length > 0 && x.dates.every((j) => etatDispo(demandesDispo.etat.doc.items, x.p.id, j.jour) !== null)
+  for (const x of l) x.deja = x.postes.length > 0 && x.postes.every((y) => etatDispo(demandesDispo.etat.doc.items, x.p.id, y.jour) !== null)
   return l
 })
-const estCoche = (x) => x.dates.length > 0 && (coches.value.has(x.p.id) ? coches.value.get(x.p.id) : !x.deja)
+const estCoche = (x) => x.choisis.length > 0 && (coches.value.has(x.p.id) ? coches.value.get(x.p.id) : !x.deja)
 const choisis = computed(() => selection.value.filter(estCoche))
+function basculerPoste(x, y) {
+  const k = x.p.id + '|' + y.cle
+  const s = new Set(retires.value)
+  s.has(k) ? s.delete(k) : s.add(k)
+  retires.value = s
+}
 function basculer(x) {
   const m = new Map(coches.value)
   m.set(x.p.id, !estCoche(x))
@@ -107,7 +118,10 @@ async function creerDemande(mode) {
   try {
     const d = {
       id: nouvelId('dsp'), cree: new Date().toISOString(), du: f.du, au: f.au, limite: f.limite, message: f.message.trim(), close: false,
-      personnes: choisis.value.map((x) => ({ pid: x.p.id, lien: nouveauLienDispo(), dates: x.dates, envoye: '', reponse: null, rev: '' })),
+      personnes: choisis.value.map((x) => ({
+        pid: x.p.id, lien: nouveauLienDispo(), dates: x.dates, envoye: '', reponse: null, rev: '',
+        postes: x.choisis.map(({ jour, fonction, projet, debut, fin }) => ({ jour, fonction, projet, debut, fin })),
+      })),
     }
     // Pages de réponse sur le serveur (chiffrées), ouvertes jusqu'à la fin de la période
     for (const x of d.personnes) await publierDemandeDispo(x.lien, contenuPage({ demande: d, personne: x, identite: identite.value }), d.au)
@@ -115,7 +129,10 @@ async function creerDemande(mode) {
     await demandesDispo.sauver()
     ajoutes.value = []
     coches.value = new Map()
-    if (mode === 'envoyer') await envoyerMails(d, d.personnes.filter((x) => personnes.trouver(x.pid)?.email))
+    retires.value = new Set()
+    const avecEmail = d.personnes.filter((x) => personnes.trouver(x.pid)?.email)
+    if (mode === 'envoyer') await envoyerMails(d, avecEmail)
+    else if (mode === 'ouvrir') await ouvrirTous(d, avecEmail)
     else toast('Demande créée : envoyez chaque lien ci-dessous (✉︎, SMS ou Lien à copier)', 'ok')
   } catch (e) {
     toast(e.message, 'erreur')
@@ -152,10 +169,33 @@ async function envoyerMails(d, liste) {
   if (sans) toast(`${sans} personne(s) sans e-mail : envoyez leur lien par SMS ou copiez-le`)
   if (erreurs.length) toast(erreurs[0], 'erreur')
 }
-// Hors Mac, ou un par un : messagerie par défaut, SMS, copie du lien
-function mailto(d, x) {
+// Sans SMTP : message ouvert dans la messagerie par défaut (Outlook, Mail…) par le système
+async function mailto(d, x) {
+  try {
+    await api.ouvrirEmail(message(d, x))
+    marquerEnvoye(x)
+  } catch (e) {
+    toast(e.message, 'erreur')
+  }
+}
+async function ouvrirTous(d, liste) {
+  if (!liste.length) return toast("Personne n'a d'adresse e-mail : envoyez les liens par SMS ou copiez-les", 'erreur')
+  for (const x of liste) {
+    try {
+      await api.ouvrirEmail(message(d, x))
+      marquerEnvoye(x)
+    } catch (e) {
+      return toast(e.message, 'erreur')
+    }
+    await new Promise((r) => setTimeout(r, 600)) // laisser la messagerie ouvrir chaque fenêtre
+  }
+  toast(`${liste.length} message(s) ouverts dans votre messagerie : vérifiez-les et envoyez-les`, 'ok')
+}
+// Messagerie en ligne : destinataire, objet et texte à coller
+async function copierMessage(d, x) {
   const m = message(d, x)
-  window.location.href = `mailto:${encodeURIComponent(m.a)}?subject=${encodeURIComponent(m.sujet)}&body=${encodeURIComponent(m.corps)}`
+  await navigator.clipboard.writeText(`À : ${m.a}\nObjet : ${m.sujet}\n\n${m.corps}`)
+  toast('Message copié (destinataire, objet, texte)', 'ok')
   marquerEnvoye(x)
 }
 function sms(d, x) {
@@ -278,14 +318,19 @@ async function affecterDispo(b, pid) {
         <table class="liste personnes">
           <tbody>
             <tr v-for="x in selection" :key="x.p.id" :class="{ exclu: !estCoche(x) }">
-              <td class="case"><input type="checkbox" :checked="estCoche(x)" :disabled="!x.dates.length" @change="basculer(x)" /></td>
+              <td class="case"><input type="checkbox" :checked="estCoche(x)" :disabled="!x.choisis.length" @change="basculer(x)" /></td>
               <td>
                 <b>{{ nomComplet(x.p) }}</b>
                 <span v-if="!x.auto" class="small muted"> (ajouté·e)</span>
                 <span v-if="x.deja" class="small muted"> · déjà sollicité·e</span>
                 <div class="small muted">{{ x.fonctions.join(', ') }}</div>
               </td>
-              <td class="small">{{ x.dates.length ? x.dates.map((j) => fmtJour(j.jour)).join(', ') : 'déjà prise sur ces horaires' }}</td>
+              <td class="postes-proposes">
+                <button v-for="y in x.postes" :key="y.cle" type="button" class="puce-poste" :class="{ choisi: !retires.has(x.p.id + '|' + y.cle) }" :title="`${y.projet} — cliquer pour ${retires.has(x.p.id + '|' + y.cle) ? 'proposer' : 'ne pas proposer'} ce poste`" @click="basculerPoste(x, y)">
+                  {{ fmtJour(y.jour) }} · {{ y.fonction }} {{ horairesPoste(y) }}
+                </button>
+                <span v-if="!x.postes.length" class="small muted">déjà prise sur ces horaires</span>
+              </td>
               <td class="small">
                 <span v-if="x.p.email">{{ x.p.email }}</span>
                 <span v-else class="alerte-txt">pas d'e-mail : lien par SMS ou à copier</span>
@@ -307,13 +352,14 @@ async function affecterDispo(b, pid) {
         </details>
         <div class="actions-envoi">
           <button v-if="smtpPret" class="btn primaire" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('envoyer')">✉︎ Envoyer les e-mails ({{ choisis.length }})</button>
-          <button class="btn" :class="{ primaire: !smtpPret }" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('liens')">Créer les liens{{ smtpPret ? ' sans envoyer' : ` (${choisis.length})` }}</button>
+          <button v-if="!smtpPret" class="btn primaire" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('ouvrir')">✉︎ Ouvrir les e-mails dans ma messagerie ({{ choisis.length }})</button>
+          <button class="btn" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('liens')">Créer les liens sans envoyer</button>
           <span v-if="envoiEnCours" class="small muted">Envoi en cours…</span>
         </div>
         <p class="small muted">
           Chaque personne reçoit un lien personnel vers une page où elle répond « disponible / pas disponible » pour chaque date. Page et réponses sont chiffrées : votre hébergement ne voit ni les dates ni les noms.
           <template v-if="smtpPret"> Les e-mails partent de {{ smtp.reglages.expediteur }}.</template>
-          <template v-else> Pour envoyer tous les e-mails en un clic, réglez <router-link to="/parametres#emails">Paramètres → Envoi des e-mails</router-link> ; sinon, après « Créer les liens », ✉︎ ouvre votre messagerie pour chaque personne.</template>
+          <template v-else> Chaque message s'ouvre, déjà rempli, dans votre messagerie (Outlook, Mail…) : vérifiez-le et envoyez-le. Pour tout envoyer en un clic sans ouvrir les messages, réglez <router-link to="/parametres#emails">Paramètres → Envoi des e-mails</router-link>.</template>
         </p>
       </template>
     </section>
@@ -378,6 +424,7 @@ async function affecterDispo(b, pid) {
                 <td v-if="!d.close" class="actions nowrap">
                   <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="Ouvrir dans ma messagerie" @click="mailto(d, x)">✉︎</button>
                   <button v-if="smtpPret && personnes.trouver(x.pid)?.email" class="btn discret mini" :title="x.envoye ? 'Renvoyer l\'e-mail' : 'Envoyer l\'e-mail'" @click="envoyerMails(d, [x])">{{ x.envoye ? 'Renvoyer' : 'Envoyer' }}</button>
+                  <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="Copier destinataire, objet et texte (messagerie en ligne)" @click="copierMessage(d, x)">Copier</button>
                   <button v-if="personnes.trouver(x.pid)?.telephone" class="btn discret mini" title="SMS" @click="sms(d, x)">SMS</button>
                   <button class="btn discret mini" title="Copier le lien" @click="copier(x)">Lien</button>
                 </td>
@@ -406,6 +453,9 @@ async function affecterDispo(b, pid) {
 .personnes td { vertical-align: top; }
 .personnes td.case { width: 28px; }
 .personnes td.case input { width: auto; }
+.postes-proposes { display: flex; flex-wrap: wrap; gap: 5px; }
+.puce-poste { border: 1px dashed var(--line); background: transparent; color: var(--muted); border-radius: 99px; padding: 2px 9px; font: inherit; font-size: 12px; cursor: pointer; text-decoration: line-through; }
+.puce-poste.choisi { border-style: solid; background: var(--soft); color: var(--ink); text-decoration: none; }
 tr.exclu { opacity: 0.5; }
 .alerte-txt { color: var(--warn); }
 .ajout-personne { margin: 10px 0; max-width: 460px; }

@@ -57,6 +57,7 @@ export const api = {
   saveSmtp: (r) => call('PUT', '/smtp', r),
   supprimerSmtp: () => call('DELETE', '/smtp'),
   envoyerEmails: (messages) => call('POST', '/emails', { messages }),
+  ouvrirEmail: (m) => call('POST', '/ouvrir-email', m),
 
   // Nextcloud : partage des documents avec les régisseurs
   nextcloud: () => call('GET', '/nextcloud'),

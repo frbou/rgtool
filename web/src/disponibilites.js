@@ -48,38 +48,49 @@ function occupee(sources, pid, e) {
   return false
 }
 
-// Dates à proposer à une personne : besoins d'une des fonctions données, horaires où elle est libre.
-// → [{ jour, lignes: ['Régie lumière · Montage 09:00–18:00 · Projet — Lieu'] }]
-export function datesPour(pid, fonctions, besoins, sources, { nomLieu = () => '' } = {}) {
-  const parJour = new Map()
-  const vus = new Set()
+// Postes à proposer à une personne : un par jour, fonction et projet (début = premier
+// événement, fin = dernier), sur les événements où elle est libre.
+// → [{ cle, jour, fonction, projet, debut, fin }] triés par date
+export function postesPour(pid, fonctions, besoins, sources) {
+  const m = new Map()
+  const libre = new Map()
   for (const b of besoins) {
     if (!fonctions.includes(b.fonction) || (b.e.convoques || []).includes(pid)) continue
-    const cle = b.e.id + '|' + b.fonction
-    if (vus.has(cle) || occupee(sources, pid, b.e)) continue
-    vus.add(cle)
-    const n = besoins.filter((x) => x.e.id === b.e.id && x.fonction === b.fonction).length
-    const lieu = nomLieu(b.e.lieuId)
-    const ligne = `${n > 1 ? n + ' × ' : ''}${b.fonction} · ${b.e.titre || b.e.type} ${fmtHeureCourt(b.e.debut)}–${fmtFinCourt(b.e.debut, b.e.fin)} · ${b.s.nom}${lieu ? ' — ' + lieu : ''}`
-    if (!parJour.has(b.jour)) parJour.set(b.jour, [])
-    parJour.get(b.jour).push(ligne)
+    if (!libre.has(b.e.id)) libre.set(b.e.id, !occupee(sources, pid, b.e))
+    if (!libre.get(b.e.id)) continue
+    const cle = `${b.jour}|${b.fonction}|${b.s.cle}`
+    const x = m.get(cle) || { cle, jour: b.jour, fonction: b.fonction, projet: b.s.nom, debut: b.e.debut, fin: b.e.fin }
+    if (b.e.debut < x.debut) x.debut = b.e.debut
+    if (b.e.fin > x.fin) x.fin = b.e.fin
+    m.set(cle, x)
+  }
+  return [...m.values()].sort((a, b) => a.debut.localeCompare(b.debut) || a.fonction.localeCompare(b.fonction, 'fr'))
+}
+export const horairesPoste = (x) => `${fmtHeureCourt(x.debut)} – ${fmtFinCourt(x.debut, x.fin)}`
+// Dates affichées dans l'e-mail et la page : date, poste, heure de début et de fin (rien d'autre)
+// → [{ jour, lignes: ['Machiniste · 9 h – 1 h 30 (+1)'] }]
+export function datesDepuisPostes(postes) {
+  const parJour = new Map()
+  for (const x of [...postes].sort((a, b) => a.debut.localeCompare(b.debut))) {
+    if (!parJour.has(x.jour)) parJour.set(x.jour, [])
+    parJour.get(x.jour).push(`${x.fonction} · ${horairesPoste(x)}`)
   }
   return [...parJour].sort((a, b) => a[0].localeCompare(b[0])).map(([jour, lignes]) => ({ jour, lignes }))
 }
 
-// Intermittent·es dont un métier correspond à un poste libre de la période, avec leurs dates
-// → [{ p, fonctions, dates }] (personnes sans date libre écartées), par nombre de dates décroissant
-export function profilsCorrespondants(personnesListe, besoins, sources, options) {
+// Intermittent·es dont un métier correspond à un poste libre de la période, avec leurs postes
+// → [{ p, fonctions, postes }] (personnes sans poste libre écartées), par nombre de postes décroissant
+export function profilsCorrespondants(personnesListe, besoins, sources) {
   const fonctionsBesoin = new Set(besoins.map((b) => b.fonction))
   const out = []
   for (const p of personnesListe) {
     if (!estIntermittent(p)) continue
     const fonctions = (p.metiers || []).filter((m) => fonctionsBesoin.has(m))
     if (!fonctions.length) continue
-    const dates = datesPour(p.id, fonctions, besoins, sources, options)
-    if (dates.length) out.push({ p, fonctions, dates })
+    const postes = postesPour(p.id, fonctions, besoins, sources)
+    if (postes.length) out.push({ p, fonctions, postes })
   }
-  return out.sort((a, b) => b.dates.length - a.dates.length)
+  return out.sort((a, b) => b.postes.length - a.postes.length)
 }
 
 // Réponse d'une personne pour un jour, d'après la demande la plus récente qui le contient :
