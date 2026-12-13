@@ -37,6 +37,23 @@ describe('besoins et profils', () => {
   it('ajout à la main avec d’autres fonctions : un poste par jour et fonction', () => {
     expect(postesPour('sam', ['Régie lumière', 'Machiniste'], b, sources).map((y) => `${y.jour} ${y.fonction}`)).toEqual(['2027-03-02 Machiniste', '2027-03-02 Régie lumière', '2027-03-03 Régie lumière'])
   })
+  it('besoin variable dans la journée : 2 régisseurs son l’après-midi, 1 le soir → deux postes', () => {
+    const src = [{ cle: 'p', nom: 'P', statut: 'En cours', doc: { items: [
+      evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [libre('1', 'Régie son'), libre('2', 'Régie son')]),
+      evt('s', '2026-12-30T21:15', '2026-12-30T22:30', [libre('3', 'Régie son')]),
+    ] } }]
+    const pl = postesPour('tom', ['Régie son'], besoinsPeriode(src, '2026-12-30', '2026-12-30'), src)
+    expect(pl.map((y) => [y.debut.slice(11), y.fin.slice(11), y.nb])).toEqual([['14:00', '22:30', 1], ['14:00', '16:00', 1]])
+    expect(datesDepuisPostes([pl[1]])[0].lignes).toEqual(['Régie son · 14 h – 16 h'])
+  })
+  it('même besoin toute la journée : un seul poste « 2 × »', () => {
+    const src = [{ cle: 'p', nom: 'P', statut: 'En cours', doc: { items: [
+      evt('a', '2026-12-30T14:00', '2026-12-30T16:00', [libre('1', 'Régie son'), libre('2', 'Régie son')]),
+      evt('s', '2026-12-30T21:00', '2026-12-30T23:00', [libre('3', 'Régie son'), libre('4', 'Régie son')]),
+    ] } }]
+    const pl = postesPour('tom', ['Régie son'], besoinsPeriode(src, '2026-12-30', '2026-12-30'), src)
+    expect(pl.map((y) => [y.debut.slice(11), y.fin.slice(11), y.nb])).toEqual([['14:00', '23:00', 2]])
+  })
   it('plusieurs événements le même jour : début du premier, fin du dernier', () => {
     const src = [{ cle: 'p', nom: 'P', statut: 'En cours', doc: { items: [
       evt('m', '2027-03-02T09:00', '2027-03-02T13:00', [libre('1', 'Machiniste')]),

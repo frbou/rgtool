@@ -48,23 +48,40 @@ function occupee(sources, pid, e) {
   return false
 }
 
-// Postes à proposer à une personne : un par jour, fonction et projet (début = premier
-// événement, fin = dernier), sur les événements où elle est libre.
-// → [{ cle, jour, fonction, projet, debut, fin }] triés par date
+// Postes à proposer à une personne, par jour, fonction et projet, sur les événements où elle est libre.
+// Le besoin peut varier dans la journée (2 régisseurs son l'après-midi, 1 le soir) : un poste
+// par « niveau » — le 1er couvre tous les événements qui demandent au moins 1 personne, le 2e
+// ceux qui en demandent au moins 2… —, du début du premier à la fin du dernier événement concerné.
+// Niveaux aux mêmes horaires regroupés (nb).
+// → [{ cle, jour, fonction, projet, debut, fin, nb }] triés par date
 export function postesPour(pid, fonctions, besoins, sources) {
-  const m = new Map()
+  const groupes = new Map() // jour|fonction|projet → Map(événement → { e, n })
   const libre = new Map()
   for (const b of besoins) {
     if (!fonctions.includes(b.fonction) || (b.e.convoques || []).includes(pid)) continue
     if (!libre.has(b.e.id)) libre.set(b.e.id, !occupee(sources, pid, b.e))
     if (!libre.get(b.e.id)) continue
-    const cle = `${b.jour}|${b.fonction}|${b.s.cle}`
-    const x = m.get(cle) || { cle, jour: b.jour, fonction: b.fonction, projet: b.s.nom, debut: b.e.debut, fin: b.e.fin }
-    if (b.e.debut < x.debut) x.debut = b.e.debut
-    if (b.e.fin > x.fin) x.fin = b.e.fin
-    m.set(cle, x)
+    const base = `${b.jour}|${b.fonction}|${b.s.cle}`
+    if (!groupes.has(base)) groupes.set(base, { b, evts: new Map() })
+    const g = groupes.get(base).evts
+    g.set(b.e.id, { e: b.e, n: (g.get(b.e.id)?.n || 0) + 1 })
   }
-  return [...m.values()].sort((a, b) => a.debut.localeCompare(b.debut) || a.fonction.localeCompare(b.fonction, 'fr'))
+  const out = []
+  for (const [base, { b, evts }] of groupes) {
+    const l = [...evts.values()]
+    const max = Math.max(...l.map((x) => x.n))
+    const niveaux = new Map()
+    for (let k = 1; k <= max; k++) {
+      const c = l.filter((x) => x.n >= k)
+      const debut = c.map((x) => x.e.debut).sort()[0]
+      const fin = c.map((x) => x.e.fin).sort().at(-1)
+      const cle = `${base}|${debut}|${fin}`
+      if (niveaux.has(cle)) niveaux.get(cle).nb++
+      else niveaux.set(cle, { cle, jour: b.jour, fonction: b.fonction, projet: b.s.nom, debut, fin, nb: 1 })
+    }
+    out.push(...niveaux.values())
+  }
+  return out.sort((a, b) => a.debut.localeCompare(b.debut) || b.fin.localeCompare(a.fin) || a.fonction.localeCompare(b.fonction, 'fr'))
 }
 export const horairesPoste = (x) => `${fmtHeureCourt(x.debut)} – ${fmtFinCourt(x.debut, x.fin)}`
 // Dates affichées dans l'e-mail et la page : date, poste, heure de début et de fin (rien d'autre)

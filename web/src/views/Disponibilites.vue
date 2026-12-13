@@ -350,7 +350,7 @@ async function affecterDispo(b, pid) {
               </td>
               <td class="postes-proposes">
                 <button v-for="y in x.postes" :key="y.cle" type="button" class="puce-poste" :class="{ choisi: !retires.has(x.p.id + '|' + y.cle) }" :title="`${y.projet} — cliquer pour ${retires.has(x.p.id + '|' + y.cle) ? 'proposer' : 'ne pas proposer'} ce poste`" @click="basculerPoste(x, y)">
-                  {{ fmtJour(y.jour) }} · {{ y.fonction }} {{ horairesPoste(y) }}
+                  {{ fmtJour(y.jour) }} · {{ y.nb > 1 ? y.nb + ' × ' : '' }}{{ y.fonction }} {{ horairesPoste(y) }}
                 </button>
                 <span v-if="!x.postes.length" class="small muted">déjà prise sur ces horaires</span>
               </td>
