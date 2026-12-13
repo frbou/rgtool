@@ -51,6 +51,16 @@ const clicAilleurs = (e) => { if (menuPlus.value && !menuPlus.value.contains(e.t
 onMounted(() => document.addEventListener('click', clicAilleurs))
 onUnmounted(() => document.removeEventListener('click', clicAilleurs))
 const ongletActif = computed(() => ONGLETS.find((o) => o.id === props.onglet) || ONGLETS[0])
+// Une seule ligne : le groupe de l'onglet actif est déplié, les autres sont repliés sur leur nom
+// (clic → dernier onglet ouvert de ce groupe, localStorage rg-onglets-groupes)
+const derniers = ref({})
+try { derniers.value = JSON.parse(localStorage.getItem('rg-onglets-groupes') || '{}') } catch {}
+watch(ongletActif, (o) => {
+  derniers.value = { ...derniers.value, [o.groupe]: o.id }
+  try { localStorage.setItem('rg-onglets-groupes', JSON.stringify(derniers.value)) } catch {}
+}, { immediate: true })
+const lienOnglet = (oid) => `/projets/${props.id}/${oid === 'infos' ? '' : oid}`
+const lienGroupe = (g) => lienOnglet(g.onglets.some((o) => o.id === derniers.value[g.nom]) ? derniers.value[g.nom] : g.onglets[0].id)
 
 const projet = ref(null) // version enregistrée
 const f = ref(null) // version en cours d'édition
@@ -264,19 +274,24 @@ onUnmounted(() => {
     <AvancementProjet v-if="projet.statut !== 'Archivé' && projet.statut !== 'Terminé'" :projet="projet" />
 
     <nav class="onglets no-print">
-      <div v-for="g in GROUPES" :key="g.nom" class="groupe">
-        <span class="groupe-nom">{{ g.nom }}</span>
-        <div class="groupe-onglets">
+      <template v-for="g in GROUPES" :key="g.nom">
+        <div v-if="g.nom === ongletActif.groupe" class="groupe ouvert">
+          <span class="groupe-nom">{{ g.nom }}</span>
           <router-link
             v-for="o in g.onglets"
             :key="o.id"
-            :to="`/projets/${id}/${o.id === 'infos' ? '' : o.id}`"
+            :to="lienOnglet(o.id)"
             class="onglet"
             :title="o.titre"
             :class="{ actif: ongletActif.id === o.id, futur: o.phase }"
           >{{ o.label }}<span v-if="o.id === 'taches' && nbTachesOuvertes" class="compte">{{ nbTachesOuvertes }}</span><span v-if="o.id === 'affectations' && nbPostesLibres" class="compte attention" title="Postes à pourvoir">{{ nbPostesLibres }}</span></router-link>
         </div>
-      </div>
+        <router-link v-else :to="lienGroupe(g)" class="groupe replie" :title="g.onglets.map((o) => o.label).join(', ')">
+          {{ g.nom }} <span class="chevron">▸</span>
+          <span v-if="g.onglets.some((o) => o.id === 'taches') && nbTachesOuvertes" class="compte">{{ nbTachesOuvertes }}</span>
+          <span v-if="g.onglets.some((o) => o.id === 'affectations') && nbPostesLibres" class="compte attention">{{ nbPostesLibres }}</span>
+        </router-link>
+      </template>
     </nav>
 
     <form v-if="ongletActif.id === 'infos'" @submit.prevent="enregistrer">
@@ -425,11 +440,13 @@ onUnmounted(() => {
 .menu-plus .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; padding: 6px; min-width: 240px; display: flex; flex-direction: column; }
 .menu-plus .item { background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 6px; font: inherit; color: var(--ink); cursor: pointer; }
 .menu-plus .item:hover { background: var(--soft); }
-.onglets { display: flex; flex-wrap: wrap; gap: 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
-.groupe { display: flex; flex-direction: column; }
-.groupe + .groupe { border-left: 1px solid var(--line); padding-left: 8px; }
-.groupe-nom { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 0 9px; opacity: 0.8; }
-.groupe-onglets { display: flex; flex-wrap: wrap; gap: 0 2px; }
+.onglets { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.groupe { display: flex; align-items: center; flex-wrap: wrap; gap: 0 2px; }
+.groupe.ouvert { background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 8px 8px 0 0; padding: 0 4px; }
+.groupe-nom { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; padding: 0 6px 0 4px; }
+.groupe.replie { padding: 8px 10px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.groupe.replie:hover { color: var(--ink); border-bottom-color: var(--line); }
+.chevron { font-size: 10px; opacity: 0.7; }
 .onglet { padding: 8px 9px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .onglet:hover { color: var(--ink); }
 .onglet.actif { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
