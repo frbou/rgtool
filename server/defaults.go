@@ -83,8 +83,9 @@ var globalFiles = map[string]func() Doc{
 	"revenus": func() Doc { // bureau : revenus d'auto-entreprise et réglages de la page Revenus
 		return Doc{"items": []any{}, "reglages": map[string]any{}}
 	},
-	"echeances": defaultCollection,           // bureau : échéances administratives
-	"relais":    func() Doc { return Doc{} }, // synchronisation en ligne avec l'iPhone (adresse, clé secrète)
+	"echeances":      defaultCollection,           // bureau : échéances administratives
+	"disponibilites": defaultCollection,           // demandes de disponibilité aux intermittent·es (liens, réponses)
+	"relais":         func() Doc { return Doc{} }, // synchronisation en ligne avec l'iPhone (adresse, clé secrète)
 	"intermittence": func() Doc { // bureau : mes heures d'intermittent (contrats, formations…) et réglages
 		return Doc{"items": []any{}, "reglages": map[string]any{}}
 	},

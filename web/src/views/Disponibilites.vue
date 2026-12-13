@@ -1,0 +1,427 @@
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { state, toast } from '../state.js'
+import { api } from '../api.js'
+import { personnes, lieux, nomComplet, equipeDe } from '../annuaire.js'
+import { agregePlanning, chargerPlanningsAgreges, planningDe, synchroniserAgrege, fmtHeureCourt } from '../planning.js'
+import { affecter, candidats } from '../postes.js'
+import { nouvelId } from '../collection.js'
+import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
+import {
+  demandesDispo, besoinsPeriode, profilsCorrespondants, datesPour, etatDispo, resumeReponse, messageParDefaut,
+  texteMail, sujetMail, contenuPage, periodeParDefaut, releverReponsesDispo, fmtPeriode,
+} from '../disponibilites.js'
+
+// RH → Disponibilités : demander leurs disponibilités aux intermittent·es dont le métier
+// correspond aux postes à pourvoir d'une période, suivre les réponses, affecter.
+const pret = ref(false)
+onMounted(async () => {
+  await Promise.all([
+    personnes.etat.charge ? null : personnes.charger(), lieux.etat.charge ? null : lieux.charger(),
+    chargerPlanningsAgreges(), demandesDispo.charger(), relais.charge ? null : chargerRelais(),
+  ])
+  pret.value = true
+  if (relaisActif()) {
+    lister().catch(() => {}) // version du serveur (index.php à redéposer ?)
+    releverReponsesDispo({ forcer: true }).catch((e) => toast(e.message, 'erreur'))
+  }
+})
+// Réponses vues en ouvrant la page (pastille du menu)
+watch(
+  () => demandesDispo.etat.doc.items.flatMap((d) => (d.personnes || []).filter((x) => x.reponse && !x.vu)).length,
+  (n) => {
+    if (!n) return
+    for (const d of demandesDispo.etat.doc.items) for (const x of d.personnes || []) if (x.reponse) x.vu = true
+    demandesDispo.sauver()
+  },
+)
+
+const surMac = computed(() => state.os === 'darwin')
+const serveurAncien = computed(() => relais.versionServeur && relais.versionServeur < VERSION_SERVEUR)
+const identite = computed(() => state.config?.identite || {})
+const nomLieu = (id) => (id ? lieux.trouver(id)?.nom || '' : '')
+const nom = (pid) => nomComplet(personnes.trouver(pid)) || 'Fiche supprimée'
+const prenom = (pid) => personnes.trouver(pid)?.prenom || ''
+const fmtJour = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+
+// --- Nouvelle demande ---
+const f = reactive({ ...periodeParDefaut(), message: '' })
+const messageModifie = ref(false)
+watch(() => [f.du, f.au], () => { if (!messageModifie.value) f.message = messageParDefaut(f.du, f.au) }, { immediate: true })
+const besoins = computed(() => (pret.value && f.du && f.au && f.du <= f.au ? besoinsPeriode(agregePlanning.sources, f.du, f.au) : []))
+const resumeBesoins = computed(() => {
+  const m = new Map()
+  for (const b of besoins.value) {
+    const x = m.get(b.fonction) || { fonction: b.fonction, postes: 0, jours: new Set() }
+    x.postes++
+    x.jours.add(b.jour)
+    m.set(b.fonction, x)
+  }
+  return [...m.values()].sort((a, b) => b.postes - a.postes)
+})
+const proposes = computed(() => (pret.value ? profilsCorrespondants(personnes.etat.doc.items, besoins.value, agregePlanning.sources, { nomLieu }) : []))
+const ajoutes = ref([]) // pid ajoutés à la main
+const coches = ref(new Map()) // choix manuels (pid → coché) ; par défaut : coché sauf si déjà sollicité·e
+const fonctionsBesoin = computed(() => resumeBesoins.value.map((x) => x.fonction))
+const selection = computed(() => {
+  const l = proposes.value.map((x) => ({ ...x, auto: true }))
+  for (const pid of ajoutes.value) {
+    if (l.some((x) => x.p.id === pid)) continue
+    const p = personnes.trouver(pid)
+    if (!p) continue
+    const siens = (p.metiers || []).filter((m) => fonctionsBesoin.value.includes(m))
+    const fonctions = siens.length ? siens : fonctionsBesoin.value // pas de métier correspondant : toutes les dates
+    l.push({ p, fonctions, dates: datesPour(pid, fonctions, besoins.value, agregePlanning.sources, { nomLieu }), auto: false })
+  }
+  // Déjà sollicité·e pour toutes ces dates (demande ouverte ou réponse) : décoché par défaut
+  for (const x of l) x.deja = x.dates.length > 0 && x.dates.every((j) => etatDispo(demandesDispo.etat.doc.items, x.p.id, j.jour) !== null)
+  return l
+})
+const estCoche = (x) => x.dates.length > 0 && (coches.value.has(x.p.id) ? coches.value.get(x.p.id) : !x.deja)
+const choisis = computed(() => selection.value.filter(estCoche))
+function basculer(x) {
+  const m = new Map(coches.value)
+  m.set(x.p.id, !estCoche(x))
+  coches.value = m
+}
+const aAjouter = ref('')
+const ajoutables = computed(() =>
+  personnes.etat.doc.items.filter((p) => !selection.value.some((x) => x.p.id === p.id)).sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr')),
+)
+function ajouter() {
+  if (aAjouter.value) ajoutes.value = [...ajoutes.value, aAjouter.value]
+  aAjouter.value = ''
+}
+const apercu = computed(() => {
+  const x = choisis.value[0]
+  if (!x) return ''
+  return texteMail({ prenom: x.p.prenom, message: f.message, dates: x.dates, lien: '(lien personnel)', limite: f.limite, identite: identite.value })
+})
+
+const envoiEnCours = ref(false)
+async function creerDemande(mode) {
+  if (!choisis.value.length) return
+  if (!relaisActif()) return toast("Activez d'abord la synchronisation en ligne (Paramètres)", 'erreur')
+  envoiEnCours.value = true
+  try {
+    const d = {
+      id: nouvelId('dsp'), cree: new Date().toISOString(), du: f.du, au: f.au, limite: f.limite, message: f.message.trim(), close: false,
+      personnes: choisis.value.map((x) => ({ pid: x.p.id, lien: nouveauLienDispo(), dates: x.dates, envoye: '', reponse: null, rev: '' })),
+    }
+    // Pages de réponse sur le serveur (chiffrées), ouvertes jusqu'à la fin de la période
+    for (const x of d.personnes) await publierDemandeDispo(x.lien, contenuPage({ demande: d, personne: x, identite: identite.value }), d.au)
+    demandesDispo.etat.doc.items.push(d)
+    await demandesDispo.sauver()
+    ajoutes.value = []
+    coches.value = new Map()
+    if (mode !== 'liens') await envoyerMails(d, d.personnes.filter((x) => personnes.trouver(x.pid)?.email), mode === 'envoyer')
+    else toast('Demande créée : envoyez chaque lien ci-dessous (✉︎, SMS ou copier)', 'ok')
+  } catch (e) {
+    toast(e.message, 'erreur')
+  } finally {
+    envoiEnCours.value = false
+  }
+}
+const message = (d, x) => ({
+  a: personnes.trouver(x.pid)?.email || '',
+  sujet: sujetMail(d.du, d.au, identite.value),
+  corps: texteMail({ prenom: prenom(x.pid), message: d.message, dates: x.dates, lien: lienDispo(x.lien), limite: d.limite, identite: identite.value }),
+})
+// Mac : par l'app Mail (envoyés, ou préparés à l'écran si envoyer = false)
+async function envoyerMails(d, liste, envoyer) {
+  if (!liste.length) return toast("Personne n'a d'adresse e-mail : envoyez les liens par SMS ou copiez-les", 'erreur')
+  const r = await api.mailMac(liste.map((x) => message(d, x)), envoyer)
+  let ok = 0
+  const erreurs = []
+  for (const res of r.resultats || []) {
+    const x = liste.find((y) => message(d, y).a === res.a && !y.envoye)
+    if (res.ok && x) {
+      x.envoye = new Date().toISOString()
+      ok++
+    } else if (!res.ok) erreurs.push(res.erreur)
+  }
+  await demandesDispo.sauver()
+  if (ok) toast(envoyer ? `${ok} e-mail(s) envoyé(s) par Mail` : `${ok} message(s) prêts dans Mail : vérifiez-les et cliquez sur Envoyer`, 'ok')
+  if (erreurs.length) toast(erreurs[0], 'erreur')
+}
+// Hors Mac, ou un par un : messagerie par défaut, SMS, copie du lien
+function mailto(d, x) {
+  const m = message(d, x)
+  window.location.href = `mailto:${encodeURIComponent(m.a)}?subject=${encodeURIComponent(m.sujet)}&body=${encodeURIComponent(m.corps)}`
+  marquerEnvoye(x)
+}
+function sms(d, x) {
+  const tel = (personnes.trouver(x.pid)?.telephone || '').replace(/[^+\d]/g, '')
+  const t = `Bonjour ${prenom(x.pid)}, peux-tu m'indiquer tes dispos ${fmtPeriode(d.du, d.au)} ? Réponse date par date ici : ${lienDispo(x.lien)}${identite.value.nom ? ' — ' + identite.value.nom : ''}`
+  window.location.href = `sms:${tel}${/iPhone|Mac/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(t)}`
+  marquerEnvoye(x)
+}
+async function copier(x) {
+  await navigator.clipboard.writeText(lienDispo(x.lien))
+  toast('Lien copié', 'ok')
+  marquerEnvoye(x)
+}
+function marquerEnvoye(x) {
+  if (x.envoye) return
+  x.envoye = new Date().toISOString()
+  demandesDispo.sauver()
+}
+
+// --- Demandes en cours ---
+const demandes = computed(() => [...demandesDispo.etat.doc.items].sort((a, b) => Number(!!a.close) - Number(!!b.close) || (b.cree || '').localeCompare(a.cree || '')))
+const joursDe = (d) => [...new Set((d.personnes || []).flatMap((x) => x.dates.map((j) => j.jour)))].sort()
+const cellule = (x, jour) => {
+  if (!x.dates.some((j) => j.jour === jour)) return ''
+  return x.reponse?.jours?.[jour] || (x.envoye ? 'attente' : 'nonenvoye')
+}
+const ouverte = ref('')
+const releve = ref(false)
+async function relever() {
+  releve.value = true
+  try {
+    const n = await releverReponsesDispo({ forcer: true })
+    if (!n) toast('Pas de nouvelle réponse')
+  } catch (e) {
+    toast(e.message, 'erreur')
+  } finally {
+    releve.value = false
+  }
+}
+async function clore(d) {
+  if (!confirm('Clore cette demande ? Les liens ne fonctionneront plus ; les réponses reçues restent dans RG.')) return
+  for (const x of d.personnes || []) await supprimerDemandeDispo(x.lien).catch(() => {}) // au mieux : déjà effacée ou hors ligne
+  d.close = true
+  await demandesDispo.sauver()
+}
+async function supprimer(d) {
+  if (!d.close) for (const x of d.personnes || []) await supprimerDemandeDispo(x.lien).catch(() => {}) // au mieux
+  await demandesDispo.supprimer(d.id, 'Demande de disponibilités supprimée')
+}
+
+// --- Postes à pourvoir et réponses : affectation ---
+const periodeAff = computed(() => {
+  const ouvertes = demandesDispo.etat.doc.items.filter((d) => !d.close)
+  if (!ouvertes.length) return null
+  return { du: ouvertes.map((d) => d.du).sort()[0], au: ouvertes.map((d) => d.au).sort().at(-1) }
+})
+const dispo = (pid, jour) => etatDispo(demandesDispo.etat.doc.items, pid, jour)
+const postesAff = computed(() => {
+  if (!pret.value || !periodeAff.value) return []
+  const out = []
+  for (const b of besoinsPeriode(agregePlanning.sources, periodeAff.value.du, periodeAff.value.au)) {
+    const l = candidats(b.poste, b.e, { projetId: b.s.cle, sources: agregePlanning.sources, equipeItems: [], dispo })
+    const oui = l.filter((c) => dispo(c.p.id, b.jour) === 'oui')
+    const attente = l.filter((c) => c.competent && dispo(c.p.id, b.jour) === 'attente').length
+    out.push({ ...b, oui, attente })
+  }
+  return out
+})
+async function affecterDispo(b, pid) {
+  const col = planningDe(b.s.cle)
+  if (!col.etat.charge) await col.charger()
+  const e = col.trouver(b.e.id)
+  const poste = e?.postes?.find((p) => p.id === b.poste.id)
+  if (!poste || poste.personneId) return toast('Ce poste a changé entre-temps : rechargez la page', 'erreur')
+  affecter(e, poste, pid)
+  await col.sauver()
+  synchroniserAgrege(b.s.cle, col.etat.doc.items)
+  const eq = equipeDe(b.s.cle)
+  if (!eq.etat.charge) await eq.charger()
+  let ajoute = false
+  if (!eq.etat.doc.items.some((a) => a.personneId === pid)) {
+    await eq.ajouter({ id: nouvelId('aff'), personneId: pid, fonction: poste.fonction, debut: '', fin: '', contrat: 'a_faire', dpae: false, dpaeDate: '', cachets: [], notes: '' })
+    ajoute = true
+  }
+  toast(`${nom(pid)} affecté·e : ${poste.fonction}, ${fmtJour(b.jour)} (${b.s.nom})${ajoute ? " ; ajouté·e à l'équipe (contrat et DPAE à faire)" : ''}`, 'ok')
+}
+</script>
+
+<template>
+  <div class="disponibilites">
+    <div class="entete">
+      <div>
+        <h1>Disponibilités</h1>
+        <p class="muted small">Demandez leurs disponibilités aux intermittent·es dont le métier correspond aux postes à pourvoir, recevez leurs réponses date par date, puis affectez.</p>
+      </div>
+      <button v-if="relaisActif()" class="btn" :disabled="releve" @click="relever">⟳ Relever les réponses</button>
+    </div>
+
+    <div v-if="pret && !relaisActif()" class="panneau avert">
+      Les personnes répondent sur une page de votre <b>synchronisation en ligne</b> (index.php sur votre hébergement) : activez-la d'abord dans
+      <router-link to="/parametres#relais">Paramètres → Synchronisation en ligne</router-link>.
+    </div>
+    <div v-else-if="serveurAncien" class="panneau avert">
+      Votre index.php est ancien (version {{ relais.versionServeur }}) : téléchargez le nouveau dans Paramètres → Synchronisation en ligne et redéposez-le sur l'hébergement pour activer les pages de réponse.
+    </div>
+
+    <section class="panneau">
+      <h2>Nouvelle demande</h2>
+      <div class="grille">
+        <label class="champ"><span>Du</span><input v-model="f.du" type="date" /></label>
+        <label class="champ"><span>Au</span><input v-model="f.au" type="date" :min="f.du" /></label>
+        <label class="champ"><span>Réponse souhaitée avant le</span><input v-model="f.limite" type="date" /></label>
+      </div>
+      <p v-if="!besoins.length" class="muted">Aucun poste à pourvoir sur cette période (projets actifs). Les postes se créent dans le planning : événement → « Postes à pourvoir ».</p>
+      <template v-else>
+        <p class="besoins">
+          <b>À pourvoir :</b>
+          <span v-for="x in resumeBesoins" :key="x.fonction" class="puce-besoin">{{ x.fonction }} · {{ x.postes }} poste{{ x.postes > 1 ? 's' : '' }} sur {{ x.jours.size }} jour{{ x.jours.size > 1 ? 's' : '' }}</span>
+        </p>
+        <table class="liste personnes">
+          <tbody>
+            <tr v-for="x in selection" :key="x.p.id" :class="{ exclu: !estCoche(x) }">
+              <td class="case"><input type="checkbox" :checked="estCoche(x)" :disabled="!x.dates.length" @change="basculer(x)" /></td>
+              <td>
+                <b>{{ nomComplet(x.p) }}</b>
+                <span v-if="!x.auto" class="small muted"> (ajouté·e)</span>
+                <span v-if="x.deja" class="small muted"> · déjà sollicité·e</span>
+                <div class="small muted">{{ x.fonctions.join(', ') }}</div>
+              </td>
+              <td class="small">{{ x.dates.length ? x.dates.map((j) => fmtJour(j.jour)).join(', ') : 'déjà prise sur ces horaires' }}</td>
+              <td class="small">
+                <span v-if="x.p.email">{{ x.p.email }}</span>
+                <span v-else class="alerte-txt">pas d'e-mail : lien par SMS ou à copier</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="!selection.length" class="muted small">Aucun·e intermittent·e libre sur ces horaires n'a ces métiers (fiche personne : statut Intermittent·e et métiers). Ajoutez quelqu'un à la main ci-dessous.</p>
+        <div class="ajout-personne">
+          <select v-model="aAjouter" aria-label="Ajouter une personne" @change="ajouter">
+            <option value="">+ Ajouter une personne du répertoire…</option>
+            <option v-for="p in ajoutables" :key="p.id" :value="p.id">{{ nomComplet(p) }}{{ (p.metiers || []).length ? ' — ' + p.metiers.join(', ') : '' }}</option>
+          </select>
+        </div>
+        <label class="champ large"><span>Message</span><textarea v-model="f.message" rows="3" @input="messageModifie = true"></textarea></label>
+        <details v-if="apercu" class="apercu">
+          <summary class="small">Aperçu de l'e-mail ({{ nomComplet(choisis[0].p) }})</summary>
+          <pre>{{ apercu }}</pre>
+        </details>
+        <div class="actions-envoi">
+          <template v-if="surMac">
+            <button class="btn primaire" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('envoyer')">✉︎ Envoyer avec Mail ({{ choisis.length }})</button>
+            <button class="btn" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('preparer')">Préparer dans Mail sans envoyer</button>
+          </template>
+          <button class="btn" :class="{ primaire: !surMac }" :disabled="!choisis.length || envoiEnCours || !relaisActif()" @click="creerDemande('liens')">Créer les liens{{ surMac ? ' seulement' : ` (${choisis.length})` }}</button>
+          <span v-if="envoiEnCours" class="small muted">Envoi en cours…</span>
+        </div>
+        <p class="small muted">
+          Chaque personne reçoit un lien personnel vers une page où elle répond « disponible / pas disponible » pour chaque date. Page et réponses sont chiffrées : votre hébergement ne voit ni les dates ni les noms.
+          <template v-if="surMac"> Les e-mails partent de votre compte Mail par défaut (la première fois, macOS demande l'autorisation de piloter Mail).</template>
+        </p>
+      </template>
+    </section>
+
+    <section v-if="postesAff.length" class="panneau">
+      <h2>Postes à pourvoir et disponibles</h2>
+      <p class="small muted">Postes libres sur la période des demandes ouvertes, avec les personnes qui ont répondu « disponible » ce jour-là (métier correspondant en premier).</p>
+      <table class="liste">
+        <tbody>
+          <tr v-for="b in postesAff" :key="b.poste.id">
+            <td class="nowrap"><b>{{ fmtJour(b.jour) }}</b> <span class="small muted">{{ fmtHeureCourt(b.e.debut) }}</span></td>
+            <td><b>{{ b.fonction }}</b><div class="small muted">{{ b.e.titre || b.e.type }} · {{ b.s.nom }}</div></td>
+            <td>
+              <div v-for="c in b.oui" :key="c.p.id" class="dispo-ligne">
+                <span :class="{ muted: !c.competent }">{{ nomComplet(c.p) }}</span>
+                <span v-for="x in c.badges.filter((y) => y.genre === 'alerte' || (y.genre === 'moyen' && !c.competent))" :key="x.t" class="small alerte-txt">{{ x.t }}</span>
+                <span v-if="!c.competent" class="small muted">(autre métier)</span>
+                <button class="btn mini" :class="{ primaire: c.competent && !c.conflit }" @click="affecterDispo(b, c.p.id)">Affecter</button>
+              </div>
+              <span v-if="!b.oui.length" class="small muted">{{ b.attente ? `${b.attente} réponse(s) attendue(s)` : 'Personne de disponible pour l\'instant' }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section v-for="d in demandes" :key="d.id" class="panneau demande" :class="{ close: d.close }">
+      <div class="titre-bloc">
+        <h2>
+          {{ fmtPeriode(d.du, d.au) }}
+          <span class="small muted">· demandé le {{ new Date(d.cree).toLocaleDateString('fr-FR') }}<template v-if="d.limite"> · réponse avant le {{ fmtJour(d.limite) }}</template><template v-if="d.close"> · close</template></span>
+        </h2>
+        <div class="actions">
+          <span class="small">{{ d.personnes.filter((x) => x.reponse).length }}/{{ d.personnes.length }} réponse(s)</span>
+          <button v-if="!d.close" class="btn discret" @click="clore(d)">Clore</button>
+          <button class="btn discret" @click="supprimer(d)">Supprimer</button>
+        </div>
+      </div>
+      <div class="tableau-large">
+        <table class="grille-dispo">
+          <thead>
+            <tr>
+              <th></th>
+              <th v-for="j in joursDe(d)" :key="j" class="jour">{{ fmtJour(j) }}</th>
+              <th v-if="!d.close"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template v-for="x in d.personnes" :key="x.pid">
+              <tr>
+                <td class="qui">
+                  <b>{{ nom(x.pid) }}</b>
+                  <div class="small muted">
+                    <template v-if="x.reponse">{{ resumeReponse(x).oui }} dispo · {{ resumeReponse(x).non }} non<template v-if="resumeReponse(x).sans"> · {{ resumeReponse(x).sans }} sans réponse</template></template>
+                    <template v-else-if="x.envoye">envoyé le {{ new Date(x.envoye).toLocaleDateString('fr-FR') }}, en attente</template>
+                    <span v-else class="alerte-txt">pas encore envoyé</span>
+                  </div>
+                </td>
+                <td v-for="j in joursDe(d)" :key="j" class="c" :class="cellule(x, j)" :title="x.dates.find((y) => y.jour === j)?.lignes.join('\n')">
+                  {{ { oui: '✓', non: '✕', attente: '…', nonenvoye: '·' }[cellule(x, j)] || '' }}
+                </td>
+                <td v-if="!d.close" class="actions nowrap">
+                  <button v-if="personnes.trouver(x.pid)?.email" class="btn discret mini" title="E-mail (messagerie)" @click="mailto(d, x)">✉︎</button>
+                  <button v-if="surMac && personnes.trouver(x.pid)?.email && !x.envoye" class="btn discret mini" title="Envoyer avec Mail" @click="envoyerMails(d, [x], true)">Mail</button>
+                  <button v-if="personnes.trouver(x.pid)?.telephone" class="btn discret mini" title="SMS" @click="sms(d, x)">SMS</button>
+                  <button class="btn discret mini" title="Copier le lien" @click="copier(x)">Lien</button>
+                </td>
+              </tr>
+              <tr v-if="x.reponse?.commentaire" class="commentaire">
+                <td :colspan="joursDe(d).length + 2" class="small">💬 {{ x.reponse.commentaire }}</td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <button v-if="ouverte !== d.id" class="btn discret small" @click="ouverte = d.id">Voir le détail des dates</button>
+      <ul v-else class="small detail">
+        <li v-for="j in joursDe(d)" :key="j"><b>{{ fmtJour(j) }}</b> : {{ [...new Set(d.personnes.flatMap((x) => x.dates.filter((y) => y.jour === j).flatMap((y) => y.lignes)))].join(' ; ') }}</li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.entete { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.entete h1 { margin-bottom: 4px; }
+.avert { border-color: #e7c07a; }
+.besoins { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.puce-besoin { border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; font-size: 12.5px; }
+.personnes td { vertical-align: top; }
+.personnes td.case { width: 28px; }
+.personnes td.case input { width: auto; }
+tr.exclu { opacity: 0.5; }
+.alerte-txt { color: var(--warn); }
+.ajout-personne { margin: 10px 0; max-width: 460px; }
+.apercu pre { white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--soft); padding: 10px; border-radius: 8px; }
+.actions-envoi { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 6px; }
+.titre-bloc { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.titre-bloc .actions { display: flex; gap: 8px; align-items: center; }
+.demande.close { opacity: 0.75; }
+.tableau-large { overflow-x: auto; }
+.grille-dispo { border-collapse: collapse; margin: 8px 0; }
+.grille-dispo th, .grille-dispo td { border-bottom: 1px solid var(--line); padding: 5px 8px; }
+.grille-dispo th.jour { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.grille-dispo td.qui { min-width: 190px; }
+.grille-dispo td.c { text-align: center; font-weight: 700; min-width: 52px; }
+.c.oui { background: #e2f4e8; color: #2e7d4f; }
+.c.non { background: var(--soft); color: var(--muted); }
+.c.attente, .c.nonenvoye { color: var(--muted); }
+tr.commentaire td { border-bottom: 1px solid var(--line); color: var(--ink); padding-top: 0; }
+.mini { font-size: 12.5px; padding: 3px 8px; }
+.dispo-ligne { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+.detail li { margin: 3px 0; }
+@media (prefers-color-scheme: dark) {
+  .c.oui { background: #1d3527; color: #8fd4a8; }
+}
+</style>

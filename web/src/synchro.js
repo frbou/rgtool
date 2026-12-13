@@ -25,6 +25,9 @@ export async function tour({ manuel = false } = {}) {
       const { publierDisposEnLigne } = await import('./dispos.js')
       await publierDisposEnLigne()
     }
+    // Réponses aux demandes de disponibilité : toutes les 2 min (une requête), tout de suite si manuel
+    const { releverReponsesDispo } = await import('./disponibilites.js')
+    await releverReponsesDispo({ forcer: manuel })
     relais.derniere = new Date().toISOString()
     relais.erreur = ''
   } catch (e) {

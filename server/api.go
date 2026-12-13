@@ -64,6 +64,7 @@ func (a *API) routes(static fs.FS) http.Handler {
 
 	a.routesCalendriers(mux)
 	a.routesContactsMac(mux)
+	a.routesMailMac(mux)
 	a.routesPartage(mux)
 	a.routesDossierSync(mux)
 	a.routesDiffusion(mux)

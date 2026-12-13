@@ -573,6 +573,16 @@
   <li>Le contrat (À faire, Envoyé, Signé) et la DPAE se modifient sur place : c'est la même donnée que l'onglet Équipe du projet. Le nom du projet y mène (cachets, dates propres à la personne).</li>
   <li>⚠ en orange : contrat ou DPAE en attente à moins de 7 jours du début (Paramètres) ; en rouge : en retard.</li>
 </ul>
+<h3 id="disponibilites">Disponibilités des intermittent·es</h3>
+<p>Menu <span class="ui">RH → Disponibilités</span> : demandez leurs disponibilités aux personnes qui pourraient tenir les <b>postes à pourvoir</b> d'une période, recevez leurs réponses date par date, puis affectez. Il faut la <a href="#en-ligne">synchronisation en ligne</a> (index.php version 7 ou plus sur votre hébergement) : c'est elle qui sert la page de réponse.</p>
+<ol>
+  <li>Choisissez la période (et la date de réponse souhaitée). RG liste les postes libres des projets actifs et propose les fiches du répertoire au statut <b>Intermittent·e</b> dont un métier correspond, avec les dates où elles sont libres (déjà convoquées ailleurs sur l'horaire : date retirée). Décochez qui vous voulez, ajoutez quelqu'un à la main (sans métier correspondant : toutes les dates lui sont proposées). Les personnes déjà sollicitées pour ces dates sont décochées.</li>
+  <li>Modifiez le message si besoin, puis <span class="ui">✉︎ Envoyer avec Mail</span> (Mac : un e-mail par personne, depuis votre compte Mail par défaut ; la première fois, macOS demande l'autorisation de piloter Mail), <span class="ui">Préparer dans Mail sans envoyer</span> (vous relisez et envoyez vous-même), ou <span class="ui">Créer les liens</span> puis ✉︎ (votre messagerie, Windows et Linux), SMS ou Lien (à copier) pour chaque personne.</li>
+  <li>Chaque personne ouvre son lien personnel, répond « Disponible / Pas disponible » pour chaque date, ajoute un commentaire et peut revenir modifier sa réponse jusqu'à la fin de la période.</li>
+  <li>Les réponses arrivent toutes seules (toutes les 2 minutes quand RG est ouvert, pastille verte dans le menu) : tableau ✓ / ✕ / … par personne et par date, commentaires. <span class="ui">Postes à pourvoir et disponibles</span> met en face de chaque poste libre les personnes disponibles ce jour-là : <span class="ui">Affecter</span> les convoque et les ajoute à l'équipe du projet (contrat et DPAE à faire). Dans l'onglet Affectations d'un projet, les candidat·es portent aussi « ✓ dispo », « ✕ pas dispo » ou « dispo demandée ».</li>
+  <li><span class="ui">Clore</span> désactive les liens (les réponses restent dans RG) ; le serveur efface de toute façon une demande 30 jours après la fin de sa période.</li>
+</ol>
+<div class="encadre info"><span class="t">Confidentialité</span>Le contenu de la page (dates, projets, votre nom) et la réponse sont chiffrés avec une clé placée après le « # » du lien, que le navigateur n'envoie jamais au serveur : votre hébergement ne stocke que du contenu illisible. Chaque lien est personnel. Si votre serveur réserve la synchronisation aux clés Soutien, la même règle s'applique aux demandes des invité·es.</div>
 <h3>Heures</h3>
 <p>Menu <span class="ui">RH → Heures</span> : toutes les personnes que vous embauchez, <b>tous projets confondus</b>, sur une semaine ou un mois.</p>
 <ul>

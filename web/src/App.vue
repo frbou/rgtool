@@ -13,6 +13,7 @@ import { chargerRelais, relais, versionPlusRecente, mettreAJour } from './relais
 import { soutien, chargerSoutien, rappelSoutienVu, doitRappeler } from './soutien.js'
 import SoutienRappel from './components/SoutienRappel.vue'
 import { demarrerSynchro } from './synchro.js'
+import { nbReponsesNonVues } from './disponibilites.js'
 
 const erreur = ref('')
 const ferme = ref(false)
@@ -61,7 +62,7 @@ const route = useRoute()
 // Sections repliables du menu : pages (chemin exact ou sous-chemin) qui les ouvrent d'office
 const GROUPES_MENU = {
   projets: ['/projets', '/planning'],
-  rh: ['/contrats', '/plannings-individuels', '/heures'],
+  rh: ['/contrats', '/disponibilites', '/plannings-individuels', '/heures'],
   repertoire: ['/annuaire', '/compagnies', '/lieux'],
 }
 const ouverts = reactive({ projets: true, rh: false, repertoire: false, ...JSON.parse(localStorage.getItem('rg-menu-groupes') || '{}') })
@@ -239,10 +240,12 @@ async function lancerMaj() {
 
         <button class="lien groupe" :class="{ ouvert: ouverts.rh, dedans: dansGroupe('rh') }" :aria-expanded="ouverts.rh" @click="basculerGroupe('rh')">
           <Icone nom="rh" /><span class="texte">RH</span>
+          <span v-if="!ouverts.rh && nbReponsesNonVues()" class="urgent info-dispo" title="Nouvelles réponses aux demandes de disponibilité">{{ nbReponsesNonVues() }}</span>
           <Icone nom="chevron" :taille="14" class="chevron" />
         </button>
         <div v-if="ouverts.rh" class="sous-menu">
           <router-link to="/contrats" class="lien" active-class="actif"><Icone nom="contrat" :taille="16" /><span class="texte">Contrats &amp; DPAE</span></router-link>
+          <router-link to="/disponibilites" class="lien" active-class="actif"><Icone nom="agenda" :taille="16" /><span class="texte">Disponibilités</span><span v-if="nbReponsesNonVues()" class="urgent info-dispo" title="Nouvelles réponses">{{ nbReponsesNonVues() }}</span></router-link>
           <router-link to="/plannings-individuels" class="lien" active-class="actif"><Icone nom="individuel" :taille="16" /><span class="texte">Plannings individuels</span></router-link>
           <router-link to="/heures" class="lien" active-class="actif"><Icone nom="heures" :taille="16" /><span class="texte">Heures</span></router-link>
         </div>
@@ -335,6 +338,7 @@ button.lien { background: none; border: 0; font: inherit; text-align: left; curs
 .lien .texte { flex: 1; }
 .urgent { background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; border-radius: 99px; padding: 0 7px; line-height: 18px; }
 .urgent.attention { background: #b7791f; }
+.urgent.info-dispo { background: var(--ok); }
 .pastille { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .statut.mini { font-size: 10px; padding: 1px 6px; }
 .aucun { color: var(--side-muted); font-size: 12.5px; padding: 4px 10px; }

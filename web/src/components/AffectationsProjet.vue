@@ -5,6 +5,7 @@ import { personnes, nomComplet, lieux, equipeDe } from '../annuaire.js'
 import { planningDe, agregePlanning, chargerPlanningsAgreges, synchroniserAgrege, fmtHeureCourt } from '../planning.js'
 import { nouvelId } from '../collection.js'
 import { candidats, affecter, joursAlertePostes } from '../postes.js'
+import { demandesDispo, etatDispo } from '../disponibilites.js'
 
 // Affectation des postes non nominatifs du planning : pour chaque poste,
 // les techniciens proposés selon leurs compétences et leur disponibilité.
@@ -17,6 +18,7 @@ watch(
     Promise.all([
       planning.value.charger(), equipe.value.charger(), chargerPlanningsAgreges(),
       personnes.etat.charge ? null : personnes.charger(), lieux.etat.charge ? null : lieux.charger(),
+      demandesDispo.etat.charge ? null : demandesDispo.charger(),
     ]),
   { immediate: true },
 )
@@ -27,6 +29,9 @@ const sources = computed(() => {
   if (!l.some((s) => s.cle === props.projet.id)) l.push({ cle: props.projet.id, nom: props.projet.nom, statut: props.projet.statut, doc: planning.value.etat.doc })
   return l
 })
+
+// Réponses aux demandes de disponibilité (RH → Disponibilités)
+const dispo = (pid, jour) => etatDispo(demandesDispo.etat.doc.items, pid, jour)
 
 const seulementLibres = ref(true)
 const evenements = computed(() =>
@@ -67,7 +72,7 @@ function ouvrir(e, p) {
   toutLeMonde.value = false
 }
 const listeCandidats = (e, p) => {
-  const l = candidats(p, e, { projetId: props.projet.id, sources: sources.value, equipeItems: equipe.value.etat.doc.items })
+  const l = candidats(p, e, { projetId: props.projet.id, sources: sources.value, equipeItems: equipe.value.etat.doc.items, dispo })
   return toutLeMonde.value ? l : l.filter((c) => c.competent)
 }
 // Autres postes libres de même fonction où la personne est disponible
@@ -77,7 +82,7 @@ function autresPostes(pid, fonction, saufPoste) {
     for (const p of e.postes || []) {
       if (p.id === saufPoste || p.personneId || p.fonction !== fonction) continue
       if ((e.postes || []).some((x) => x.personneId === pid)) continue
-      const c = candidats(p, e, { projetId: props.projet.id, sources: sources.value, equipeItems: equipe.value.etat.doc.items }).find((x) => x.p.id === pid)
+      const c = candidats(p, e, { projetId: props.projet.id, sources: sources.value, equipeItems: equipe.value.etat.doc.items, dispo }).find((x) => x.p.id === pid)
       if (c && !c.conflit) out.push({ e, p })
     }
   }

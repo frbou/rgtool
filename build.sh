@@ -2,7 +2,7 @@
 # Construit la distribution à copier sur la clé : dist/RG/
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-1.53.0}"
+VERSION="${VERSION:-1.54.0}"
 
 echo "→ Interface web (tests des calculs, puis compilation)"
 (cd web && (npm ci --silent || npm install --silent) && npm test --silent && npm run build --silent)

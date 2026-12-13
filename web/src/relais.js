@@ -70,7 +70,7 @@ async function appel(params, corps, doc = relais.doc) {
   if (!r.ok) throw new Error(d.erreur || `Erreur serveur ${r.status}`)
   return d
 }
-export const VERSION_SERVEUR = 6 // version du index.php généré par ce RG
+export const VERSION_SERVEUR = 7 // version du index.php généré par ce RG
 export const lister = (doc) =>
   appel({}, undefined, doc).then((d) => {
     relais.versionServeur = d.version || 1
@@ -94,6 +94,24 @@ export async function publier(nom, objet, { forcer = false } = {}) {
   await appel({ f: nom }, await chiffrer(relais.doc.secret, objet))
   derniersEnvois[nom] = empreinte
   return true
+}
+
+// --- Demandes de disponibilité (page de réponse servie par index.php : ?d=ID#k=CLÉ) ---
+// Chaque lien a son identifiant (connu du serveur par son haché) et sa clé (après #, jamais envoyée) :
+// la demande et la réponse sont chiffrées avec cette clé.
+export const hacheDispo = async (id) => hex(await sha256('rg-dispo:' + id))
+export const lienDispo = (lien) => `${relais.doc.url.replace(/\/+$/, '')}/?d=${lien.id}#k=${lien.k}`
+export const nouveauLienDispo = () => ({ id: nouveauSecret(), k: nouveauSecret() })
+export async function publierDemandeDispo(lien, objet, expire) {
+  return appel({ op: 'dispo-creer' }, JSON.stringify({ h: await hacheDispo(lien.id), expire, data: await chiffrer(lien.k, objet) }))
+}
+export const listerDemandesDispo = () => appel({ op: 'dispos' }).then((d) => d.dispos || {})
+export const supprimerDemandeDispo = async (lien) => appel({ op: 'dispo-suppr' }, JSON.stringify({ h: await hacheDispo(lien.id) }))
+export async function lireReponseDispo(lien) {
+  const r = await fetch(`${relais.doc.url.replace(/\/+$/, '')}/index.php?` + new URLSearchParams({ d: lien.id, op: 'lire' }), { cache: 'no-store' })
+  if (!r.ok) throw new Error(`Réponse illisible (${r.status})`)
+  const d = await r.json()
+  return d.reponse ? dechiffrer(lien.k, d.reponse) : null
 }
 
 // --- Fichier index.php à déposer sur l'hébergement ---

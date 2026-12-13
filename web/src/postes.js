@@ -38,7 +38,8 @@ function occupations(sources, pid) {
 // Candidats pour un poste, classés : compétence (métier exact, puis même
 // service), présence dans l'équipe du projet, disponibilité, habilitations.
 // → [{ p, score, badges: [{ t, genre: 'ok'|'moyen'|'info'|'alerte' }], conflit }]
-export function candidats(poste, e, { projetId, sources, equipeItems }) {
+// dispo(pid, jour) : réponse à une demande de disponibilité ('oui' | 'non' | 'attente' | null)
+export function candidats(poste, e, { projetId, sources, equipeItems, dispo }) {
   const service = serviceDuMetier(poste.fonction)
   const dejaSurEvt = new Set((e.postes || []).filter((p) => p.id !== poste.id).map((p) => p.personneId).filter(Boolean))
   const dansEquipe = new Map((equipeItems || []).map((a) => [a.personneId, a]))
@@ -84,6 +85,14 @@ export function candidats(poste, e, { projetId, sources, equipeItems }) {
       score -= 100
       badges.push({ t: `⚠ pris : ${conflit.e.titre || conflit.e.type}${conflit.s.cle !== projetId ? ' (' + conflit.s.nom + ')' : ''}`, genre: 'alerte' })
     }
+    const rep = dispo?.(p.id, e.debut.slice(0, 10))
+    if (rep === 'oui') {
+      score += 40
+      badges.push({ t: '✓ dispo', genre: 'ok' })
+    } else if (rep === 'non') {
+      score -= 60
+      badges.push({ t: '✕ pas dispo', genre: 'alerte' })
+    } else if (rep === 'attente') badges.push({ t: 'dispo demandée', genre: 'info' })
     const cies = structuresDe(p.id)
     if (cies.length && !dansEquipe.has(p.id)) {
       score -= 10

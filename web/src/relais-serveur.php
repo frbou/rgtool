@@ -1,6 +1,7 @@
 <?php
-// RG : boîte d'échange chiffrée entre RG et l'app mobile RG Jour J, et diffusion de RG
-// aux régisseur·euses invité·es (lien personnel, révocable).
+// RG : boîte d'échange chiffrée entre RG et l'app mobile RG Jour J, diffusion de RG
+// aux régisseur·euses invité·es (lien personnel, révocable) et demandes de disponibilité
+// aux intermittent·es (?d=… : page de réponse ; la clé du lien, après #, ne vient jamais ici).
 // Aucune base de données : un fichier par envoi, dans le dossier « donnees » (interdit en lecture directe).
 // Les contenus sont chiffrés (AES-256) par RG et l'app mobile : ce serveur ne peut pas les lire.
 // Fichier généré par RG (Paramètres → Synchronisation en ligne) ; il contient seulement le haché du jeton d'accès.
@@ -10,7 +11,10 @@ const MAX_FICHIER = 40 * 1024 * 1024;
 const MAX_TOTAL = 400 * 1024 * 1024;   // boîte de la personne qui invite
 const MAX_INVITE = 200 * 1024 * 1024;  // boîte de chaque invité·e
 const MAX_PAQUET = 120 * 1024 * 1024;  // zip de RG
-const VERSION_SERVEUR = 6;
+const VERSION_SERVEUR = 7;
+const MAX_DEMANDE = 256 * 1024;  // demande de disponibilité (chiffrée)
+const MAX_REPONSE = 64 * 1024;   // réponse d'un·e intermittent·e (chiffrée)
+const MAX_DEMANDES = 1000;       // demandes ouvertes par boîte
 // Clé Soutien : si SOUTIEN_EXIGE, la boîte d'un·e invité·e n'accepte d'envois qu'avec une clé Soutien
 // valide (signature ECDSA P-256 vérifiée ici par OpenSSL), puis 30 jours après son expiration ; ensuite lecture seule.
 const SOUTIEN_EXIGE = @@SOUTIEN_EXIGE@@;
@@ -53,7 +57,7 @@ $dir = __DIR__ . '/donnees';
 if (!is_dir($dir) && !mkdir($dir, 0700, true)) reponse(500, ['erreur' => 'Impossible de créer le dossier donnees']);
 if (!is_file("$dir/.htaccess")) file_put_contents("$dir/.htaccess", "Options -Indexes\nRequire all denied\nDeny from all\n");
 if (!is_file("$dir/index.html")) file_put_contents("$dir/index.html", '');
-foreach (['echecs', 'boites', 'paquets'] as $s) if (!is_dir("$dir/$s")) @mkdir("$dir/$s", 0700);
+foreach (['echecs', 'boites', 'paquets', 'dispos'] as $s) if (!is_dir("$dir/$s")) @mkdir("$dir/$s", 0700);
 $fichierInvites = "$dir/invites.json";
 $fichierVersion = "$dir/paquets/version.json";
 
@@ -94,6 +98,11 @@ if (random_int(1, 20) === 1) {
   foreach (array_merge(glob("$dir/retour-*.rg") ?: [], glob("$dir/boites/*/retour-*.rg") ?: []) as $c)
     if (filemtime($c) < time() - GARDE_ENVOIS) { @unlink($c); @unlink(substr($c, 0, -3) . '.rev'); }
   foreach (glob("$dir/echecs/*.json") ?: [] as $c) if (filemtime($c) < time() - 86400) @unlink($c);
+  // Demandes de disponibilité : effacées 30 jours après leur date limite
+  foreach (glob("$dir/dispos/*", GLOB_ONLYDIR) ?: [] as $c) {
+    $m = lireJson("$c/meta.json", []);
+    if (($m['expire'] ?? 0) + GARDE_ENVOIS < time()) supprimerDossier($c);
+  }
 }
 function tailleDossier($d) { $t = 0; foreach (glob("$d/*.rg") ?: [] as $c) $t += filesize($c); return $t; }
 function supprimerDossier($d) { foreach (glob("$d/*") ?: [] as $c) is_dir($c) ? supprimerDossier($c) : @unlink($c); @rmdir($d); }
@@ -130,6 +139,114 @@ function infosPaquet() {
   foreach (['mac', 'windows'] as $os) if (is_file("$dir/paquets/RG-$os.zip")) $v['systemes'][$os] = filesize("$dir/paquets/RG-$os.zip");
   return $v;
 }
+
+// Page de réponse à une demande de disponibilité (servie par ?d=ID, script autorisé par nonce).
+// Tout le contenu vient du déchiffrement et n'est inséré que par textContent.
+const PAGE_DISPO = <<<'HTML'
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Disponibilités</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:0 auto;padding:18px 16px 60px;color:#1b1d21;line-height:1.45;background:#f6f7f9}
+h1{font-size:22px;margin:6px 0 2px}.sous{color:#666;margin:0 0 14px;font-size:14px}.message{white-space:pre-wrap;background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:12px 14px;margin:12px 0}
+.jour{background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:10px 12px;margin:8px 0}.jour.oui{border-color:#2e7d4f;background:#eef8f1}.jour.non{border-color:#c9cdd3;background:#f1f2f4}
+.jour h3{font-size:15px;margin:0 0 4px}.ligne{font-size:13px;color:#555}.choix{display:flex;gap:8px;margin-top:8px}
+.choix button{flex:1;padding:10px;border-radius:8px;border:1px solid #c9cdd3;background:#fff;font:inherit;font-weight:600;cursor:pointer}
+.jour.oui .b-oui{background:#2e7d4f;border-color:#2e7d4f;color:#fff}.jour.non .b-non{background:#6b7178;border-color:#6b7178;color:#fff}
+textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:8px;border:1px solid #c9cdd3;min-height:70px}
+.envoyer{width:100%;padding:14px;border:0;border-radius:10px;background:#b8452f;color:#fff;font:inherit;font-weight:700;font-size:16px;margin-top:12px;cursor:pointer}.envoyer:disabled{opacity:.5}
+.outils{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.outils button{padding:6px 10px;border-radius:99px;border:1px solid #c9cdd3;background:#fff;font:inherit;font-size:13px;cursor:pointer}
+.etat{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:14px}.etat.ok{background:#e2f4e8;color:#1f5c3a}.etat.ko{background:#fde8e4;color:#8a2a17}
+.contact{font-size:13px;color:#555;margin-top:18px}.contact a{color:#2f6fde}.muted{color:#888;font-size:12px;margin-top:24px}
+</style></head><body>
+<div id="app"><p class="sous">Chargement…</p></div>
+<script nonce="@@NONCE@@">
+(async function () {
+  const app = document.getElementById('app');
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const erreur = (t) => { app.textContent = ''; app.append(el('h1', '', 'Disponibilités'), el('div', 'etat ko', t)); };
+  const id = new URLSearchParams(location.search).get('d');
+  const k = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (!k) return erreur('Lien incomplet : ouvrez le lien complet reçu par e-mail (avec la partie après #).');
+  if (!window.crypto || !crypto.subtle) return erreur('Navigateur trop ancien pour cette page : essayez avec Safari, Chrome ou Firefox à jour.');
+  const enc = new TextEncoder();
+  const cle = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode('rg-enc:' + k)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const dechiffrer = async (c) => { const t = Uint8Array.from(atob(c.slice(4)), (x) => x.charCodeAt(0)); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: t.subarray(0, 12) }, cle, t.subarray(12)))); };
+  const chiffrer = async (o) => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cle, enc.encode(JSON.stringify(o)))); const t = new Uint8Array(12 + ct.length); t.set(iv); t.set(ct, 12); return 'rg1:' + b64(t); };
+  const base = location.pathname + '?d=' + encodeURIComponent(id);
+  let d, rep = null, ouverte = true;
+  try {
+    const r = await fetch(base + '&op=lire', { cache: 'no-store' });
+    if (!r.ok) return erreur('Cette demande n\'existe plus.');
+    const j = await r.json();
+    d = await dechiffrer(j.demande);
+    if (j.reponse) rep = await dechiffrer(j.reponse);
+    ouverte = j.ouverte;
+  } catch (e) { return erreur('Lien invalide ou incomplet : ouvrez le lien complet reçu par e-mail.'); }
+  const choix = Object.assign({}, rep && rep.jours);
+  const fmtJour = (iso) => { const s = new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); return s[0].toUpperCase() + s.slice(1); };
+  app.textContent = '';
+  document.title = 'Disponibilités — ' + (d.de && d.de.nom || '');
+  app.append(el('h1', '', 'Vos disponibilités'));
+  app.append(el('p', 'sous', 'Demande de ' + (d.de && d.de.nom || '') + (d.pour ? ' pour ' + d.pour : '') + (d.limite ? ' · réponse souhaitée avant le ' + new Date(d.limite + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '')));
+  if (d.message) app.append(el('div', 'message', d.message));
+  if (!ouverte) app.append(el('div', 'etat ko', 'Cette demande est close : vous ne pouvez plus modifier votre réponse.'));
+  const outils = el('div', 'outils');
+  const liste = el('div');
+  const blocs = [];
+  for (const j of d.dates || []) {
+    const b = el('div', 'jour');
+    b.append(el('h3', '', fmtJour(j.jour)));
+    for (const l of j.lignes || []) b.append(el('div', 'ligne', l));
+    const c = el('div', 'choix');
+    const oui = el('button', 'b-oui', '✓ Disponible'); const non = el('button', 'b-non', '✕ Pas disponible');
+    oui.type = non.type = 'button';
+    oui.disabled = non.disabled = !ouverte;
+    const maj = () => { b.className = 'jour' + (choix[j.jour] ? ' ' + choix[j.jour] : ''); };
+    oui.onclick = () => { choix[j.jour] = 'oui'; maj(); }; non.onclick = () => { choix[j.jour] = 'non'; maj(); };
+    c.append(oui, non); b.append(c); maj(); blocs.push(maj); liste.append(b);
+  }
+  if (ouverte && (d.dates || []).length > 1) {
+    const tout = (v) => () => { for (const j of d.dates) choix[j.jour] = v; blocs.forEach((f) => f()); };
+    const a = el('button', '', 'Tout disponible'); a.onclick = tout('oui');
+    const z = el('button', '', 'Rien de disponible'); z.onclick = tout('non');
+    outils.append(a, z);
+  }
+  app.append(outils, liste);
+  app.append(el('p', 'ligne', 'Un commentaire ? (horaires possibles, autre date…)'));
+  const com = el('textarea'); com.value = rep && rep.commentaire || ''; com.disabled = !ouverte; com.maxLength = 2000;
+  app.append(com);
+  const etat = el('div');
+  if (ouverte) {
+    const bouton = el('button', 'envoyer', rep ? 'Mettre à jour ma réponse' : 'Envoyer ma réponse');
+    bouton.onclick = async () => {
+      const manque = (d.dates || []).filter((j) => !choix[j.jour]).length;
+      etat.className = 'etat'; etat.textContent = '';
+      bouton.disabled = true;
+      try {
+        const r = await fetch(base + '&op=repondre', { method: 'POST', body: await chiffrer({ jours: choix, commentaire: com.value.trim(), le: new Date().toISOString() }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.erreur || 'Erreur ' + r.status);
+        etat.className = 'etat ok';
+        etat.textContent = 'Merci, c\'est envoyé !' + (manque ? ' (' + manque + ' date(s) sans réponse)' : '') + ' Vous pouvez revenir sur ce lien pour modifier votre réponse.';
+        bouton.textContent = 'Mettre à jour ma réponse';
+      } catch (e) { etat.className = 'etat ko'; etat.textContent = 'Envoi impossible : ' + e.message + '. Vérifiez votre connexion et réessayez.'; }
+      bouton.disabled = false;
+    };
+    app.append(bouton);
+  }
+  app.append(etat);
+  if (rep && rep.le) app.append(el('p', 'ligne', 'Réponse enregistrée le ' + new Date(rep.le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.'));
+  const ct = el('div', 'contact');
+  if (d.de && (d.de.telephone || d.de.email)) {
+    ct.append(document.createTextNode('Contact : ' + (d.de.nom || '') + ' '));
+    if (d.de.telephone) { const a = el('a', '', d.de.telephone); a.href = 'tel:' + d.de.telephone.replace(/[^+\d]/g, ''); ct.append(a, document.createTextNode(' ')); }
+    if (d.de.email) { const a = el('a', '', d.de.email); a.href = 'mailto:' + d.de.email; ct.append(a); }
+    app.append(ct);
+  }
+  app.append(el('p', 'muted', 'Page chiffrée de bout en bout : le serveur ne voit ni les dates ni votre réponse. Réalisé avec RGtool.'));
+})();
+</script></body></html>
+HTML;
 
 // =====================================================================
 // 1. Lien d'invitation (?i=CODE) : page de téléchargement, zip, inscription
@@ -208,6 +325,44 @@ if (isset($_GET['i'])) {
 }
 
 // =====================================================================
+// 1 bis. Demande de disponibilité (?d=ID) : page de réponse de l'intermittent·e
+// Le contenu est chiffré par RG avec la clé placée après # dans le lien (jamais envoyée au serveur) ;
+// la page le déchiffre dans le navigateur et chiffre la réponse de la même façon.
+// =====================================================================
+if (isset($_GET['d'])) {
+  $id = (string)$_GET['d'];
+  $op = $_GET['op'] ?? '';
+  $json = $op !== '';
+  $dd = preg_match('/^[A-Za-z0-9_-]{20,64}$/', $id) ? "$dir/dispos/" . hash('sha256', 'rg-dispo:' . $id) : '';
+  if ($dd === '' || !is_file("$dd/demande.rg")) refus($json);
+  if (is_file($fichierEchecs)) @unlink($fichierEchecs);
+  $meta = lireJson("$dd/meta.json", []);
+  if ($op === 'lire') {
+    reponse(200, ['demande' => file_get_contents("$dd/demande.rg"), 'reponse' => is_file("$dd/reponse.rg") ? file_get_contents("$dd/reponse.rg") : null,
+      'ouverte' => ($meta['expire'] ?? 0) >= time()]);
+  }
+  if ($op === 'repondre') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
+    if (($meta['expire'] ?? 0) < time()) reponse(410, ['erreur' => 'Cette demande est close : contactez directement la personne qui vous l\'a envoyée']);
+    $corps = file_get_contents('php://input', false, null, 0, MAX_REPONSE + 1);
+    if ($corps === false || strlen($corps) > MAX_REPONSE) reponse(413, ['erreur' => 'Réponse trop longue']);
+    if (strncmp($corps, 'rg1:', 4) !== 0) reponse(400, ['erreur' => 'Contenu non chiffré refusé']);
+    $tmp = "$dd/reponse.tmp" . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $corps, LOCK_EX) === false || !rename($tmp, "$dd/reponse.rg")) { @unlink($tmp); reponse(500, ['erreur' => 'Écriture impossible']); }
+    $rev = bin2hex(random_bytes(6));
+    file_put_contents("$dd/reponse.rev", $rev, LOCK_EX);
+    reponse(200, ['ok' => true, 'rev' => $rev]);
+  }
+  if ($json) reponse(400, ['erreur' => 'Opération inconnue']);
+  $nonce = base64_encode(random_bytes(16));
+  http_response_code(200);
+  header('Content-Type: text/html; charset=utf-8');
+  header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  echo str_replace('@@NONCE@@', $nonce, PAGE_DISPO);
+  exit;
+}
+
+// =====================================================================
 // 2. Appels de RG et de l'app mobile : jeton dans X-RG-Jeton
 // =====================================================================
 $hj = hash('sha256', $_SERVER['HTTP_X_RG_JETON'] ?? '');
@@ -256,6 +411,43 @@ if ($f === '' && $op === 'soutien' && !$proprio) {
   $invites[$trouve]['soutien'] = $c;
   ecrireJson($fichierInvites, $invites);
   reponse(200, ['soutien' => infosSoutien($invites[$trouve])]);
+}
+
+// Demandes de disponibilité de cette boîte (personne qui invite ou invité·e) : création, liste des réponses, suppression
+if ($f === '' && in_array($op, ['dispos', 'dispo-creer', 'dispo-suppr'], true)) {
+  $qui = $proprio ? '' : $trouve;
+  $miennes = [];
+  foreach (glob("$dir/dispos/*", GLOB_ONLYDIR) ?: [] as $c) {
+    $m = lireJson("$c/meta.json", []);
+    if (($m['boite'] ?? null) === $qui) $miennes[basename($c)] = $m;
+  }
+  if ($op === 'dispos') {
+    $l = [];
+    foreach ($miennes as $h => $m) $l[$h] = ['rev' => @file_get_contents("$dir/dispos/$h/reponse.rev") ?: '', 'expire' => gmdate('c', (int)($m['expire'] ?? 0))];
+    reponse(200, ['dispos' => $l]);
+  }
+  if ($methode !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
+  $d = json_decode(file_get_contents('php://input', false, null, 0, MAX_DEMANDE + 4096), true) ?: [];
+  $h = (string)($d['h'] ?? '');
+  if (!preg_match('/^[a-f0-9]{64}$/', $h)) reponse(400, ['erreur' => 'Identifiant invalide']);
+  $dd = "$dir/dispos/$h";
+  if (is_dir($dd) && !isset($miennes[$h])) reponse(403, ['erreur' => 'Demande d\'une autre boîte']);
+  if ($op === 'dispo-suppr') {
+    if (is_dir($dd)) supprimerDossier($dd);
+    reponse(200, ['ok' => true]);
+  }
+  if (!$proprio && in_array(etatSoutien($invite), ['absent', 'expire'], true))
+    reponse(402, ['erreur' => 'Demandes de disponibilité réservées aux personnes qui soutiennent RGtool (Paramètres → Soutenir RGtool)']);
+  $data = (string)($d['data'] ?? '');
+  if (strlen($data) > MAX_DEMANDE) reponse(413, ['erreur' => 'Demande trop longue']);
+  if (strncmp($data, 'rg1:', 4) !== 0) reponse(400, ['erreur' => 'Contenu non chiffré refusé']);
+  if (!is_dir($dd) && count($miennes) >= MAX_DEMANDES) reponse(507, ['erreur' => 'Trop de demandes ouvertes : clôturez les anciennes dans RG']);
+  $expire = strtotime((string)($d['expire'] ?? '') . 'T23:59:59Z');
+  if ($expire === false || $expire < time() - 86400 || $expire > time() + 400 * 86400) reponse(400, ['erreur' => 'Date limite invalide']);
+  if (!is_dir($dd) && !mkdir($dd, 0700)) reponse(500, ['erreur' => 'Écriture impossible']);
+  file_put_contents("$dd/demande.rg", $data, LOCK_EX);
+  ecrireJson("$dd/meta.json", ['boite' => $qui, 'cree' => $miennes[$h]['cree'] ?? time(), 'expire' => $expire]);
+  reponse(200, ['ok' => true]);
 }
 
 // Gestion des invitations et des versions : réservée à la personne qui invite

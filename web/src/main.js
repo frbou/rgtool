@@ -7,6 +7,7 @@ import Parametres from './views/Parametres.vue'
 import Taches from './views/Taches.vue'
 import Annuaire from './views/Annuaire.vue'
 import Contrats from './views/Contrats.vue'
+import Disponibilites from './views/Disponibilites.vue'
 import PersonneFiche from './views/PersonneFiche.vue'
 import Lieux from './views/Lieux.vue'
 import LieuFiche from './views/LieuFiche.vue'
@@ -31,6 +32,7 @@ const router = createRouter({
     { path: '/plannings-individuels', component: PlanningsSemaine },
     { path: '/heures', component: Heures },
     { path: '/contrats', component: Contrats },
+    { path: '/disponibilites', component: Disponibilites },
     { path: '/notes', component: Notes },
     { path: '/agenda', component: Agenda },
     { path: '/bureau/:onglet?', component: Bureau, props: true },
