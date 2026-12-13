@@ -127,7 +127,7 @@ export const messageParDefaut = (du, au) =>
 export function texteMail({ prenom, message, dates, lien, limite, identite = {} }) {
   const l = [`Bonjour${prenom ? ' ' + prenom : ''},`, '', message, '']
   for (const j of dates) l.push(`– ${fmtJourLong(j.jour)} : ${j.lignes.join(' ; ')}`)
-  l.push('', `Pour répondre (dispo / pas dispo pour chaque date) : ${lien}`)
+  l.push('', 'Pour répondre (dispo / pas dispo pour chaque date) :', lien, '')
   if (limite) l.push(`Merci de répondre avant le ${fmtJourLong(limite)}.`)
   l.push('', 'Merci !', [identite.nom, identite.fonction].filter(Boolean).join(' — '), identite.telephone || '')
   return l.join('\n').trim()

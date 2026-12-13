@@ -75,3 +75,13 @@ it('texte de l’e-mail', () => {
   expect(t).toContain('https://x/?d=1#k=2')
   expect(t).toMatch(/Alex\n06$/)
 })
+
+it('liens en lettres et chiffres seulement (pas de - ou _ coupé par les messageries)', async () => {
+  const { nouveauLienDispo, lienFragile } = await import('./relais.js')
+  for (let i = 0; i < 200; i++) {
+    const l = nouveauLienDispo()
+    expect(l.id + l.k).toMatch(/^[A-Za-z0-9]{64}$/)
+    expect(lienFragile(l)).toBe(false)
+  }
+  expect(lienFragile({ id: 'h7W4KPDRcrO5FBsgdG8noAS-2OkxpmAe', k: 'f03fbe8OcustUsdsK0w24aX4yXfYfKt-' })).toBe(true)
+})

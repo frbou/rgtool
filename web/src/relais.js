@@ -101,7 +101,13 @@ export async function publier(nom, objet, { forcer = false } = {}) {
 // la demande et la réponse sont chiffrées avec cette clé.
 export const hacheDispo = async (id) => hex(await sha256('rg-dispo:' + id))
 export const lienDispo = (lien) => `${relais.doc.url.replace(/\/+$/, '')}/?d=${lien.id}#k=${lien.k}`
-export const nouveauLienDispo = () => ({ id: nouveauSecret(), k: nouveauSecret() })
+// Lettres et chiffres seulement : un « - » ou « _ » en fin de lien est coupé par certaines messageries
+const alphanum = (n) => {
+  const c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+  return [...crypto.getRandomValues(new Uint8Array(n))].map((x) => c[x % 62]).join('')
+}
+export const nouveauLienDispo = () => ({ id: alphanum(32), k: alphanum(32) })
+export const lienFragile = (lien) => /[^A-Za-z0-9]/.test(lien.id + lien.k)
 export async function publierDemandeDispo(lien, objet, expire) {
   return appel({ op: 'dispo-creer' }, JSON.stringify({ h: await hacheDispo(lien.id), expire, data: await chiffrer(lien.k, objet) }))
 }

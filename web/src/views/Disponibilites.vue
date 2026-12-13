@@ -7,7 +7,7 @@ import { personnes, lieux, nomComplet, equipeDe } from '../annuaire.js'
 import { agregePlanning, chargerPlanningsAgreges, planningDe, synchroniserAgrege, fmtHeureCourt } from '../planning.js'
 import { affecter, candidats } from '../postes.js'
 import { nouvelId } from '../collection.js'
-import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
+import { relais, relaisActif, chargerRelais, lister, lienDispo, nouveauLienDispo, lienFragile, publierDemandeDispo, supprimerDemandeDispo, VERSION_SERVEUR } from '../relais.js'
 import {
   demandesDispo, besoinsPeriode, profilsCorrespondants, postesPour, datesDepuisPostes, horairesPoste, etatDispo, resumeReponse, messageParDefaut,
   texteMail, sujetMail, contenuPage, periodeParDefaut, releverReponsesDispo, fmtPeriode,
@@ -22,11 +22,34 @@ onMounted(async () => {
     chargerPlanningsAgreges(), demandesDispo.charger(), relais.charge ? null : chargerRelais(), chargerSmtp(),
   ])
   pret.value = true
+  if (relaisActif()) await renouvelerLiensFragiles().catch((e) => toast(e.message, 'erreur'))
   if (relaisActif()) {
     lister().catch(() => {}) // version du serveur (index.php à redéposer ?)
     releverReponsesDispo({ forcer: true }).catch((e) => toast(e.message, 'erreur'))
   }
 })
+// Liens créés avant la 1.54.3 (identifiant ou clé avec - ou _) : coupés par certaines messageries.
+// Ceux encore sans réponse sont remplacés par un lien neuf (l'ancien est effacé du serveur), à renvoyer.
+async function renouvelerLiensFragiles() {
+  let n = 0
+  for (const d of demandesDispo.etat.doc.items) {
+    if (d.close) continue
+    for (const x of d.personnes || []) {
+      if (x.reponse || !x.lien || !lienFragile(x.lien)) continue
+      const ancien = x.lien
+      x.lien = nouveauLienDispo()
+      await publierDemandeDispo(x.lien, contenuPage({ demande: d, personne: x, identite: identite.value }), d.au)
+      await supprimerDemandeDispo(ancien).catch(() => {}) // au mieux : l'ancien lien expirera de lui-même
+      x.envoye = ''
+      x.rev = ''
+      n++
+    }
+  }
+  if (n) {
+    await demandesDispo.sauver()
+    toast(`${n} lien(s) renouvelé(s) (l'ancien pouvait être coupé par la messagerie) : renvoyez-les avec ✉︎`, 'ok')
+  }
+}
 // Réponses vues en ouvrant la page (pastille du menu)
 watch(
   () => demandesDispo.etat.doc.items.flatMap((d) => (d.personnes || []).filter((x) => x.reponse && !x.vu)).length,
