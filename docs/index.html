@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RGtool — logiciel libre de régie générale pour le spectacle vivant</title>
+<meta name="description" content="RGtool : planning avec contrôles du temps de travail, équipe et intermittent·es, feuilles de route, Jour J sur téléphone. Libre, gratuit, hors ligne, sur clé USB. Mac, Windows, Linux.">
+<meta property="og:title" content="RGtool — la régie générale, en libre">
+<meta property="og:description" content="Planning, équipe, feuilles de route, Jour J sur téléphone. Libre, gratuit, hors ligne, sur clé USB.">
+<meta property="og:image" content="img/planning.jpg">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root { --encre: #1b1d21; --texte: #3a3d44; --doux: #6b6f78; --fond: #f6f4f1; --carte: #fff; --ligne: #e4e1dc; --accent: #b8452f; --accent-fonce: #9a3824; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--texte); background: var(--fond); line-height: 1.6; }
+a { color: var(--accent); }
+img { max-width: 100%; display: block; }
+.largeur { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+/* En-tête */
+header.barre { position: sticky; top: 0; z-index: 10; background: rgba(27, 29, 33, 0.96); backdrop-filter: blur(6px); }
+header.barre .largeur { display: flex; align-items: center; gap: 24px; height: 60px; }
+.marque { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-size: 20px; }
+.marque img { width: 32px; height: 32px; }
+.marque b { font-weight: 800; }
+nav { margin-left: auto; display: flex; gap: 22px; align-items: center; }
+nav a { color: #d6d6d9; text-decoration: none; font-size: 14.5px; }
+nav a:hover { color: #fff; }
+.bouton { display: inline-block; background: var(--accent); color: #fff !important; text-decoration: none; font-weight: 600; padding: 12px 22px; border-radius: 8px; transition: background .15s; }
+.bouton:hover { background: var(--accent-fonce); }
+.bouton.second { background: transparent; color: var(--encre) !important; border: 1.5px solid var(--encre); }
+.bouton.second:hover { background: var(--encre); color: #fff !important; }
+nav .bouton { padding: 8px 16px; font-size: 14px; }
+
+/* Accroche */
+.hero { background: var(--encre); color: #fff; padding: 72px 0 0; overflow: hidden; }
+.hero h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.08; margin: 0 0 18px; letter-spacing: -1px; max-width: 820px; color: #fff; }
+.hero h1 span { color: #e9785f; }
+.hero p.chapeau { font-size: 19px; color: #c9cad0; max-width: 680px; margin: 0 0 30px; }
+.hero .actions { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.hero .actions .bouton.second { color: #fff !important; border-color: #fff; }
+.hero .actions .bouton.second:hover { background: #fff; color: var(--encre) !important; }
+.hero .petit { font-size: 13.5px; color: #9a9ca4; margin-top: 14px; }
+.hero .vitrine { margin-top: 56px; position: relative; }
+.hero .vitrine img.ecran { border-radius: 12px 12px 0 0; box-shadow: 0 -10px 60px rgba(0,0,0,.45); border: 1px solid #33363d; border-bottom: 0; }
+.hero .vitrine img.tel { position: absolute; right: 3%; bottom: -60px; width: 22%; max-width: 250px; border-radius: 30px; border: 8px solid #111; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+
+/* Points forts */
+.atouts { background: var(--carte); border-bottom: 1px solid var(--ligne); }
+.atouts .largeur { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; padding-top: 90px; padding-bottom: 40px; }
+.atout b { display: block; color: var(--encre); font-size: 16px; margin-bottom: 4px; }
+.atout span { font-size: 14.5px; color: var(--doux); }
+.atout .ico { font-size: 26px; margin-bottom: 6px; display: block; }
+
+/* Sections */
+section.bloc { padding: 90px 0; }
+section.bloc.clair { background: var(--carte); }
+.titre-section { text-align: center; max-width: 720px; margin: 0 auto 56px; }
+.titre-section .sur { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; }
+.titre-section h2 { font-size: clamp(28px, 3.4vw, 38px); color: var(--encre); margin: 8px 0 12px; line-height: 1.15; letter-spacing: -0.5px; }
+.titre-section p { font-size: 17px; margin: 0; }
+.fonction { display: grid; grid-template-columns: 1fr 1.55fr; gap: 56px; align-items: center; margin-bottom: 96px; }
+.fonction:last-child { margin-bottom: 0; }
+.fonction.inverse { grid-template-columns: 1.55fr 1fr; }
+.fonction.inverse .texte { order: 2; }
+.fonction h3 { font-size: 26px; color: var(--encre); margin: 0 0 12px; line-height: 1.2; }
+.fonction p { margin: 0 0 14px; }
+.fonction ul { margin: 0; padding-left: 0; list-style: none; }
+.fonction li { padding-left: 26px; position: relative; margin-bottom: 7px; }
+.fonction li::before { content: ""; position: absolute; left: 4px; top: 9px; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); }
+.capture { border-radius: 10px; overflow: hidden; box-shadow: 0 14px 40px rgba(27,29,33,.16), 0 0 0 1px rgba(27,29,33,.08); cursor: zoom-in; background: #fff; }
+.capture img { width: 100%; }
+.legende { font-size: 13px; color: var(--doux); margin-top: 10px; text-align: center; }
+
+/* Téléphone */
+.mobile { background: var(--encre); color: #c9cad0; }
+.mobile .titre-section h2 { color: #fff; }
+.mobile .titre-section p { color: #c9cad0; }
+.telephones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
+.telephones figure { margin: 0; text-align: center; }
+.telephones img { border-radius: 28px; border: 7px solid #000; box-shadow: 0 16px 40px rgba(0,0,0,.45); cursor: zoom-in; }
+.telephones figcaption { margin-top: 14px; font-size: 14.5px; }
+.telephones figcaption b { color: #fff; display: block; }
+
+/* Principes */
+.principes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.principe { background: var(--carte); border: 1px solid var(--ligne); border-radius: 12px; padding: 26px; }
+.principe h3 { margin: 0 0 8px; color: var(--encre); font-size: 18px; }
+.principe p { margin: 0; font-size: 15px; }
+.principe .ico { font-size: 28px; display: block; margin-bottom: 8px; }
+
+/* Galerie */
+.galerie { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+.galerie figure { margin: 0; }
+.galerie figcaption { font-size: 14px; color: var(--doux); margin-top: 8px; }
+
+/* Télécharger */
+.telecharger { text-align: center; }
+.etapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; text-align: left; margin: 0 0 40px; }
+.etape { background: var(--fond); border-radius: 12px; padding: 24px; }
+.etape .n { display: inline-flex; width: 32px; height: 32px; border-radius: 50%; background: var(--encre); color: #fff; font-weight: 700; align-items: center; justify-content: center; margin-bottom: 10px; }
+.etape h3 { margin: 0 0 6px; color: var(--encre); font-size: 17px; }
+.etape p { margin: 0; font-size: 15px; }
+.systemes { font-size: 14px; color: var(--doux); margin-top: 16px; }
+
+/* Soutien */
+.soutien { background: linear-gradient(135deg, #b8452f, #8e3321); color: #fde9e3; text-align: center; }
+.soutien h2 { color: #fff; font-size: clamp(28px, 3.4vw, 38px); margin: 0 0 12px; }
+.soutien p { max-width: 680px; margin: 0 auto 26px; font-size: 17px; }
+.soutien .bouton { background: #fff; color: var(--accent) !important; }
+.soutien .bouton:hover { background: #fde9e3; }
+
+footer { background: var(--encre); color: #9a9ca4; font-size: 14px; padding: 36px 0; }
+footer .largeur { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+footer a { color: #d6d6d9; }
+
+/* Visionneuse */
+#visionneuse { position: fixed; inset: 0; background: rgba(10, 11, 13, .92); display: none; align-items: center; justify-content: center; z-index: 50; cursor: zoom-out; padding: 24px; }
+#visionneuse.ouvert { display: flex; }
+#visionneuse img { max-height: 94vh; max-width: 96vw; border-radius: 8px; box-shadow: 0 10px 50px rgba(0,0,0,.6); }
+
+@media (max-width: 900px) {
+  nav a:not(.bouton) { display: none; }
+  .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr 1fr; }
+  .fonction, .fonction.inverse { grid-template-columns: 1fr; gap: 26px; }
+  .fonction.inverse .texte { order: 0; }
+  .telephones { grid-template-columns: 1fr 1fr; }
+  .hero .vitrine img.tel { width: 28%; bottom: -30px; }
+}
+@media (max-width: 560px) {
+  .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header class="barre">
+  <div class="largeur">
+    <a class="marque" href="#"><img src="logo.svg" alt=""><span><b>RG</b>tool</span></a>
+    <nav>
+      <a href="#fonctions">Fonctions</a>
+      <a href="#telephone">Téléphone</a>
+      <a href="#principes">Principes</a>
+      <a href="#soutenir">Soutenir</a>
+      <a class="bouton" href="#telecharger">Télécharger</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="largeur">
+    <h1>La régie générale,<br><span>enfin dans un seul outil.</span></h1>
+    <p class="chapeau">Planning, équipe, intermittent·es, feuilles de route, Jour J sur téléphone… RGtool est fait par un régisseur général, pour les régisseur·euses du spectacle vivant. Libre, gratuit, et il tient sur une clé USB.</p>
+    <div class="actions">
+      <a class="bouton" href="#telecharger">Télécharger gratuitement</a>
+      <a class="bouton second" href="#fonctions">Voir les fonctions</a>
+    </div>
+    <p class="petit">Mac · Windows · Linux — hors ligne, sans compte, sans abonnement</p>
+    <div class="vitrine">
+      <img class="ecran" src="img/planning.jpg" alt="Planning d'un projet dans RGtool : semaine avec les montages, réglages et répétitions">
+      <img class="tel" src="img/m-maintenant.jpg" alt="App RGtool Jour J sur téléphone : en ce moment et déroulé du jour">
+    </div>
+  </div>
+</section>
+
+<div class="atouts">
+  <div class="largeur">
+    <div class="atout"><span class="ico">🎭</span><b>Pensé pour le plateau</b><span>Montages, services, convocations, compagnies accueillies : le vocabulaire du métier.</span></div>
+    <div class="atout"><span class="ico">⚖️</span><b>Conventions vérifiées</b><span>Durée, amplitude, repos, pauses : alertes selon la CCNEAC, l'IDCC 3090…</span></div>
+    <div class="atout"><span class="ico">🔒</span><b>Vos données chez vous</b><span>Tout reste sur votre ordinateur ou votre clé. Données RH chiffrées.</span></div>
+    <div class="atout"><span class="ico">💸</span><b>Libre et gratuit</b><span>Licence GPL v3, code source ouvert, aucun abonnement.</span></div>
+  </div>
+</div>
+
+<section class="bloc" id="fonctions">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">Fonctions</div>
+      <h2>De la prépa au démontage</h2>
+      <p>Tout ce qu'un projet demande, au même endroit, et relié : une convocation dans le planning apparaît sur la feuille de route, dans les heures et sur le téléphone.</p>
+    </div>
+
+    <div class="fonction">
+      <div class="texte">
+        <h3>Un planning qui connaît le Code du travail</h3>
+        <p>Glissez, copiez, redimensionnez vos événements. RGtool vérifie au fil de l'eau chaque personne convoquée, sur tous vos projets à la fois.</p>
+        <ul>
+          <li>Durée quotidienne, amplitude, repos de 11 h (ou réduit), pauses, moyenne sur 12 semaines</li>
+          <li>Convention par lieu ou par projet : CCNEAC, IDCC 3090, ETSCE, fonction publique</li>
+          <li>Conflits d'horaires entre projets signalés</li>
+          <li>Impression ou PDF en un clic, journées types réutilisables</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/planning.jpg" alt="Planning de la semaine avec contrôles" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction inverse">
+      <div class="texte">
+        <h3>Tous vos projets d'un coup d'œil</h3>
+        <p>Le planning général aligne vos projets, vos options en cours et les alertes de chacun. Les pistes du Bureau (prospection, booking) s'affichent en hachuré pour ne jamais vous engager deux fois.</p>
+        <ul>
+          <li>Frise sur 3 mois, vue par personne ou calendrier</li>
+          <li>Contrôles sur l'ensemble des convocations de chacun·e</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/general.jpg" alt="Planning général : frise des projets et contrôles" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction">
+      <div class="texte">
+        <h3>L'équipe, des postes à pourvoir aux DPAE</h3>
+        <p>Créez des postes sans nom dans le planning, puis affectez la bonne personne : RGtool propose d'abord les métiers exacts, les disponibles, et écarte les conflits.</p>
+        <ul>
+          <li>Demandes de disponibilité aux intermittent·es par e-mail : ils et elles répondent date par date sur une page chiffrée</li>
+          <li>Affectation en un clic, e-mail de confirmation (ou de regret, avec priorité la prochaine fois)</li>
+          <li>Contrats, DPAE et cachets suivis par projet</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/affectations.jpg" alt="Affectations des postes à pourvoir" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction inverse">
+      <div class="texte">
+        <h3>Des feuilles de route nettes, en deux clics</h3>
+        <p>Technique, artistique, nominative ou par compagnie : RGtool assemble lieux, contacts, spectacles, déroulé, repas et hébergements. Une feuille par jour sur les projets longs.</p>
+        <ul>
+          <li>Votre logo, vos textes, impression ou PDF</li>
+          <li>Repas selon les convives, téléphones réservés à la régie</li>
+          <li>Versions numérotées</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/feuilles.jpg" alt="Feuille de route technique" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction">
+      <div class="texte">
+        <h3>Le jour J, tout est sous la main</h3>
+        <p>Horloge, ce qui se passe maintenant, ce qui vient, qui est là avec son numéro, et la main courante pour tout noter, horodaté, par service.</p>
+        <ul>
+          <li>Mode plein écran pour la régie</li>
+          <li>Main courante imprimable : incidents, à suivre, urgences</li>
+          <li>Pointage des heures réelles, comparé au prévu</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/jourj.jpg" alt="Mode Jour J" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction inverse">
+      <div class="texte">
+        <h3>Les heures de toute l'équipe, contrôlées</h3>
+        <p>Semaine ou mois, prévu ou réel : chaque cellule montre l'amplitude, le repos, les pauses manquantes. Ce qui dépasse s'affiche en orange ou en rouge.</p>
+        <ul>
+          <li>Seuils hebdomadaires et moyenne glissante</li>
+          <li>Export CSV pour la paie</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/heures.jpg" alt="Heures de l'équipe" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction">
+      <div class="texte">
+        <h3>Et votre bureau d'intermittent·e</h3>
+        <p>Prospection et booking, notes de frais, échéances administratives… et le suivi de vos propres heures : les 507 h, ce qui manque avant la date anniversaire, les AEM à réclamer, vos revenus du mois.</p>
+        <ul>
+          <li>Heures de vos projets RGtool comptées automatiquement</li>
+          <li>Rappels sur le tableau de bord</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/intermittence.jpg" alt="Suivi de l'intermittence" loading="lazy"></figure>
+    </div>
+  </div>
+</section>
+
+<section class="bloc mobile" id="telephone">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">App mobile</div>
+      <h2>RGtool Jour J, dans la poche</h2>
+      <p>Sur iPhone et Android, sans store : un QR code à scanner depuis RGtool, et le téléphone reçoit la journée. Il marche hors connexion ; ce que vous y notez revient tout seul dans RGtool, chiffré de bout en bout.</p>
+    </div>
+    <div class="telephones">
+      <figure><img src="img/m-maintenant.jpg" alt="En ce moment et déroulé" loading="lazy" data-zoom-img><figcaption><b>Maintenant</b>Ce qui se passe, ce qui vient</figcaption></figure>
+      <figure><img src="img/m-main.jpg" alt="Main courante" loading="lazy" data-zoom-img><figcaption><b>Main courante</b>Une note en deux touches, avec photo</figcaption></figure>
+      <figure><img src="img/m-heures.jpg" alt="Pointage des heures" loading="lazy" data-zoom-img><figcaption><b>Heures</b>Arrivées et départs de l'équipe</figcaption></figure>
+      <figure><img src="img/m-contacts.jpg" alt="Contacts du jour" loading="lazy" data-zoom-img><figcaption><b>Contacts</b>Toute la journée, un appel</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="bloc" id="principes">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">Principes</div>
+      <h2>Un outil à vous, pas un service de plus</h2>
+    </div>
+    <div class="principes">
+      <div class="principe"><span class="ico">🔌</span><h3>Hors ligne</h3><p>RGtool tourne sur votre ordinateur. Pas de compte, pas de serveur à louer : au fond d'un théâtre sans réseau, tout fonctionne.</p></div>
+      <div class="principe"><span class="ico">💾</span><h3>Sur une clé USB</h3><p>Un dossier, un programme, vos fichiers à côté. Passez d'un Mac à un PC de régie en branchant la clé. Sauvegardes automatiques.</p></div>
+      <div class="principe"><span class="ico">🔐</span><h3>Confidentiel</h3><p>Les données RH sont chiffrées. La synchronisation du téléphone et les pages de réponse aux intermittent·es sont chiffrées de bout en bout.</p></div>
+      <div class="principe"><span class="ico">🧩</span><h3>Relié à vos habitudes</h3><p>Import de contacts vCard, export vers Contacts, calendriers .ics, CSV, impression PDF, partage par Nextcloud ou dossier Drive/Dropbox.</p></div>
+      <div class="principe"><span class="ico">🤝</span><h3>Partageable</h3><p>Invitez des collègues : un lien leur fait télécharger RGtool et relier leur téléphone, et les nouvelles versions s'installent en un clic.</p></div>
+      <div class="principe"><span class="ico">📖</span><h3>Libre</h3><p>Code source ouvert sous GPL v3 : utilisez, étudiez, modifiez. Les idées et retours façonnent les prochaines versions.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="bloc clair">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">En images</div>
+      <h2>Et encore…</h2>
+    </div>
+    <div class="galerie">
+      <figure><div class="capture" data-zoom><img src="img/tableau.jpg" alt="Tableau de bord" loading="lazy"></div><figcaption>Tableau de bord : ce qui est à traiter maintenant, agenda, to-do.</figcaption></figure>
+      <figure><div class="capture" data-zoom><img src="img/equipe.jpg" alt="Équipe du projet" loading="lazy"></div><figcaption>Équipe du projet : contrats, DPAE, cachets.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="bloc telecharger" id="telecharger">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">Télécharger</div>
+      <h2>Prêt en deux minutes</h2>
+      <p>Rien à installer : un dossier à copier où vous voulez.</p>
+    </div>
+    <div class="etapes">
+      <div class="etape"><span class="n">1</span><h3>Téléchargez</h3><p>Le zip de la dernière version, pour Mac, Windows et Linux à la fois.</p></div>
+      <div class="etape"><span class="n">2</span><h3>Copiez le dossier RG</h3><p>Sur une clé USB, dans Documents… Vos données seront créées à côté.</p></div>
+      <div class="etape"><span class="n">3</span><h3>Lancez</h3><p>« Lancer RG », ou « Lancer RG (démo) » pour essayer avec des données fictives.</p></div>
+    </div>
+    <a class="bouton" href="https://github.com/frbou/rgtool/releases/latest">Télécharger la dernière version</a>
+    <p class="systemes">macOS (Apple et Intel) · Windows · Linux — La première fois, macOS et Windows demandent de confirmer l'ouverture d'un programme non signé : la marche à suivre est dans le dossier.</p>
+  </div>
+</section>
+
+<section class="bloc soutien" id="soutenir">
+  <div class="largeur">
+    <h2>RGtool est libre. Aidez-le à grandir.</h2>
+    <p>Développé sur le temps libre d'un régisseur, entre deux montages. Une clé Soutien à 20 € par an finance l'hébergement, la signature des programmes et de nouvelles fonctions — et retire le rappel mensuel et la mention « Réalisé avec RGtool » de vos impressions.</p>
+    <a class="bouton" href="https://ko-fi.com/frbou">Soutenir sur Ko-fi</a>
+  </div>
+</section>
+
+<footer>
+  <div class="largeur">
+    <span><b style="color:#fff">RG</b>tool — logiciel libre de régie générale · GNU GPL v3</span>
+    <span><a href="https://github.com/frbou/rgtool">Code source</a> · <a href="https://github.com/frbou/rgtool/issues">Signaler un problème, proposer une idée</a> · <a href="https://frbou.github.io/rg-jourj/">App RGtool Jour J</a></span>
+    <span style="flex-basis:100%">Captures réalisées avec les données fictives de la démo. Les contrôles du temps de travail sont une aide : vérifiez toujours la convention collective et les textes applicables.</span>
+  </div>
+</footer>
+
+<div id="visionneuse" role="dialog" aria-label="Capture agrandie"><img alt=""></div>
+<script>
+// Agrandir une capture au clic ; Échap ou clic pour fermer
+const v = document.getElementById('visionneuse')
+const ouvrir = (img) => { v.querySelector('img').src = img.src; v.querySelector('img').alt = img.alt; v.classList.add('ouvert') }
+document.querySelectorAll('[data-zoom]').forEach((c) => c.addEventListener('click', () => ouvrir(c.querySelector('img'))))
+document.querySelectorAll('[data-zoom-img]').forEach((i) => i.addEventListener('click', () => ouvrir(i)))
+v.addEventListener('click', () => v.classList.remove('ouvert'))
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') v.classList.remove('ouvert') })
+</script>
+</body>
+</html>
