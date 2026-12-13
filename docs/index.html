@@ -132,6 +132,16 @@ footer a { color: #d6d6d9; }
 .archi-tableau ul { margin: 0; padding-left: 20px; } .archi-tableau li { margin-bottom: 6px; }
 .archi-tableau .avec { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .archi-note { margin-top: 18px; color: var(--doux); font-size: 14px; }
+.comparatif { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 26px; background: var(--carte); border: 1px solid var(--ligne); border-radius: 12px; overflow: hidden; font-size: 15px; }
+.comparatif th, .comparatif td { padding: 12px 16px; border-bottom: 1px solid var(--ligne); text-align: left; vertical-align: middle; }
+.comparatif tr:last-child td { border-bottom: 0; }
+.comparatif th { color: var(--encre); font-size: 16px; background: var(--fond); }
+.comparatif td:nth-child(2), .comparatif th:nth-child(2), .comparatif td.avec, .comparatif th.avec { width: 26%; text-align: center; }
+.comparatif .avec { background: #fbeeea; }
+.comparatif th.avec { color: var(--accent); }
+.comparatif .o { color: var(--accent); font-weight: 700; font-size: 17px; }
+.comparatif .n { color: var(--doux); }
+.comparatif .prix td { font-size: 16px; color: var(--encre); }
 @media (max-width: 900px) {
   nav a:not(.bouton) { display: none; }
   .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr 1fr; }
@@ -142,7 +152,7 @@ footer a { color: #d6d6d9; }
 }
 @media (max-width: 560px) {
   .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr; }
-  .archi-tableau { grid-template-columns: 1fr; } .archi { padding: 10px; overflow-x: auto; } .archi svg { min-width: 760px; }
+  .comparatif { font-size: 13.5px; } .comparatif th, .comparatif td { padding: 9px 8px; } .archi { padding: 10px; overflow-x: auto; } .archi svg { min-width: 760px; }
   .archi::after { content: '← faites glisser →'; display: block; text-align: center; color: var(--doux); font-size: 13px; margin-top: 6px; position: sticky; left: 0; }
 }
 </style>
@@ -359,25 +369,23 @@ footer a { color: #d6d6d9; }
         <text x="500" y="488" text-anchor="middle" class="dx">Sur Mac + iPhone uniquement pour AirDrop ; ailleurs, envoi du fichier par vos propres moyens</text>
       </svg>
     </div>
-    <div class="archi-tableau">
-      <div>
-        <h3>Sans serveur — gratuit, tout de suite</h3>
-        <ul>
-          <li>Toutes les fonctions de RGtool sur l'ordinateur</li>
-          <li>Téléphone préparé et relu par <b>AirDrop</b> (Mac + iPhone) ou par fichier</li>
-          <li>Calendriers en ligne, Nextcloud, Drive ou Dropbox pour partager les documents</li>
-        </ul>
-      </div>
-      <div class="avec">
-        <h3>Avec le serveur — inclus avec la clé Soutien</h3>
-        <ul>
-          <li>Téléphone <b>synchronisé tout seul</b>, sur iPhone comme sur Android : main courante, photos, heures, options</li>
-          <li><b>Demandes de disponibilité</b> : chaque intermittent·e répond par un lien, la réponse arrive dans RGtool</li>
-          <li><b>Invitations</b> de collègues et <b>mises à jour</b> en un clic</li>
-        </ul>
-      </div>
-    </div>
-    <p class="archi-note">Le serveur ne sert qu'à faire passer des messages chiffrés de bout en bout : vos données restent sur votre ordinateur. Vous avez votre propre hébergement PHP ? RGtool sait aussi y déposer son serveur.</p>
+    <table class="comparatif">
+      <thead><tr><th></th><th>Sans clé</th><th class="avec">Avec la clé Soutien</th></tr></thead>
+      <tbody>
+        <tr><td>Toutes les fonctions : projets, planning, équipe et RH, feuilles de route, Jour J, bureau, outils…</td><td class="o">✓</td><td class="o avec">✓</td></tr>
+        <tr><td>Hors ligne, sur clé USB, Mac · Windows · Linux</td><td class="o">✓</td><td class="o avec">✓</td></tr>
+        <tr><td>App mobile RGtool Jour J (iPhone, Android)</td><td class="o">✓</td><td class="o avec">✓</td></tr>
+        <tr><td>Échange ordinateur ↔ téléphone</td><td>AirDrop ou fichier, à la main</td><td class="avec"><b>Automatique, en ligne</b></td></tr>
+        <tr><td>Serveur d'échange chiffré</td><td class="n">—*</td><td class="o avec">✓ inclus</td></tr>
+        <tr><td>Demandes de disponibilité : réponse des intermittent·es par un lien</td><td class="n">—*</td><td class="o avec">✓</td></tr>
+        <tr><td>Invitations de collègues, mises à jour en un clic</td><td class="n">—*</td><td class="o avec">✓</td></tr>
+        <tr><td>Mention « Réalisé avec RGtool » sur les impressions</td><td>Oui</td><td class="avec">Retirée</td></tr>
+        <tr><td>Rappel de soutien</td><td>Une fois par mois</td><td class="avec">Aucun</td></tr>
+        <tr class="prix"><td>Prix</td><td>Gratuit</td><td class="avec"><b>20 € / an</b></td></tr>
+      </tbody>
+    </table>
+    <p class="archi-note">* Possible sans clé si vous avez votre propre hébergement web avec PHP : RGtool génère le fichier serveur à y déposer.</p>
+    <p class="archi-note">Le serveur ne sert qu'à faire passer des messages chiffrés de bout en bout : vos données restent sur votre ordinateur. </p>
   </div>
 </section>
 
