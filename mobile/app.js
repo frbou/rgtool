@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.8.0'
+const VERSION_APP = '1.9.1'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -188,7 +188,8 @@ async function preparerRetour(enLigne = false) {
   const options = etat.options.filter((o) => !o.exporte)
   const heuresMoi = etat.mesHeures.filter((x) => x.fin && !x.exporte)
   const aem = etat.aemRecues.filter((a) => !a.exporte)
-  if (!miens.length && !pointage && !materiel && !options.length && !heuresMoi.length && !aem.length) return null
+  const prets = etat.pretsAEnvoyer && Object.keys(etat.pretsScans || {}).length > 0
+  if (!miens.length && !pointage && !materiel && !options.length && !heuresMoi.length && !aem.length && !prets) return null
   // Photos : seulement celles pas encore envoyées
   const photos = {}
   for (const m of miens) if (m.photo && !m.photoEnvoyee) photos[m.id] = cachePhotos.get(m.id) || (await lirePhoto(m.id))
@@ -204,9 +205,10 @@ async function preparerRetour(enLigne = false) {
     options: options.map(({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree }) => ({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree })),
     mesHeures: heuresMoi.map(({ id, jour, debut, fin, pauseMin, employeur, projetId, note }) => ({ id, jour, debut, fin, pauseMin, employeur, projetId, note })),
     aemRecues: aem.map((a) => a.id),
+    prets: prets ? etat.pretsScans : null,
   }
   const nbHeures = pointage ? completes.length : 0
-  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', materiel ? 'pointage du matériel' : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : ''].filter(Boolean).join(', ')
+  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', materiel ? 'pointage du matériel' : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : '', prets ? 'scans du parc' : ''].filter(Boolean).join(', ')
   const marquer = () => {
     for (const m of miens) m.exporte = true
     for (const o of options) o.exporte = true
@@ -215,6 +217,7 @@ async function preparerRetour(enLigne = false) {
     for (const m of miens) if (photos[m.id]) m.photoEnvoyee = true
     if (pointage && !enCours) etat.pointageAEnvoyer = false
     if (materiel) etat.matAEnvoyer = false
+    if (prets) etat.pretsAEnvoyer = false
   }
   return { contenu, marquer, resume, enCours, options }
 }
@@ -226,6 +229,7 @@ function apresEnvoi() {
     afficherMateriel()
   }
   afficherDispos()
+  afficherPrets()
 }
 
 // Envoi par AirDrop (fichier)
@@ -364,12 +368,13 @@ function planifierEnvoi() {
 }
 
 // ---------- Affichage ----------
-const VUES = ['maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos']
+const VUES = ['maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos', 'prets']
 const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'materiel', 'contacts']
 let vue = 'maintenant'
 function changerVue(v) {
   if (!etat.donnees && VUES_JOURNEE.includes(v)) v = 'dispos'
   if (v === 'materiel' && !etat.donnees?.materiel?.lignes?.length) v = 'maintenant'
+  if (v !== 'prets') fermerCamera()
   vue = v
   document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v))
   for (const id of VUES) $('#vue-' + id).hidden = id !== v
@@ -380,7 +385,10 @@ document.querySelectorAll('#onglets button').forEach((b) => b.addEventListener('
 
 function majTitre() {
   const d = etat.donnees
-  if (vue === 'dispos') {
+  if (vue === 'prets') {
+    $('#projet-nom').textContent = 'Mon parc'
+    $('#jour-nom').textContent = 'Prêts et locations'
+  } else if (vue === 'dispos') {
     $('#projet-nom').textContent = 'Mes dispos'
     $('#jour-nom').textContent = etat.dispos ? `préparées le ${new Date(etat.dispos.genere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : 'aucun fichier « dispos » chargé'
   } else if (d) {
@@ -399,6 +407,7 @@ function afficher() {
   document.querySelectorAll('#onglets button').forEach((b) => (b.hidden = (!d && VUES_JOURNEE.includes(b.dataset.vue)) || (b.dataset.vue === 'materiel' && !d?.materiel?.lignes?.length)))
   $('#version').textContent = `RGtool Jour J ${VERSION_APP}` + (d ? ` · journée préparée le ${new Date(d.genere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : '')
   afficherDispos()
+  afficherPrets()
   if (!d && !dispos) {
     for (const id of VUES) $('#vue-' + id).hidden = true
     majTitre()
@@ -732,6 +741,222 @@ $('#btn-mat-tout').addEventListener('click', () => {
   toast(`${restants.length} ligne(s) pointée(s) bonnes`)
 })
 
+// ---------- Mon parc : prêts et locations, sorties et retours au scan (caméra ou saisie du code) ----------
+// Fichier dispos du Mac : parc { articles [{ id, code, nom, lot, qte, etat }], prets [{ id, titre, contact, du, au, articles, sorties, retours, annules }] }
+// Scans faits ici : etat.pretsScans { pretId: { sorties, retours, annules, ajouts } } (même format que RG, le plus récent l'emporte)
+const STATUTS_RETOUR = [{ v: 'bon', label: '✓ Bon' }, { v: 'manquant', label: 'Manquant' }, { v: 'abime', label: 'Abîmé' }]
+const parcArticles = () => etat.dispos?.parc?.articles || []
+const articleDe = (id) => parcArticles().find((a) => a.id === id)
+const lireCode = (t) => { const s = String(t || '').trim().toUpperCase(); const m = s.match(/([A-Z]{1,4}\d{4,})\s*$/); return m ? m[1] : s.replace(/\s+/g, '') }
+// Prêt tel qu'il est vu ici : celui du Mac + scans locaux
+function pretEffectif(p) {
+  const s = etat.pretsScans?.[p.id] || {}
+  const r = { ...p, articles: [...(p.articles || [])], sorties: { ...(p.sorties || {}) }, retours: { ...(p.retours || {}) } }
+  for (const a of s.ajouts || []) if (!r.articles.some((x) => x.articleId === a.articleId)) r.articles.push(a)
+  for (const [k, le] of Object.entries(s.annules || {})) {
+    const [quoi, id] = k.split('|')
+    const champ = quoi === 'sortie' ? 'sorties' : 'retours'
+    if (r[champ][id] && r[champ][id].le <= le) delete r[champ][id]
+  }
+  for (const champ of ['sorties', 'retours'])
+    for (const [id, x] of Object.entries(s[champ] || {})) if (!r[champ][id] || r[champ][id].le < x.le) r[champ][id] = x
+  return r
+}
+const pretsEffectifs = () => (etat.dispos?.parc?.prets || []).map(pretEffectif)
+// Scans déjà connus du Mac (revenus dans le fichier dispos) : plus besoin de les garder ici
+function oublierScansConnus(parc) {
+  if (!parc) return
+  for (const [pid, s] of Object.entries(etat.pretsScans || {})) {
+    const p = parc.prets.find((x) => x.id === pid)
+    if (!p) { delete etat.pretsScans[pid]; continue }
+    s.ajouts = (s.ajouts || []).filter((a) => !(p.articles || []).some((x) => x.articleId === a.articleId))
+    for (const champ of ['sorties', 'retours'])
+      for (const [id, x] of Object.entries(s[champ] || {})) if (p[champ]?.[id]?.le >= x.le) delete s[champ][id]
+    for (const [k, le] of Object.entries(s.annules || {})) if ((p.annules?.[k] || '') >= le) delete s.annules[k]
+    if (!s.ajouts.length && !Object.keys(s.sorties || {}).length && !Object.keys(s.retours || {}).length && !Object.keys(s.annules || {}).length) delete etat.pretsScans[pid]
+  }
+}
+const scansDe = (pid) => (etat.pretsScans[pid] ||= { sorties: {}, retours: {}, annules: {}, ajouts: [] })
+function noterScan() {
+  etat.pretsAEnvoyer = true
+  sauver()
+  afficherPrets()
+}
+// → { ok, message }
+function scanSortie(p, a) {
+  if (!a) return { ok: false, message: 'Code inconnu' }
+  if (a.etat === 'hs') return { ok: false, message: `${a.code} est hors service` }
+  const ailleurs = pretsEffectifs().find((x) => x.id !== p.id && x.sorties[a.id] && (!x.retours[a.id] || x.retours[a.id].statut === 'manquant'))
+  if (ailleurs) return { ok: false, message: `${a.code} est déjà sorti (${ailleurs.titre})` }
+  if (p.sorties[a.id] && !p.retours[a.id]) return { ok: true, message: `${a.code} déjà sorti` }
+  const s = scansDe(p.id)
+  const ligne = p.articles.find((x) => x.articleId === a.id)
+  if (!ligne) s.ajouts.push({ articleId: a.id, qte: a.lot ? a.qte : 1 })
+  s.sorties[a.id] = { qte: a.lot ? ligne?.qte || a.qte : 1, le: isoMaintenant() }
+  if (p.retours[a.id]) { delete s.retours[a.id]; s.annules['retour|' + a.id] = isoMaintenant() }
+  noterScan()
+  return { ok: true, message: `${a.code} sorti${ligne ? '' : ' (ajouté)'}` }
+}
+function scanRetour(p, a, v = { statut: 'bon' }) {
+  if (!a) return { ok: false, message: 'Code inconnu' }
+  const so = p.sorties[a.id]
+  if (!so) return { ok: false, message: `${a.code} n'est pas sorti dans ce prêt` }
+  const statut = v.statut || 'bon'
+  const nb = statut === 'bon' ? 0 : Math.max(1, Math.min(so.qte, Math.round(v.nb ?? p.retours[a.id]?.nb ?? so.qte) || 1))
+  const note = statut === 'bon' ? '' : v.note ?? p.retours[a.id]?.note ?? ''
+  scansDe(p.id).retours[a.id] = { qte: statut === 'manquant' ? so.qte - nb : so.qte, statut, nb, note, le: isoMaintenant() }
+  noterScan()
+  return { ok: true, message: `${a.code} rentré${statut === 'bon' ? '' : statut === 'abime' ? ' (abîmé)' : ' (manquant)'}` }
+}
+function annulerScanPret(p, quoi, id) {
+  const s = scansDe(p.id)
+  const champ = quoi === 'sortie' ? 'sorties' : 'retours'
+  delete s[champ][id]
+  s.annules[quoi + '|' + id] = isoMaintenant()
+  if (quoi === 'sortie') { delete s.retours[id]; s.annules['retour|' + id] = isoMaintenant() }
+  noterScan()
+}
+// Code lu (caméra ou saisie) dans le prêt ouvert, selon le mode
+function traiterCode(texte) {
+  const p = pretsEffectifs().find((x) => x.id === etat.pretOuvert)
+  if (!p) return { ok: false, message: 'Ouvrez un prêt' }
+  const c = lireCode(texte)
+  const a = parcArticles().find((x) => x.code === c)
+  const r = etat.pretMode === 'sortie' ? scanSortie(p, a) : scanRetour(p, a)
+  if (!a) r.message = `Code inconnu : ${c}`
+  return r
+}
+
+function afficherPrets() {
+  const parc = etat.dispos?.parc
+  if (!parc) {
+    $('#prets-etat').textContent = ''
+    $('#pret-ouvert').hidden = true
+    $('#prets-liste').hidden = false
+    $('#prets-liste').replaceChildren(el('div', { class: 'carte' }, el('b', {}, 'Aucun matériel reçu'),
+      el('p', { class: 'petit' }, etat.dispos ? "Les dispos reçues ne contiennent pas de parc : dans RG (1.65 ou plus), Répertoire → Mon parc · prêts, ajoutez votre matériel. Il arrive ici avec les dispos (en ligne : dans les 2 minutes ; sinon 📱 Mes dispos → téléphone)." : "Dans RG, Répertoire → Mon parc · prêts, puis 📱 Mes dispos → téléphone (Bureau → Intermittence) : le parc et les prêts en cours arrivent avec les dispos.")))
+    return
+  }
+  const liste = pretsEffectifs()
+  $('#prets-etat').textContent = etat.pretsAEnvoyer ? '● à envoyer au Mac' : ''
+  const p = liste.find((x) => x.id === etat.pretOuvert)
+  $('#prets-liste').hidden = !!p
+  $('#pret-ouvert').hidden = !p
+  if (!p) {
+    $('#prets-liste').replaceChildren(...(liste.length ? liste.map((x) => {
+      const sortis = Object.keys(x.sorties).length
+      const rendus = Object.keys(x.retours).length
+      return el('button', { type: 'button', class: 'carte pret', onclick: () => { etat.pretOuvert = x.id; etat.pretMode = sortis && sortis === x.articles.length ? 'retour' : 'sortie'; sauverSansEnvoi(); afficherPrets(); window.scrollTo(0, 0) } },
+        el('b', {}, x.titre), el('div', { class: 'petit' }, [x.type === 'location' ? 'Location' : 'Prêt', x.du && x.au ? `${x.du.slice(8, 10)}/${x.du.slice(5, 7)} → ${x.au.slice(8, 10)}/${x.au.slice(5, 7)}` : x.du].filter(Boolean).join(' · ')),
+        el('div', { class: 'petit' }, `${x.articles.length} article(s) · ${sortis} sorti(s) · ${rendus} rendu(s)`))
+    }) : [el('p', { class: 'petit' }, 'Aucun prêt en cours : créez-le dans RG (Répertoire → Mon parc).')]))
+    return
+  }
+  $('#pret-titre').textContent = p.titre
+  $('#pret-info').textContent = [p.contact, p.du && p.au ? `du ${p.du.slice(8, 10)}/${p.du.slice(5, 7)} au ${p.au.slice(8, 10)}/${p.au.slice(5, 7)}` : ''].filter(Boolean).join(' · ')
+  document.querySelectorAll('#pret-modes button').forEach((b) => b.classList.toggle('actif', b.dataset.mode === etat.pretMode))
+  const mode = etat.pretMode
+  const lignes = p.articles.map((x) => ({ ...x, a: articleDe(x.articleId), so: p.sorties[x.articleId], re: p.retours[x.articleId] })).sort((x, y) => (x.a?.code || '').localeCompare(y.a?.code || ''))
+  const faits = mode === 'sortie' ? lignes.filter((l) => l.so).length : lignes.filter((l) => l.re).length
+  const total = mode === 'sortie' ? lignes.length : lignes.filter((l) => l.so).length
+  $('#pret-avancement').textContent = `${faits}/${total} ${mode === 'sortie' ? 'sorti(s)' : 'rentré(s)'}`
+  $('#pret-lignes').replaceChildren(...lignes.map((l) => {
+    const nom = l.a ? `${l.a.code} · ${l.a.nom}` : 'Article supprimé'
+    if (mode === 'sortie') {
+      return el('div', { class: 'carte mat ligne-pret' + (l.so ? ' s-bon' : '') },
+        el('div', { class: 'tete' }, el('div', { class: 'corps' }, el('b', {}, nom), el('div', { class: 'petit' }, l.a?.lot ? `lot de ${l.so?.qte || l.qte}` : '')),
+          el('div', { class: 'total' }, el('b', {}, l.so ? '✓' : '—'), el('div', { class: 'petit' }, l.so ? 'sorti' : 'à sortir'))),
+        l.so ? el('button', { type: 'button', class: 'lien-annuler', onclick: () => annulerScanPret(p, 'sortie', l.articleId) }, '↺ Annuler la sortie')
+          : el('button', { type: 'button', class: 'mini principal', onclick: () => { const r = scanSortie(p, l.a); if (!r.ok) toast(r.message) } }, 'Sortir sans scanner'))
+    }
+    if (!l.so) return el('div', { class: 'carte mat ligne-pret pas-sorti' }, el('b', {}, nom), el('div', { class: 'petit' }, 'pas sorti'))
+    const ecart = l.re && l.re.statut !== 'bon'
+    return el('div', { class: 'carte mat ligne-pret' + (l.re ? ' s-' + l.re.statut : '') },
+      el('div', { class: 'tete' }, el('div', { class: 'corps' }, el('b', {}, nom), el('div', { class: 'petit' }, l.a?.lot ? `lot de ${l.so.qte}` : '')),
+        el('div', { class: 'total' }, el('b', {}, l.re ? (l.re.statut === 'bon' ? '✓' : '!') : '—'), el('div', { class: 'petit' }, l.re ? 'rentré' : 'dehors'))),
+      el('div', { class: 'statuts-mat' }, ...STATUTS_RETOUR.map((s) => el('button', { type: 'button', class: 's-' + s.v + (l.re?.statut === s.v ? ' actif' : ''), onclick: () => scanRetour(p, l.a, { statut: s.v, nb: l.re?.nb || 1 }) }, s.label))),
+      ecart && l.a?.lot ? el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'mini', onclick: () => scanRetour(p, l.a, { statut: l.re.statut, nb: l.re.nb - 1 }) }, '−'),
+        el('span', { class: 'nb-mat' }, `${l.re.nb} ${l.re.statut === 'manquant' ? 'manquant(s)' : 'abîmé(s)'}`),
+        el('button', { type: 'button', class: 'mini', onclick: () => scanRetour(p, l.a, { statut: l.re.statut, nb: l.re.nb + 1 }) }, '+')) : null,
+      ecart ? el('input', { type: 'text', class: 'note-mat', value: l.re.note || '', placeholder: l.re.statut === 'abime' ? 'Quel problème ?' : 'Perdu, à venir…', onchange: (ev) => scanRetour(p, l.a, { statut: l.re.statut, nb: l.re.nb, note: ev.target.value.trim() }) }) : null,
+      l.re ? el('button', { type: 'button', class: 'lien-annuler', onclick: () => annulerScanPret(p, 'retour', l.articleId) }, '↺ Annuler le retour') : null)
+  }))
+}
+$('#pret-retour').addEventListener('click', () => { etat.pretOuvert = ''; sauverSansEnvoi(); fermerCamera(); afficherPrets() })
+document.querySelectorAll('#pret-modes button').forEach((b) => b.addEventListener('click', () => { etat.pretMode = b.dataset.mode; sauverSansEnvoi(); afficherPrets() }))
+$('#form-code').addEventListener('submit', (ev) => {
+  ev.preventDefault()
+  const r = traiterCode($('#code-saisi').value)
+  $('#code-saisi').value = ''
+  toast((r.ok ? '✓ ' : '✕ ') + r.message)
+})
+
+// Caméra : lecture continue des QR codes (jsQR, chargé à la première ouverture ; fonctionne hors connexion)
+let flux = null
+let dernierCode = { c: '', t: 0 }
+function chargerJsQR() {
+  if (window.jsQR) return Promise.resolve()
+  return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'jsQR.js'; s.onload = ok; s.onerror = () => ko(new Error('Lecteur de QR indisponible')); document.head.appendChild(s) })
+}
+function bip(ok) {
+  try {
+    const c = new (window.AudioContext || window.webkitAudioContext)()
+    const o = c.createOscillator()
+    o.frequency.value = ok ? 1200 : 300
+    o.connect(c.destination)
+    o.start()
+    o.stop(c.currentTime + (ok ? 0.08 : 0.25))
+  } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80])
+}
+async function ouvrirCamera() {
+  try {
+    await chargerJsQR()
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+  } catch (e) {
+    return toast("Caméra indisponible : autorisez-la dans Réglages, ou tapez le code. " + (e.message || ''))
+  }
+  const v = $('#camera-video')
+  v.srcObject = flux
+  await v.play()
+  $('#camera').hidden = false
+  $('#camera-mode').textContent = etat.pretMode === 'sortie' ? 'Sortie : visez une étiquette' : 'Retour : visez une étiquette'
+  $('#camera-msg').textContent = ''
+  const can = document.createElement('canvas')
+  const ctx = can.getContext('2d', { willReadFrequently: true })
+  let derniere = 0
+  const boucle = (t) => {
+    if (!flux) return
+    if (t - derniere > 120 && v.videoWidth) {
+      derniere = t
+      const k = Math.min(1, 640 / v.videoWidth)
+      can.width = Math.round(v.videoWidth * k)
+      can.height = Math.round(v.videoHeight * k)
+      ctx.drawImage(v, 0, 0, can.width, can.height)
+      const q = window.jsQR(ctx.getImageData(0, 0, can.width, can.height).data, can.width, can.height, { inversionAttempts: 'dontInvert' })
+      const c = q?.data ? lireCode(q.data) : ''
+      if (c && !(c === dernierCode.c && Date.now() - dernierCode.t < 2500)) {
+        dernierCode = { c, t: Date.now() }
+        const r = traiterCode(c)
+        bip(r.ok)
+        const m = $('#camera-msg')
+        m.textContent = (r.ok ? '✓ ' : '✕ ') + r.message
+        m.className = r.ok ? 'ok' : 'ko'
+      }
+    }
+    requestAnimationFrame(boucle)
+  }
+  requestAnimationFrame(boucle)
+}
+function fermerCamera() {
+  if (flux) for (const tr of flux.getTracks()) tr.stop()
+  flux = null
+  $('#camera').hidden = true
+}
+$('#btn-camera').addEventListener('click', ouvrirCamera)
+$('#camera-fermer').addEventListener('click', fermerCamera)
+
 function afficherContacts() {
   const d = etat.donnees
   const groupes = new Map()
@@ -809,6 +1034,7 @@ function chargerDispos(d, auto = false) {
   etat.options = etat.options.filter((o) => !(o.exporte && (revenues.has(o.id) || connues.has(o.id) || o.statut === 'levee' || o.origine === 'mac')))
   const aemConnues = new Set((d.aem || []).map((a) => a.id))
   etat.aemRecues = etat.aemRecues.filter((a) => !a.exporte || aemConnues.has(a.id))
+  oublierScansConnus(d.parc)
   const premiere = !etat.dispos
   etat.dispos = d
   etat.disposOuvert = true

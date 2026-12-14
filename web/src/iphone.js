@@ -3,6 +3,8 @@ import { pointageDe } from './pointage.js'
 import { importerOptionsIphone, importerMesHeures, importerAemRecues } from './dispos.js'
 import { api } from './api.js'
 import { materielDe, fusionnerPointages } from './materiel.js'
+import { importerScansTelephone } from './parc.js'
+import { state } from './state.js'
 
 // Retour de l'app iPhone « RG Jour J » (fichier 'rg-jourj-retour' reçu par AirDrop) :
 // messages de main courante et plages d'heures réelles, fusionnés par id
@@ -27,9 +29,16 @@ export async function importerRetourIphone(projetId, d) {
   // Mes heures (pointées pour moi sur l'iPhone) et AEM reçues
   Object.assign(r, await importerMesHeures(d.mesHeures))
   Object.assign(r, await importerAemRecues(d.aemRecues))
+  // Mon parc : sorties et retours scannés sur le téléphone (hors projet)
+  if (d.prets) r.prets = await importerScansTelephone(d.prets)
   // Main courante et heures : seulement pour une journée de projet (fichier avec projet)
   projetId = d.projet ? projetId || d.projet.id : null
   if (!projetId) return r
+  // Journée d'un projet absent de ces données (ex. la démo, quand le téléphone est relié à un autre RG) : ignorée
+  if (state.projets.length && !state.projets.some((p) => p.id === projetId)) {
+    r.projetInconnu = d.projet?.nom || projetId
+    return r
+  }
   // Main courante
   const journal = journalDe(projetId)
   if (!journal.etat.charge) await journal.charger()
@@ -100,9 +109,11 @@ export async function importerRetourIphone(projetId, d) {
 
 export function resumeImport(r) {
   const l = []
+  if (r.projetInconnu) l.push(`journée « ${r.projetInconnu} » ignorée (projet absent de ce RG)`)
   if (r.messages || r.messagesMaj) l.push(`${r.messages} message(s) ajouté(s)${r.messagesMaj ? `, ${r.messagesMaj} mis à jour` : ''}`)
   if (r.plages || r.plagesMaj || r.plagesSupprimees) l.push(`heures : ${r.plages} plage(s) ajoutée(s)${r.plagesMaj ? `, ${r.plagesMaj} modifiée(s)` : ''}${r.plagesSupprimees ? `, ${r.plagesSupprimees} supprimée(s)` : ''}`)
   if (r.materiel) l.push(`matériel : ${r.materiel} pointage(s)`)
+  if (r.prets) l.push(`prêts : ${r.prets} scan(s)`)
   if (r.photos) l.push(`${r.photos} photo(s) dans les documents du projet`)
   if (r.photosEchec) l.push(`${r.photosEchec} photo(s) non enregistrée(s)`)
   if (r.optionsMaj) l.push(`${r.optionsMaj} option(s) mise(s) à jour`)

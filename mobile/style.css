@@ -197,3 +197,21 @@ select { font: inherit; font-size: 16px; color: var(--encre); background: var(--
 .carte.mat .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .compte-mat { width: 70px; text-align: center; font: inherit; font-size: 17px; padding: 7px 4px; border: 1px solid var(--ligne); border-radius: 8px; background: var(--fond2); color: var(--encre); }
 .note-mat { width: 100%; margin-top: 8px; font: inherit; padding: 8px 10px; border: 1px solid var(--ligne); border-radius: 8px; background: var(--fond2); color: var(--encre); box-sizing: border-box; }
+
+/* Mon parc : prêts */
+.carte.pret { display: block; width: 100%; text-align: left; font: inherit; color: inherit; }
+.retour-liste { text-align: left; margin-top: 0; padding-left: 0; }
+.form-code { display: flex; gap: 8px; margin-top: 10px; }
+.form-code input::placeholder { text-transform: none; font-family: inherit; }
+.form-code input { flex: 1; font: inherit; font-size: 17px; padding: 10px 12px; border: 1px solid var(--ligne); border-radius: 10px; background: var(--fond2); color: var(--encre); text-transform: uppercase; font-family: ui-monospace, Menlo, monospace; }
+.carte.ligne-pret.s-bon { border-color: var(--ok); }
+.carte.ligne-pret.s-manquant { border-color: #c0392b; }
+.carte.ligne-pret.s-abime { border-color: #c77700; }
+.carte.ligne-pret.pas-sorti { opacity: 0.55; }
+.camera { position: fixed; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; }
+.camera video { flex: 1; width: 100%; object-fit: cover; min-height: 0; }
+.camera .viseur { position: absolute; left: 50%; top: 40%; width: 62vw; height: 62vw; max-width: 320px; max-height: 320px; transform: translate(-50%, -50%); border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35); pointer-events: none; }
+.camera-bas { padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: #111; color: #fff; text-align: center; }
+.camera-bas #camera-msg { min-height: 26px; margin-top: 6px; font-weight: 700; font-size: 18px; }
+.camera-bas #camera-msg.ok { color: #6fdc8c; }
+.camera-bas #camera-msg.ko { color: #ff8a7a; }

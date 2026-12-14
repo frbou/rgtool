@@ -38,6 +38,7 @@ export async function tour({ manuel = false } = {}) {
   }
 }
 
+const echecsSignales = new Set()
 async function relever() {
   const fichiers = await lister()
   // Invité·e dont le serveur exige une clé Soutien : la clé active de RG lui est envoyée si besoin
@@ -51,12 +52,18 @@ async function relever() {
   const retours = Object.keys(fichiers).filter((n) => n.startsWith('retour-')).sort()
   let n = 0
   for (const nom of retours) {
-    const { objet } = await lire(nom)
-    const r = await importerRetourIphone(null, objet)
-    await supprimer(nom)
-    n++
-    const resume = resumeImport(r)
-    if (!resume.startsWith('Rien')) toast(resume.replace('Téléphone :', '📱 En ligne :'), 'ok')
+    // Un envoi qui ne s'importe pas ne bloque ni les suivants ni la publication des dispos
+    try {
+      const { objet } = await lire(nom)
+      const r = await importerRetourIphone(null, objet)
+      await supprimer(nom)
+      n++
+      const resume = resumeImport(r)
+      if (!resume.startsWith('Rien')) toast(resume.replace('Téléphone :', '📱 En ligne :'), r.projetInconnu ? 'info' : 'ok')
+    } catch (e) {
+      if (!echecsSignales.has(nom)) toast(`📱 En ligne : un envoi du téléphone n'a pas pu être importé (${e.message})`, 'erreur')
+      echecsSignales.add(nom)
+    }
   }
   return n
 }

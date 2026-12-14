@@ -89,6 +89,10 @@ var globalFiles = map[string]func() Doc{
 	"materiel": func() Doc { // catalogue des références de matériel (pré-rempli par l'interface au premier chargement)
 		return Doc{"items": []any{}}
 	},
+	"parc": func() Doc { // mon parc : articles étiquetés (QR) prêtés ou loués
+		return Doc{"items": []any{}, "prefixe": "M", "suivant": 1}
+	},
+	"prets": defaultCollection, // prêts et locations de mon parc (sorties, retours, caution)
 	"intermittence": func() Doc { // bureau : mes heures d'intermittent (contrats, formations…) et réglages
 		return Doc{"items": []any{}, "reglages": map[string]any{}}
 	},

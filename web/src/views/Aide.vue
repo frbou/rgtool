@@ -16,6 +16,7 @@ const sections = [
   { id: 'todo', titre: 'Agenda, to-do et notes' },
   { id: 'outils', titre: 'Outils : sûreté, SSIAP, DPS, dégagements' },
   { id: 'materiel', titre: 'Matériel' },
+  { id: 'parc', titre: 'Mon parc · prêts' },
   { id: 'exports', titre: 'Exports' },
   { id: 'securite', titre: 'Sécurité et sauvegardes' },
   { id: 'maj', titre: 'Mettre à jour, dépanner' },
@@ -197,6 +198,16 @@ const sections = [
         <li>Loueurs : fiche de type « Loueur / prestataire » dans Compagnies et groupes.</li>
         <li><b>Locations</b> (volet de l'onglet Matériel) : écrans Livraison et Retour au loueur, une fiche par loueur (transport, dates, contact), bons à imprimer.</li>
         <li><b>Notre matériel</b> : véhicules et charge ; écrans Chargement (liste par véhicule et colis) et Retour au dépôt. Chaque ligne : ✓ Bon, Manquant ou Abîmé (nombre, remarque), ↺ pour annuler ; écarts envoyés dans la main courante. Aussi sur le téléphone (onglet 📦 Matériel de l'app, via Jour J → Préparer le téléphone).</li>
+      </ul>
+    </section>
+
+    <section id="parc" class="panneau">
+      <h2>Mon parc · prêts et locations</h2>
+      <ul>
+        <li><b>Mon parc</b> (Répertoire → Mon parc · prêts) : votre matériel, une pièce = un code (M0001…), un lot = un code et une quantité ; état, emplacement, où il est.</li>
+        <li><b>Étiquettes</b> QR sur planches A4 (24, 40 ou 14 par page), à coller sur le matériel.</li>
+        <li><b>Prêts et locations</b> : emprunteur·euse, dates, caution ; écrans Sortie et Retour au scan (douchette USB ou téléphone), Bon / Manquant / Abîmé, ↺ pour annuler, bons à signer, Clore.</li>
+        <li>Téléphone : Mes dispos → téléphone envoie le parc ; onglet 🏷 Prêts de l'app, scan par la caméra.</li>
       </ul>
     </section>
 

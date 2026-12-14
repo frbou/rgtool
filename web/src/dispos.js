@@ -9,6 +9,8 @@ import { nomFichier, partagerFichier } from './exports.js'
 import { relais, relaisActif, associationIphone } from './relais.js'
 import { publierPourIphone } from './synchro.js'
 import { agregePlanning, chargerPlanningsAgreges } from './planning.js'
+import { chargerParc, parcPourTelephone } from './parc.js'
+import { nomRef } from './materiel.js'
 import { chargerExterne, calendriersConfigures } from './agenda.js'
 
 // « Mes dispos » pour l'app iPhone RG Jour J : tout ce qui m'occupe sur
@@ -111,6 +113,8 @@ export function preparerDispos(sourcesPlanning) {
     aem,
     employeurs,
     projets,
+    // Mon parc : articles et prêts en cours (onglet Prêts du téléphone, scan des sorties et retours)
+    parc: parcPourTelephone(nomRef),
   }
 }
 
@@ -123,6 +127,7 @@ export async function publierDisposEnLigne({ forcer = false } = {}) {
     opportunites.etat.charge ? null : opportunites.charger(),
     intermittence.etat.charge ? null : intermittence.charger(),
     calendriersConfigures().length && !externe.charge ? chargerExterne().catch(() => null) : null,
+    chargerParc(),
   ])
   const d = preparerDispos(agregePlanning.sources)
   await publierPourIphone('dispos', d, { forcer })
@@ -131,6 +136,7 @@ export async function publierDisposEnLigne({ forcer = false } = {}) {
 
 // AirDrop d'abord (tant que l'iPhone n'est pas associé en ligne, ou à la demande), puis en ligne si activé
 export async function envoyerDisposIphone(sourcesPlanning, airdrop = false) {
+  await chargerParc()
   const d = preparerDispos(sourcesPlanning)
   const enLigne = relaisActif()
   if (!enLigne || !relais.iphoneVu || airdrop) {

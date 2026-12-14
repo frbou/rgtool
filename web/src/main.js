@@ -15,6 +15,7 @@ import Planning from './views/Planning.vue'
 import Aide from './views/Aide.vue'
 import Outils from './views/Outils.vue'
 import Materiel from './views/Materiel.vue'
+import Parc from './views/Parc.vue'
 import Heures from './views/Heures.vue'
 import Notes from './views/Notes.vue'
 import Bureau from './views/Bureau.vue'
@@ -50,6 +51,7 @@ const router = createRouter({
     { path: '/aide', component: Aide },
     { path: '/outils/:outil?', component: Outils, props: true },
     { path: '/materiel/:onglet?', component: Materiel, props: true },
+    { path: '/parc/:onglet?', component: Parc, props: true },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

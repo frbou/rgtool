@@ -173,6 +173,31 @@
     </section>
 
     <!-- Contacts -->
+    <!-- Mon parc : prêts et locations, sorties et retours au scan -->
+    <section id="vue-prets" class="vue" hidden>
+      <div class="entete-liste">
+        <h2>Prêts et locations</h2>
+        <span id="prets-etat" class="petit a-envoyer"></span>
+      </div>
+      <div id="prets-liste" class="liste"></div>
+      <div id="pret-ouvert" hidden>
+        <button type="button" id="pret-retour" class="bouton discret retour-liste">← Tous les prêts</button>
+        <div class="carte">
+          <b id="pret-titre"></b>
+          <div class="petit" id="pret-info"></div>
+        </div>
+        <div id="pret-modes" class="mat-etapes">
+          <button type="button" class="etape" data-mode="sortie"><b>Sortie</b></button>
+          <button type="button" class="etape" data-mode="retour"><b>Retour</b></button>
+        </div>
+        <button type="button" id="btn-camera" class="bouton principal">📷 Scanner les étiquettes</button>
+        <form id="form-code" class="form-code"><input id="code-saisi" placeholder="ou tapez un code (M0012)" autocomplete="off" autocapitalize="characters" spellcheck="false" /><button class="mini principal">OK</button></form>
+        <p class="petit" id="pret-avancement"></p>
+        <div id="pret-lignes" class="liste"></div>
+        <p class="petit">Sortie : scannez chaque étiquette avant le départ (un article hors liste est ajouté au prêt). Retour : scannez ce qui rentre, puis Manquant ou Abîmé si besoin. Le Mac reçoit les scans avec la synchronisation.</p>
+      </div>
+    </section>
+
     <section id="vue-contacts" class="vue" hidden>
       <h2>Qui est là</h2>
       <div id="presents" class="liste"></div>
@@ -195,7 +220,19 @@
     <button data-vue="materiel" hidden><span>📦</span>Matériel</button>
     <button data-vue="contacts"><span>☎︎</span>Contacts</button>
     <button data-vue="dispos"><span>📅</span>Dispos</button>
+    <button data-vue="prets" hidden><span>🏷</span>Prêts</button>
   </nav>
+
+  <!-- Caméra : lecture des QR codes -->
+  <div id="camera" class="camera" hidden>
+    <video id="camera-video" playsinline muted></video>
+    <div class="viseur"></div>
+    <div class="camera-bas">
+      <b id="camera-mode"></b>
+      <div id="camera-msg"></div>
+      <button type="button" id="camera-fermer" class="bouton">Terminer</button>
+    </div>
+  </div>
 
   <!-- Menu -->
   <div id="menu" class="voile" hidden>

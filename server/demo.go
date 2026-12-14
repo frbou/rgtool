@@ -373,6 +373,40 @@ func seedDemo(s *Store, auj time.Time) error {
 		return err
 	}
 
+	// Mon parc : matériel propre étiqueté (pièces et lots) et un prêt en cours à la compagnie
+	art := func(n int, ref, nom string, lot bool, qte int, etat, empl string) M {
+		return M{"id": fmt.Sprintf("art_%04d", n), "code": fmt.Sprintf("M%04d", n), "refId": "mat_" + ref, "nom": nom, "lot": lot, "qte": qte, "serie": "", "etat": etat, "emplacement": empl, "note": ""}
+	}
+	articles := L{
+		art(1, "pc1k", "", false, 1, "ok", "Dépôt, étagère A"), art(2, "pc1k", "", false, 1, "ok", "Dépôt, étagère A"),
+		art(3, "pc1k", "", false, 1, "ok", "Dépôt, étagère A"), art(4, "pc1k", "", false, 1, "reparer", "Atelier"),
+		art(5, "par-led", "", false, 1, "ok", "Dépôt, flight PAR"), art(6, "par-led", "", false, 1, "ok", "Dépôt, flight PAR"),
+		art(7, "sm58", "", false, 1, "ok", "Valise micros"), art(8, "sm58", "", false, 1, "ok", "Valise micros"),
+		art(9, "pied-micro-grand", "", false, 1, "ok", "Dépôt"), art(10, "console-lum", "", false, 1, "ok", "Régie"),
+		art(11, "p17", "Prolongateurs P17 10 m", true, 6, "ok", "Dépôt, bac câbles"),
+		art(12, "pied-micro-petit", "", false, 1, "hs", "Dépôt"),
+	}
+	if err := ecrire(Doc{"items": articles, "prefixe": "M", "suivant": 13}, "parc.json"); err != nil {
+		return err
+	}
+	if err := ecrire(Doc{"items": L{
+		M{"id": "pret_demo1", "type": "pret", "emprunteur": M{"structureId": "str_filtendu", "nom": "Compagnie du Fil tendu", "contact": "Régie : 06 00 00 00 00"},
+			"du": jour(-3), "au": jour(4), "cree": jour(-4) + "T10:00", "clos": "",
+			"caution":  M{"statut": "recue", "montant": 500, "note": "chèque"},
+			"articles": L{M{"articleId": "art_0001", "qte": 1}, M{"articleId": "art_0002", "qte": 1}, M{"articleId": "art_0005", "qte": 1}, M{"articleId": "art_0011", "qte": 4}},
+			"sorties":  M{"art_0001": M{"qte": 1, "le": jour(-3) + "T09:30"}, "art_0002": M{"qte": 1, "le": jour(-3) + "T09:30"}, "art_0005": M{"qte": 1, "le": jour(-3) + "T09:31"}, "art_0011": M{"qte": 4, "le": jour(-3) + "T09:32"}},
+			"retours":  M{}, "annules": M{}, "note": "Pour leurs répétitions"},
+		M{"id": "pret_demo2", "type": "location", "emprunteur": M{"structureId": "", "nom": "Association Les Tréteaux", "contact": "Camille, 06 00 00 00 01"},
+			"du": jour(-20), "au": jour(-15), "cree": jour(-22) + "T14:00", "clos": jour(-14) + "T18:00",
+			"caution":  M{"statut": "rendue", "montant": 300, "note": ""},
+			"articles": L{M{"articleId": "art_0007", "qte": 1}, M{"articleId": "art_0008", "qte": 1}, M{"articleId": "art_0009", "qte": 1}},
+			"sorties":  M{"art_0007": M{"qte": 1, "le": jour(-20) + "T10:00"}, "art_0008": M{"qte": 1, "le": jour(-20) + "T10:00"}, "art_0009": M{"qte": 1, "le": jour(-20) + "T10:01"}},
+			"retours":  M{"art_0007": M{"qte": 1, "statut": "bon", "nb": 0, "note": "", "le": jour(-14) + "T17:50"}, "art_0008": M{"qte": 1, "statut": "bon", "nb": 0, "note": "", "le": jour(-14) + "T17:50"}, "art_0009": M{"qte": 1, "statut": "bon", "nb": 0, "note": "", "le": jour(-14) + "T17:51"}},
+			"annules":  M{}, "note": ""},
+	}}, "prets.json"); err != nil {
+		return err
+	}
+
 	// Pointage : prémontage pointé (écarts), montage d'aujourd'hui en partie
 	ptg := func(id, pid string, off int, deb, fin string, pause int, evtID, note string) M {
 		return M{"id": id, "personneId": pid, "debut": dt(off, deb), "fin": dt(off, fin), "pauseMin": pause, "evenementId": evtID, "note": note}
