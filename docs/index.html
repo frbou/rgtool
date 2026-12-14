@@ -93,6 +93,13 @@ section.bloc.clair { background: var(--carte); }
 .principe .ico { font-size: 28px; display: block; margin-bottom: 8px; }
 
 /* Galerie */
+.en-dev { display: inline-block; margin: 6px 0 0; padding: 6px 14px; border-radius: 99px; background: rgba(255, 196, 0, .14); border: 1px solid rgba(255, 196, 0, .45); font-size: 14px; }
+.en-dev a { font-weight: 600; }
+.avertissement { display: flex; gap: 18px; align-items: flex-start; text-align: left; max-width: 860px; margin: 0 auto 34px; padding: 22px 26px; background: #fff8e1; border: 2px solid #e0b400; border-radius: 14px; color: var(--texte); }
+.avertissement .ico { font-size: 34px; line-height: 1; }
+.avertissement h3 { margin: 0 0 8px; font-size: 20px; color: var(--encre); }
+.avertissement p { margin: 0 0 8px; font-size: 15.5px; }
+.avertissement p:last-child { margin-bottom: 0; }
 .publics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
 .public { background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; padding: 24px 22px; }
 .public .ico { font-size: 30px; display: block; margin-bottom: 8px; }
@@ -196,6 +203,7 @@ footer a { color: #d6d6d9; }
       <a class="bouton second" href="#fonctions">Voir les fonctions</a>
     </div>
     <p class="petit">Mac · Windows · Linux — hors ligne, sans compte, sans abonnement</p>
+    <p class="en-dev"><b>🚧 En développement</b> — RGtool évolue chaque semaine et peut encore contenir des erreurs. <a href="#retours">Vos retours sont précieux</a>.</p>
     <div class="vitrine">
       <img class="ecran" src="img/planning.jpg" alt="Planning d'un projet dans RGtool : semaine avec les montages, réglages et répétitions">
       <img class="tel" src="img/m-maintenant.jpg" alt="App RGtool Jour J sur téléphone : en ce moment et déroulé du jour">
@@ -498,6 +506,14 @@ footer a { color: #d6d6d9; }
       <div class="etape"><span class="n">1</span><h3>Téléchargez</h3><p>Le zip de la dernière version, pour Mac, Windows et Linux à la fois.</p></div>
       <div class="etape"><span class="n">2</span><h3>Copiez le dossier RG</h3><p>Sur une clé USB, dans Documents… Vos données seront créées à côté.</p></div>
       <div class="etape"><span class="n">3</span><h3>Lancez</h3><p>« Lancer RG », ou « Lancer RG (démo) » pour essayer avec des données fictives.</p></div>
+    </div>
+    <div class="avertissement" id="retours">
+      <span class="ico">🚧</span>
+      <div>
+        <h3>Une application encore en développement : j'ai besoin de vous</h3>
+        <p>RGtool est utilisé en production, mais de nouvelles fonctions arrivent chaque semaine et des erreurs restent possibles. Vérifiez les calculs importants (temps de travail, sécurité, paie) et gardez vos sauvegardes : RGtool en fait automatiquement à chaque fermeture.</p>
+        <p>Un bug, un calcul qui vous semble faux, une fonction qui manque, une façon de travailler différente ? <b>Vos retours font avancer RGtool.</b> <a href="https://github.com/frbou/rgtool/issues">Signaler un problème ou proposer une idée</a> (compte GitHub gratuit), ou écrivez-moi si vous avez reçu une invitation.</p>
+      </div>
     </div>
     <a class="bouton" href="https://github.com/frbou/rgtool/releases/latest">Télécharger la dernière version</a>
     <p class="systemes">macOS (Apple et Intel) · Windows · Linux — La première fois, macOS et Windows demandent de confirmer l'ouverture d'un programme non signé : la marche à suivre est dans le dossier.</p>
