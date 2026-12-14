@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RGtool — logiciel libre de régie générale pour le spectacle vivant</title>
-<meta name="description" content="RGtool : planning avec contrôles du temps de travail, équipe et intermittent·es, feuilles de route, Jour J sur téléphone. Libre, gratuit, hors ligne, sur clé USB. Mac, Windows, Linux.">
+<meta name="description" content="RGtool : planning avec contrôles du temps de travail, équipe et intermittent·es, feuilles de route, matériel et locations, outils de sécurité, Jour J sur téléphone. Libre, gratuit, hors ligne, sur clé USB. Mac, Windows, Linux.">
 <meta property="og:title" content="RGtool — la régie générale, en libre">
 <meta property="og:description" content="Planning, équipe, feuilles de route, Jour J sur téléphone. Libre, gratuit, hors ligne, sur clé USB.">
 <meta property="og:image" content="img/planning.jpg">
@@ -77,7 +77,7 @@ section.bloc.clair { background: var(--carte); }
 .mobile { background: var(--encre); color: #c9cad0; }
 .mobile .titre-section h2 { color: #fff; }
 .mobile .titre-section p { color: #c9cad0; }
-.telephones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; }
+.telephones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; }
 .telephones figure { margin: 0; text-align: center; }
 .telephones img { border-radius: 28px; border: 7px solid #000; box-shadow: 0 16px 40px rgba(0,0,0,.45); cursor: zoom-in; }
 .telephones figcaption { margin-top: 14px; font-size: 14.5px; }
@@ -91,7 +91,13 @@ section.bloc.clair { background: var(--carte); }
 .principe .ico { font-size: 28px; display: block; margin-bottom: 8px; }
 
 /* Galerie */
-.galerie { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+.publics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+.public { background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; padding: 24px 22px; }
+.public .ico { font-size: 30px; display: block; margin-bottom: 8px; }
+.public h3 { margin: 0 0 8px; color: var(--encre); font-size: 19px; }
+.public p { margin: 0; font-size: 15px; }
+.nouveau { display: inline-block; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 3px 10px; border-radius: 99px; margin-bottom: 10px; }
+.galerie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
 .galerie figure { margin: 0; }
 .galerie figcaption { font-size: 14px; color: var(--doux); margin-top: 8px; }
 
@@ -148,14 +154,14 @@ footer a { color: #d6d6d9; }
 .propre-serveur p { margin: 0; font-size: 16px; }
 @media (max-width: 900px) {
   nav a:not(.bouton) { display: none; }
-  .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr 1fr; }
+  .atouts .largeur, .principes, .etapes, .galerie, .publics { grid-template-columns: 1fr 1fr; }
   .fonction, .fonction.inverse { grid-template-columns: 1fr; gap: 26px; }
   .fonction.inverse .texte { order: 0; }
   .telephones { grid-template-columns: 1fr 1fr; }
   .hero .vitrine img.tel { width: 28%; bottom: -30px; }
 }
 @media (max-width: 560px) {
-  .atouts .largeur, .principes, .etapes, .galerie { grid-template-columns: 1fr; }
+  .atouts .largeur, .principes, .etapes, .galerie, .publics { grid-template-columns: 1fr; }
   .propre-serveur { flex-direction: column; gap: 8px; padding: 18px; }
   .comparatif { font-size: 13.5px; } .comparatif th, .comparatif td { padding: 9px 8px; } .archi { padding: 10px; overflow-x: auto; } .archi svg { min-width: 760px; }
   .archi::after { content: '← faites glisser →'; display: block; text-align: center; color: var(--doux); font-size: 13px; margin-top: 6px; position: sticky; left: 0; }
@@ -168,6 +174,7 @@ footer a { color: #d6d6d9; }
   <div class="largeur">
     <a class="marque" href="#"><img src="logo.svg" alt=""><span><b>RG</b>tool</span></a>
     <nav>
+      <a href="#pour-qui">Pour qui</a>
       <a href="#fonctions">Fonctions</a>
       <a href="#telephone">Téléphone</a>
       <a href="#architecture">Fonctionnement</a>
@@ -181,7 +188,7 @@ footer a { color: #d6d6d9; }
 <section class="hero">
   <div class="largeur">
     <h1>La régie générale,<br><span>enfin dans un seul outil.</span></h1>
-    <p class="chapeau">Planning, équipe, intermittent·es, feuilles de route, Jour J sur téléphone… RGtool est fait par un régisseur général, pour les régisseur·euses du spectacle vivant. Libre, gratuit, et il tient sur une clé USB.</p>
+    <p class="chapeau">Planning, équipe, intermittent·es, feuilles de route, matériel, Jour J sur téléphone… RGtool est fait par un régisseur général, pour toutes celles et ceux qui font tourner un spectacle. Libre, gratuit, et il tient sur une clé USB.</p>
     <div class="actions">
       <a class="bouton" href="#telecharger">Télécharger gratuitement</a>
       <a class="bouton second" href="#fonctions">Voir les fonctions</a>
@@ -202,6 +209,22 @@ footer a { color: #d6d6d9; }
     <div class="atout"><span class="ico">💸</span><b>Libre et gratuit</b><span>Licence GPL v3, code source ouvert, aucun abonnement.</span></div>
   </div>
 </div>
+
+<section class="bloc pour-qui" id="pour-qui">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">Pour qui</div>
+      <h2>Pour celles et ceux qui font le spectacle, avec ou sans moyens</h2>
+      <p>Pas besoin d'un service informatique ni d'un budget logiciel : une clé USB, un ordinateur, et c'est parti.</p>
+    </div>
+    <div class="publics">
+      <div class="public"><span class="ico">🎧</span><h3>Régisseur·euses</h3><p>Indépendant·es qui enchaînent les projets, ou attaché·es à une salle : plannings, équipes, feuilles de route et heures au même endroit, avec les règles du temps de travail vérifiées.</p></div>
+      <div class="public"><span class="ico">🏛</span><h3>Petites salles</h3><p>Lieux avec peu de moyens et une équipe réduite : accueil des compagnies, inventaire du matériel, sécurité du public, sans abonnement ni serveur à payer.</p></div>
+      <div class="public"><span class="ico">🎭</span><h3>Compagnies, pro ou amateur</h3><p>Fiche technique, tournée, équipe et intermittent·es, feuilles de route pour chaque date, et le matériel à louer ou à amener en camion.</p></div>
+      <div class="public"><span class="ico">🎪</span><h3>Organisateur·ices</h3><p>Festivals, associations, collectivités, événements : tous ceux qui montent un spectacle ou un événement et veulent que le jour J se passe bien.</p></div>
+    </div>
+  </div>
+</section>
 
 <section class="bloc" id="fonctions">
   <div class="largeur">
@@ -299,6 +322,36 @@ footer a { color: #d6d6d9; }
       </div>
       <figure class="capture" data-zoom><img src="img/intermittence.jpg" alt="Suivi de l'intermittence" loading="lazy"></figure>
     </div>
+
+    <div class="fonction inverse">
+      <div class="texte">
+        <span class="nouveau">Nouveau</span>
+        <h3>Le matériel, de la fiche technique au retour chez le loueur</h3>
+        <p>Les fiches techniques des spectacles sont comparées à l'inventaire du lieu : ce qui est sur place, ce qui manque, ce qu'il faut louer. Un équivalent possible est proposé, jamais imposé : il se décide entre régisseur·euses.</p>
+        <ul>
+          <li>Catalogue pré-rempli : scène, son, lumière, vidéo, accroche, énergie</li>
+          <li>Import des listes en CSV (Excel, Numbers, tableur)</li>
+          <li>Demandes de devis par loueur, statuts, total des locations</li>
+          <li>Véhicules, colis, listes de chargement ; pointage de la livraison au retour, sur l'ordinateur ou le téléphone</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/materiel.jpg" alt="Matériel d'un projet : besoins, ce qui est sur place, ce qui manque" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction">
+      <div class="texte">
+        <span class="nouveau">Nouveau</span>
+        <h3>Des outils pour la sécurité du public</h3>
+        <p>Des calculs d'aide à la préparation, d'après la réglementation ERP, avec la jauge de vos lieux déjà renseignée.</p>
+        <ul>
+          <li>Dégagements et unités de passage, avec plusieurs salles et balcons (CO 36, CO 38, L 20 à L 25)</li>
+          <li>Service de sécurité incendie et de représentation (SSIAP, art. L 14)</li>
+          <li>Dispositif prévisionnel de secours (grille RNMSC)</li>
+          <li>Sûreté : files et durée d'entrée selon les contrôles</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/outils.jpg" alt="Outil de calcul des dégagements" loading="lazy"></figure>
+    </div>
   </div>
 </section>
 
@@ -313,6 +366,7 @@ footer a { color: #d6d6d9; }
       <figure><img src="img/m-maintenant.jpg" alt="En ce moment et déroulé" loading="lazy" data-zoom-img><figcaption><b>Maintenant</b>Ce qui se passe, ce qui vient</figcaption></figure>
       <figure><img src="img/m-main.jpg" alt="Main courante" loading="lazy" data-zoom-img><figcaption><b>Main courante</b>Une note en deux touches, avec photo</figcaption></figure>
       <figure><img src="img/m-heures.jpg" alt="Pointage des heures" loading="lazy" data-zoom-img><figcaption><b>Heures</b>Arrivées et départs de l'équipe</figcaption></figure>
+      <figure><img src="img/m-materiel.jpg" alt="Pointage du matériel" loading="lazy" data-zoom-img><figcaption><b>Matériel</b>Livraison, chargement, retour : tout est compté</figcaption></figure>
       <figure><img src="img/m-contacts.jpg" alt="Contacts du jour" loading="lazy" data-zoom-img><figcaption><b>Contacts</b>Toute la journée, un appel</figcaption></figure>
     </div>
   </div>
@@ -426,6 +480,7 @@ footer a { color: #d6d6d9; }
     <div class="galerie">
       <figure><div class="capture" data-zoom><img src="img/tableau.jpg" alt="Tableau de bord" loading="lazy"></div><figcaption>Tableau de bord : ce qui est à traiter maintenant, agenda, to-do.</figcaption></figure>
       <figure><div class="capture" data-zoom><img src="img/equipe.jpg" alt="Équipe du projet" loading="lazy"></div><figcaption>Équipe du projet : contrats, DPAE, cachets.</figcaption></figure>
+      <figure><div class="capture" data-zoom><img src="img/pointage.jpg" alt="Pointage du matériel" loading="lazy"></div><figcaption>Pointage du matériel : étape par étape, les écarts vont dans la main courante.</figcaption></figure>
     </div>
   </div>
 </section>
