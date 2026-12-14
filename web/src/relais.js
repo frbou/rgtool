@@ -191,11 +191,16 @@ export async function accepterInvitation(lien) {
   relais.paquet = d.paquet || null
   return d
 }
-// Nouvelle version publiée par la personne qui invite ? (comparaison x.y.z)
+// Nouvelle version publiée par la personne qui invite ? (x.y.z, beta : x.y.z-beta.n, plus ancienne que x.y.z)
 export function versionPlusRecente(publiee, actuelle) {
-  const a = String(publiee || '').split('.').map(Number)
-  const b = String(actuelle || '').split('.').map(Number)
-  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0)
+  const lire = (v) => {
+    const [base, pre] = String(v || '').split('-')
+    const n = base.split('.').map((x) => Number(x) || 0)
+    return [n[0] || 0, n[1] || 0, n[2] || 0, pre ? Number(pre.replace(/\D+/g, '')) || 0 : Infinity]
+  }
+  const a = lire(publiee)
+  const b = lire(actuelle)
+  for (let i = 0; i < 4; i++) if (a[i] !== b[i]) return a[i] > b[i]
   return false
 }
 

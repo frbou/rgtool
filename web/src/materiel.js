@@ -17,7 +17,7 @@ export const UNITES = ['pièce', 'lot', 'paire', 'mètre', 'lé']
 export const SOURCES = [
   { v: 'trouver', label: 'À trouver' },
   { v: 'location', label: 'Location' },
-  { v: 'production', label: 'Fourni par la production' },
+  { v: 'production', label: 'Notre matériel (production)' },
 ]
 export const STATUTS = [
   { v: 'a_traiter', label: 'À traiter' },
@@ -394,29 +394,30 @@ export function fusionnerInventaire(liste, ajouts, extra = {}) {
   return out
 }
 
-// ------------------------------------------------------------------ transport et pointage
-// Projet (materiel.json) : vehicules [{ id, nom, charge (kg) }],
-//   transport { cle: { mode, vehiculeId, colis } },
-//   pointages { cle: { etape: { qte, le, note } } }
-// cle d'une ligne qui bouge : 'loc:refId' (location), 'prod:refId' (fourni par la production), 'cie:refId' (amené par la compagnie)
-export const MODES = [
-  { v: 'livraison', label: 'Livré et repris par le loueur' },
-  { v: 'camion', label: 'Dans un de nos véhicules' },
-  { v: 'cie', label: 'Transport de la compagnie' },
-]
+// ------------------------------------------------------------------ locations et notre matériel
+// Deux flux séparés, pointés chacun à l'aller et au retour :
+// - 'loc' : locations, par loueur — réception, puis retour au loueur ;
+// - 'prod' : notre matériel (fourni par la production), par véhicule et colis — chargement, puis retour au dépôt.
+// Le matériel amené par les compagnies est affiché pour mémoire (besoins), sans pointage.
+// Projet (materiel.json) : locations { loueurId: { mode livre|enlevement, reception, retour (dates), note } },
+//   vehicules [{ id, nom, charge (kg) }], transport { 'prod:refId': { vehiculeId, colis } },
+//   pointages { cle: { etape: { qte, le, note } } } ; cle = 'loc:' | 'prod:' + refId
 export const ETAPES = [
-  { v: 'livraison', label: 'Livraison', aide: 'réception du matériel livré' },
-  { v: 'chargement', label: 'Chargement', aide: 'au départ (dépôt, loueur)' },
-  { v: 'dechargement', label: 'Déchargement', aide: 'arrivée au lieu' },
-  { v: 'rechargement', label: 'Rechargement', aide: 'en fin d\'exploitation' },
-  { v: 'retour', label: 'Retour', aide: 'rendu au loueur ou au dépôt' },
+  { v: 'reception', flux: 'loc', label: 'Livraison', telephone: 'Location · livraison', aide: 'matériel reçu du loueur' },
+  { v: 'rendu', flux: 'loc', label: 'Retour au loueur', telephone: 'Location · retour', aide: 'matériel rendu au loueur' },
+  { v: 'depart', flux: 'prod', label: 'Chargement', telephone: 'Notre matériel · chargement', aide: 'chargé au départ' },
+  { v: 'retour', flux: 'prod', label: 'Retour au dépôt', telephone: 'Notre matériel · retour', aide: 'revenu au dépôt' },
 ]
-export const etapesDe = (mode) =>
-  ({ livraison: ['livraison', 'retour'], camion: ['chargement', 'dechargement', 'rechargement', 'retour'], cie: ['dechargement', 'rechargement'] })[mode] || []
+export const etapesFlux = (flux) => ETAPES.filter((e) => e.flux === flux).map((e) => e.v)
+export const fluxDe = (cle) => cle.split(':')[0]
+export const MODES_LOCATION = [
+  { v: 'livre', label: 'Livré et repris par le loueur' },
+  { v: 'enlevement', label: 'Enlevé et rendu par nous' },
+]
 
-// Lignes qui bougent : manque en location ou fourni par la production, matériel amené par les compagnies
-// lignes : rapprocher() ; cie : [{ refId, qte }] → [{ cle, refId, qte, origine: 'loc' | 'prod' | 'cie', loueurId }]
-export function lignesAMouvoir(lignes, cie, decisions = {}) {
+// Lignes qui bougent : manque loué ou fourni par la production
+// lignes : rapprocher() → [{ cle, refId, qte, origine: 'loc' | 'prod', loueurId }]
+export function lignesAMouvoir(lignes, decisions = {}) {
   const out = []
   for (const l of lignes) {
     const d = decisions[l.refId]
@@ -424,18 +425,22 @@ export function lignesAMouvoir(lignes, cie, decisions = {}) {
     if (d.source === 'location') out.push({ cle: 'loc:' + l.refId, refId: l.refId, qte: l.manque, origine: 'loc', loueurId: d.loueurId || '' })
     if (d.source === 'production') out.push({ cle: 'prod:' + l.refId, refId: l.refId, qte: l.manque, origine: 'prod', loueurId: '' })
   }
-  for (const c of cie) out.push({ cle: 'cie:' + c.refId, refId: c.refId, qte: c.qte, origine: 'cie', loueurId: '' })
   return out
 }
-export const modeParDefaut = (origine) => (origine === 'loc' ? 'livraison' : origine === 'cie' ? 'cie' : 'camion')
-export const modeDe = (m, transport = {}) => transport[m.cle]?.mode || modeParDefaut(m.origine)
 
-// Poids chargé par véhicule (kg, références sans poids ignorées) → { vehiculeId: { poids, sansPoids } }
+// Locations regroupées par loueur (loueur non choisi en dernier) → [{ loueurId, lignes }]
+export function parLoueur(mouv) {
+  const m = new Map()
+  for (const x of mouv) if (x.origine === 'loc') (m.get(x.loueurId) || m.set(x.loueurId, []).get(x.loueurId)).push(x)
+  return [...m].sort((a, b) => !a[0] - !b[0]).map(([loueurId, lignes]) => ({ loueurId, lignes }))
+}
+
+// Poids chargé par véhicule (kg, références sans poids comptées à part) → { vehiculeId: { poids, sansPoids } }
 export function chargesVehicules(mouv, transport = {}, refs = () => null) {
   const out = {}
   for (const m of mouv) {
     const t = transport[m.cle]
-    if (modeDe(m, transport) !== 'camion' || !t?.vehiculeId) continue
+    if (m.origine !== 'prod' || !t?.vehiculeId) continue
     const v = (out[t.vehiculeId] ||= { poids: 0, sansPoids: 0 })
     const p = refs(m.refId)?.poids
     if (p) v.poids += p * m.qte
@@ -444,31 +449,135 @@ export function chargesVehicules(mouv, transport = {}, refs = () => null) {
   return out
 }
 
-// État d'une ligne à une étape : compte saisi vs attendu
-export function etatPointage(m, pointages = {}, etape) {
-  const p = pointages[m.cle]?.[etape]
-  if (!p) return { attendu: m.qte, compte: null, etat: 'attente' }
-  return { attendu: m.qte, compte: p.qte, le: p.le, note: p.note || '', etat: p.qte >= m.qte ? 'ok' : 'ecart' }
+// Pointage d'une ligne à une étape : { statut bon|manquant|abime, nb (pièces manquantes ou abîmées), qte (présentes),
+// note, le }. Attendu : la quantité de la ligne ; à l'étape retour, ce qui était présent à l'aller s'il a été pointé.
+export const STATUTS_POINTAGE = [
+  { v: 'bon', label: 'Bon', court: '✓ Bon' },
+  { v: 'manquant', label: 'Manquant', court: 'Manquant' },
+  { v: 'abime', label: 'Problème / abîmé', court: 'Abîmé' },
+]
+export function attenduEtape(m, pointages = {}, etape) {
+  const [aller, retour] = etapesFlux(m.origine)
+  const p = pointages[m.cle]?.[aller]
+  return etape === retour && p ? p.qte : m.qte
 }
-// Avancement d'une étape : lignes concernées, pointées, écarts
-export function avancementEtape(mouv, transport, pointages, etape) {
-  const concernees = mouv.filter((m) => etapesDe(modeDe(m, transport)).includes(etape))
-  const etats = concernees.map((m) => etatPointage(m, pointages, etape).etat)
-  return { total: concernees.length, faites: etats.filter((e) => e !== 'attente').length, ecarts: etats.filter((e) => e === 'ecart').length }
+// → { attendu, compte, statut, nb, note, le, etat: attente | ok | manquant | abime }
+// (pointage sans statut, d'avant 1.64 : bon si compte ≥ attendu, sinon manquant)
+export function etatPointage(m, pointages = {}, etape) {
+  const attendu = attenduEtape(m, pointages, etape)
+  const p = pointages[m.cle]?.[etape]
+  if (!p) return { attendu, compte: null, statut: '', nb: 0, note: '', etat: 'attente' }
+  const statut = STATUTS_POINTAGE.some((s) => s.v === p.statut) ? p.statut : p.qte >= attendu ? 'bon' : 'manquant'
+  const nb = statut === 'bon' ? 0 : Number.isFinite(p.nb) ? p.nb : Math.max(0, attendu - p.qte)
+  return { attendu, compte: p.qte, statut, nb, note: p.note || '', le: p.le, etat: statut === 'bon' ? 'ok' : statut }
+}
+// Saisie d'un pointage dans materiel.json du projet : valeur = { statut, nb, note } ou null (annulé).
+// Une annulation est datée (d.annules { 'cle|etape': le }) : un pointage plus ancien reçu du téléphone ne revient pas.
+// Heure locale, comme l'app téléphone.
+const p2 = (n) => String(n).padStart(2, '0')
+const maintenant = (x = new Date()) => `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}T${p2(x.getHours())}:${p2(x.getMinutes())}`
+export function pointer(d, m, etape, valeur) {
+  const x = ((d.pointages ||= {})[m.cle] ||= {})
+  if (!valeur) {
+    if (!x[etape]) return
+    delete x[etape]
+    if (!Object.keys(x).length) delete d.pointages[m.cle]
+    ;(d.annules ||= {})[m.cle + '|' + etape] = maintenant()
+    return
+  }
+  const attendu = attenduEtape(m, d.pointages, etape)
+  const statut = valeur.statut || 'bon'
+  const nb = statut === 'bon' ? 0 : Math.min(attendu, Math.max(0, Math.round(Number(valeur.nb ?? x[etape]?.nb ?? 1)) || 0))
+  const note = statut === 'bon' ? '' : valeur.note ?? x[etape]?.note ?? ''
+  x[etape] = { qte: statut === 'manquant' ? attendu - nb : attendu, statut, nb, note, le: maintenant() }
+}
+// Toutes les lignes non pointées d'une étape → bon ; renvoie leur nombre
+export function toutConforme(d, lignes, etape) {
+  const restantes = lignes.filter((m) => !d.pointages?.[m.cle]?.[etape])
+  for (const m of restantes) pointer(d, m, etape, { statut: 'bon' })
+  return restantes.length
+}
+// Avancement d'une étape sur des lignes (celles de son flux) : total, pointées, manquants, abîmés, écarts (les deux)
+export function avancementEtape(mouv, pointages, etape) {
+  const flux = ETAPES.find((e) => e.v === etape)?.flux
+  const etats = mouv.filter((m) => m.origine === flux).map((m) => etatPointage(m, pointages, etape).etat)
+  const n = (e) => etats.filter((x) => x === e).length
+  return { total: etats.length, faites: etats.length - n('attente'), manquants: n('manquant'), abimes: n('abime'), ecarts: n('manquant') + n('abime') }
+}
+// Texte d'un écart (main courante, impression) : « PAR LED : 2 manquant(s) (note) »
+export function texteEcart(nom, e) {
+  const quoi = e.etat === 'abime' ? `${e.nb} abîmé(s) / problème` : `${e.nb} manquant(s)`
+  return `${nom} : ${quoi}${e.note ? ' (' + e.note + ')' : ''}`
 }
 
-// Fusion des pointages reçus du téléphone : par ligne et par étape, le plus récent (le) l'emporte.
-// → nombre de pointages ajoutés ou modifiés
-export function fusionnerPointages(locaux, recus = {}) {
+// Étapes de la version 1.62 (livraison, chargement, déchargement, rechargement, retour) → nouvelles étapes.
+// Par ordre de préférence : la première trouvée l'emporte ; le reste est abandonné. Compagnie : plus de pointage.
+const ANCIENNES = {
+  loc: { reception: ['reception', 'livraison', 'chargement', 'dechargement'], rendu: ['rendu', 'retour'] },
+  prod: { depart: ['depart', 'chargement', 'livraison', 'dechargement'], retour: ['retour'] },
+}
+function migrerEtapes(cle, etapes) {
+  const table = ANCIENNES[fluxDe(cle)]
+  if (!table) return null
+  const out = {}
+  for (const [nouvelle, anciennes] of Object.entries(table)) {
+    const v = anciennes.map((a) => etapes[a]).find(Boolean)
+    if (v) out[nouvelle] = v
+  }
+  return out
+}
+// Met materiel.json du projet au format des flux séparés → true si modifié
+export function migrerMateriel(d) {
+  let modifie = false
+  for (const [cle, etapes] of Object.entries(d.pointages || {})) {
+    const n = migrerEtapes(cle, etapes || {})
+    if (JSON.stringify(n) === JSON.stringify(etapes)) continue
+    if (n && Object.keys(n).length) d.pointages[cle] = n
+    else delete d.pointages[cle]
+    modifie = true
+  }
+  for (const [cle, t] of Object.entries(d.transport || {})) {
+    if (fluxDe(cle) === 'loc' && t?.mode === 'camion') {
+      const loueurId = d.decisions?.[cle.slice(4)]?.loueurId || ''
+      ;((d.locations ||= {})[loueurId] ||= { mode: 'livre' }).mode = 'enlevement'
+    }
+    if (fluxDe(cle) !== 'prod') delete d.transport[cle]
+    else if ('mode' in t) delete t.mode
+    else continue
+    modifie = true
+  }
+  return modifie
+}
+
+// Fusion des pointages reçus du téléphone dans materiel.json (d) : par ligne et par étape, le plus récent (le)
+// l'emporte ; une annulation (d'un côté ou de l'autre) efface les pointages plus anciens qu'elle.
+// Les étapes d'une ancienne app sont converties. recus : { pointages, annules } → nombre de changements
+const CLE_ANNULE = /^(loc|prod):mat_[\w-]+\|(reception|rendu|depart|retour)$/
+export function fusionnerPointages(d, recus = {}) {
   let n = 0
-  for (const [cle, etapes] of Object.entries(recus || {})) {
-    if (!/^(loc|prod|cie):mat_[\w-]+$/.test(cle) || typeof etapes !== 'object' || !etapes) continue
-    for (const [etape, p] of Object.entries(etapes)) {
-      if (!ETAPES.some((e) => e.v === etape) || !p || !(Number(p.qte) >= 0) || typeof p.le !== 'string') continue
+  const locaux = (d.pointages ||= {})
+  for (const [k, le] of Object.entries(recus.annules || {})) {
+    if (!CLE_ANNULE.test(k) || typeof le !== 'string') continue
+    const [cle, etape] = k.split('|')
+    const propre = le.slice(0, 16)
+    if ((d.annules?.[k] || '') < propre) (d.annules ||= {})[k] = propre
+    const ex = locaux[cle]?.[etape]
+    if (ex && ex.le <= propre) {
+      delete locaux[cle][etape]
+      if (!Object.keys(locaux[cle]).length) delete locaux[cle]
+      n++
+    }
+  }
+  for (const [cle, brutes] of Object.entries(recus.pointages || {})) {
+    if (!/^(loc|prod):mat_[\w-]+$/.test(cle) || typeof brutes !== 'object' || !brutes) continue
+    for (const [etape, p] of Object.entries(migrerEtapes(cle, brutes) || {})) {
+      if (!p || !(Number(p.qte) >= 0) || typeof p.le !== 'string') continue
       const propre = { qte: Math.round(Number(p.qte)), le: p.le.slice(0, 16), note: String(p.note || '').slice(0, 300) }
+      if (STATUTS_POINTAGE.some((s) => s.v === p.statut)) Object.assign(propre, { statut: p.statut, nb: Math.max(0, Math.round(Number(p.nb)) || 0) })
+      if ((d.annules?.[cle + '|' + etape] || '') >= propre.le) continue
       const ex = locaux[cle]?.[etape]
       if (ex && ex.le >= propre.le) continue
-      if (ex && ex.qte === propre.qte && ex.note === propre.note) continue
+      if (ex && ex.qte === propre.qte && ex.note === propre.note && ex.statut === propre.statut && ex.nb === propre.nb) continue
       ;(locaux[cle] ||= {})[etape] = propre
       n++
     }
@@ -477,7 +586,7 @@ export function fusionnerPointages(locaux, recus = {}) {
 }
 
 // Calcul complet d'un projet : besoins (spectacles + ajouts), rapprochement avec l'inventaire du lieu,
-// matériel des compagnies, lignes qui bougent (transport, pointage)
+// matériel des compagnies (pour mémoire), lignes qui bougent (locations, notre matériel)
 export function calculMateriel({ spectacles = [], ajouts = [], inventaire = [], decisions = {} }, refs = reference) {
   const bes = besoins(spectacles, ajouts)
   const lignes = rapprocher(bes.map((b) => ({ refId: b.refId, qte: b.accueil })), inventaire, refs, (id) => decisions[id]?.equivalents).map((l) => ({
@@ -485,5 +594,5 @@ export function calculMateriel({ spectacles = [], ajouts = [], inventaire = [], 
     origines: bes.find((b) => b.refId === l.refId)?.origines,
   }))
   const cie = bes.filter((b) => b.cie).map((b) => ({ refId: b.refId, qte: b.cie }))
-  return { bes, lignes, cie, mouv: lignesAMouvoir(lignes, cie, decisions) }
+  return { bes, lignes, cie, mouv: lignesAMouvoir(lignes, decisions) }
 }

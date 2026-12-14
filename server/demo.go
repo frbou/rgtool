@@ -358,15 +358,16 @@ func seedDemo(s *Store, auj time.Time) error {
 		"mat_brouillard":    loc("str_loueur", "a_traiter", 60),
 		"mat_hf-serre-tete": M{"source": "production", "loueurId": "", "statut": "confirme", "prix": nil, "note": ""},
 	},
-		// Transport : un camion de la production pour les HF, compagnies avec leur transport ; pointage commencé
+		// Locations : fiche du loueur, réception pointée avec un écart ; notre matériel : camion, valise HF chargée
+		"locations": M{"str_loueur": M{"mode": "livre", "reception": jour(0), "retour": jour(2), "note": "Livraison au quai entre 8 h et 9 h"}},
 		"vehicules": L{M{"id": "veh_camion", "nom": "Camion 20 m³", "charge": 3000}},
 		"transport": M{
-			"prod:mat_hf-serre-tete": M{"mode": "camion", "vehiculeId": "veh_camion", "colis": "Valise HF"},
+			"prod:mat_hf-serre-tete": M{"vehiculeId": "veh_camion", "colis": "Valise HF"},
 		},
 		"pointages": M{
-			"loc:mat_par-led":    M{"livraison": M{"qte": 10, "le": jour(0) + "T09:10", "note": "2 à venir avec le retour du loueur"}},
-			"loc:mat_brouillard": M{"livraison": M{"qte": 2, "le": jour(0) + "T09:10", "note": ""}},
-			"cie:mat_chaise":     M{"dechargement": M{"qte": 4, "le": jour(0) + "T09:30", "note": ""}},
+			"loc:mat_par-led":        M{"reception": M{"qte": 10, "statut": "manquant", "nb": 2, "le": jour(0) + "T09:10", "note": "2 à venir avec le retour du loueur"}},
+			"loc:mat_brouillard":     M{"reception": M{"qte": 2, "statut": "abime", "nb": 1, "le": jour(0) + "T09:10", "note": "Réservoir fissuré"}},
+			"prod:mat_hf-serre-tete": M{"depart": M{"qte": 3, "statut": "bon", "nb": 0, "le": jour(-1) + "T17:30", "note": ""}},
 		},
 	}, "projets", id, "materiel.json"); err != nil {
 		return err

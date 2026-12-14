@@ -31,7 +31,7 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             V="${GITHUB_REF_NAME#v}"
           else
-            V=$(sed -n 's/^VERSION="\${VERSION:-\([0-9.]*\)}"$/\1/p' build.sh)
+            V=$(sed -n 's/^VERSION="\${VERSION:-\([0-9A-Za-z.-]*\)}"$/\1/p' build.sh)
           fi
           [ -n "$V" ] || { echo "Version introuvable dans build.sh"; exit 1; }
           echo "v=$V" >> "$GITHUB_OUTPUT"
@@ -58,7 +58,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.version.outputs.v }}
         run: |
-          gh release create "v$V" "dist/RG-$V-cle-usb.zip" \
+          # Version beta (1.2.3-beta.1) : publiée en pré-version, jamais « dernière version » du site
+          PRE=""; case "$V" in *-*) PRE="--prerelease";; esac
+          gh release create "v$V" "dist/RG-$V-cle-usb.zip" $PRE \
             --target "$GITHUB_SHA" \
             --title "RG $V" \
             --notes "Installation : quitter RG, dézipper, copier le contenu du dossier RG à la racine de la clé en remplaçant. Le dossier data/ n'est jamais inclus."

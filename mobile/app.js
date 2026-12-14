@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.7.0'
+const VERSION_APP = '1.8.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -138,11 +138,20 @@ function appliquerJournee(d, auto = false) {
     etat.pointageAEnvoyer = false
   }
   // Matériel : pointages du Mac ; ceux saisis ici et pas encore envoyés gardés s'ils sont plus récents
+  // (une annulation du Mac efface ce qui est plus ancien ; les annulations faites ici et pas envoyées restent)
   const matMac = JSON.parse(JSON.stringify(d.materiel?.pointages || {}))
+  const annulesMac = d.materiel?.annules || {}
   if (memeProjet && etat.matAEnvoyer) {
     for (const [cle, et] of Object.entries(etat.matPointages || {}))
-      for (const [e, p] of Object.entries(et)) if (!matMac[cle]?.[e] || matMac[cle][e].le < p.le) (matMac[cle] ||= {})[e] = p
-  } else etat.matAEnvoyer = false
+      for (const [e, p] of Object.entries(et)) if ((!matMac[cle]?.[e] || matMac[cle][e].le < p.le) && !(annulesMac[cle + '|' + e] >= p.le)) (matMac[cle] ||= {})[e] = p
+    for (const [k, le] of Object.entries(etat.matAnnules || {})) {
+      const [cle, e] = k.split('|')
+      if (matMac[cle]?.[e] && matMac[cle][e].le <= le) delete matMac[cle][e]
+    }
+  } else {
+    etat.matAEnvoyer = false
+    etat.matAnnules = {}
+  }
   etat.matPointages = matMac
   if (!d.services.some((s) => s.nom === etat.service)) etat.service = d.services[0]?.nom || 'Général'
   sauver()
@@ -191,7 +200,7 @@ async function preparerRetour(enLigne = false) {
     exporteLe: new Date().toISOString(),
     messages: miens.map(({ id, quand, service, severite, texte, cree }) => ({ id, quand, service, severite, texte, cree, ...(photos[id] ? { photo: photos[id] } : {}) })),
     pointage: pointage ? { plages: completes, supprimees: etat.supprimees } : null,
-    materiel: materiel ? { pointages: etat.matPointages } : null,
+    materiel: materiel ? { pointages: etat.matPointages, annules: etat.matAnnules || {} } : null,
     options: options.map(({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree }) => ({ id, dateId, origine, statut, maj, debut, fin, organisme, contact, tel, libelle, notes, cree })),
     mesHeures: heuresMoi.map(({ id, jour, debut, fin, pauseMin, employeur, projetId, note }) => ({ id, jour, debut, fin, pauseMin, employeur, projetId, note })),
     aemRecues: aem.map((a) => a.id),
@@ -634,12 +643,32 @@ $('#btn-tous-prevu').addEventListener('click', () => {
   toast(`${l.length} personne(s) pointée(s) d'après le prévu : corrigez les écarts`)
 })
 
-// ---------- Matériel : pointage par étape (livraison, chargement, déchargement, rechargement, retour) ----------
+// ---------- Matériel : pointage par étape (locations : livraison, retour ; notre matériel : chargement, retour) ----------
+// Pointage { statut bon|manquant|abime, nb, qte (présentes), note, le } ; attendu au retour = présent à l'aller (même calcul que RG)
+const STATUTS_MAT = [{ v: 'bon', label: '✓ Bon' }, { v: 'manquant', label: 'Manquant' }, { v: 'abime', label: 'Abîmé' }]
 const matPointage = (l, e) => etat.matPointages?.[l.cle]?.[e] || null
-function pointerMat(l, e, qte, note) {
+function attenduMat(l, e) {
+  const aller = matPointage(l, l.etapes[0])
+  return e === l.etapes[1] && aller ? aller.qte : l.qte
+}
+function etatMat(l, e) {
+  const attendu = attenduMat(l, e)
+  const p = matPointage(l, e)
+  if (!p) return { attendu, statut: '', nb: 0, note: '' }
+  const statut = STATUTS_MAT.some((s) => s.v === p.statut) ? p.statut : p.qte >= attendu ? 'bon' : 'manquant'
+  return { attendu, statut, nb: statut === 'bon' ? 0 : Number.isFinite(p.nb) ? p.nb : Math.max(0, attendu - p.qte), note: p.note || '' }
+}
+function pointerMat(l, e, v) {
   const x = (etat.matPointages[l.cle] ||= {})
-  if (qte === null) delete x[e]
-  else x[e] = { qte: Math.max(0, qte), le: isoMaintenant(), note: note ?? x[e]?.note ?? '' }
+  if (!v) {
+    delete x[e]
+    ;(etat.matAnnules ||= {})[l.cle + '|' + e] = isoMaintenant()
+  } else {
+    const attendu = attenduMat(l, e)
+    const statut = v.statut || 'bon'
+    const nb = statut === 'bon' ? 0 : Math.min(attendu, Math.max(1, Math.round(Number(v.nb ?? x[e]?.nb ?? 1)) || 1))
+    x[e] = { qte: statut === 'manquant' ? attendu - nb : attendu, statut, nb, note: statut === 'bon' ? '' : v.note ?? x[e]?.note ?? '', le: isoMaintenant() }
+  }
   etat.matAEnvoyer = true
   sauver()
   afficherMateriel()
@@ -652,39 +681,43 @@ function afficherMateriel() {
   const e = etat.matEtape
   const avancement = (v) => {
     const ls = m.lignes.filter((l) => l.etapes.includes(v))
-    const faites = ls.filter((l) => matPointage(l, v))
-    return { total: ls.length, faites: faites.length, ecarts: faites.filter((l) => matPointage(l, v).qte < l.qte).length }
+    const etats = ls.map((l) => etatMat(l, v).statut)
+    return { total: ls.length, faites: etats.filter(Boolean).length, ecarts: etats.filter((s) => s === 'manquant' || s === 'abime').length }
   }
   $('#mat-etapes').replaceChildren(...etapes.map((x) => {
     const a = avancement(x.v)
     return el('button', { type: 'button', class: 'etape' + (x.v === e ? ' actif' : ''), onclick: () => { etat.matEtape = x.v; sauverSansEnvoi(); afficherMateriel() } },
-      el('b', {}, x.label), el('span', { class: 'petit' + (a.ecarts ? ' rouge' : a.faites === a.total ? ' vert' : '') }, `${a.faites}/${a.total}${a.ecarts ? ' · ' + a.ecarts + ' ✕' : ''}`))
+      el('b', {}, x.label), el('span', { class: 'petit' + (a.ecarts ? ' rouge' : a.faites === a.total ? ' vert' : '') }, `${a.faites}/${a.total}${a.ecarts ? ' · ' + a.ecarts + ' écart(s)' : ''}`))
   }))
   const lignes = m.lignes.filter((l) => l.etapes.includes(e))
-  let famille = ''
+  // Titres : loueur ou véhicule (groupe), à défaut la famille (fichiers RG 1.63)
+  let titre = null
   const cartes = []
   for (const l of lignes) {
-    if (l.famille !== famille) { famille = l.famille; cartes.push(el('h3', { class: 'famille' }, famille || 'Autre')) }
-    const p = matPointage(l, e)
-    const ecart = p && p.qte < l.qte
-    cartes.push(el('div', { class: 'carte mat' + (p ? (ecart ? ' ecart' : ' fait') : '') },
+    const g = l.groupe || l.famille || 'Autre'
+    if (g !== titre) { titre = g; cartes.push(el('h3', { class: 'famille' }, g)) }
+    const s = etatMat(l, e)
+    const ecart = s.statut === 'manquant' || s.statut === 'abime'
+    cartes.push(el('div', { class: 'carte mat' + (s.statut ? ' s-' + s.statut : '') },
       el('div', { class: 'tete' },
-        el('div', { class: 'corps' }, el('b', {}, l.nom), el('div', { class: 'petit' }, [l.origine, l.vehicule, l.colis].filter(Boolean).join(' · '))),
-        el('div', { class: 'total' }, el('b', {}, p ? `${p.qte}/${l.qte}` : `${l.qte}`), el('div', { class: 'petit' }, p ? (ecart ? `✕ manque ${l.qte - p.qte}` : '✓') : 'attendu')),
+        el('div', { class: 'corps' }, el('b', {}, l.nom), el('div', { class: 'petit' }, (l.groupe ? [l.colis, l.famille] : [l.origine, l.vehicule, l.colis]).filter(Boolean).join(' · '))),
+        el('div', { class: 'total' }, el('b', {}, String(s.attendu)), el('div', { class: 'petit' }, 'attendu')),
       ),
-      el('div', { class: 'actions' },
-        el('button', { type: 'button', class: 'mini', 'aria-label': 'Un de moins', onclick: () => pointerMat(l, e, Math.max(0, (p ? p.qte : l.qte) - 1)) }, '−'),
-        el('input', { type: 'number', inputmode: 'numeric', min: '0', class: 'compte-mat', value: p ? p.qte : '', placeholder: String(l.qte), 'aria-label': 'Compté', onchange: (ev) => pointerMat(l, e, ev.target.value === '' ? null : Math.round(Number(ev.target.value)) || 0) }),
-        el('button', { type: 'button', class: 'mini', 'aria-label': 'Un de plus', onclick: () => pointerMat(l, e, (p ? p.qte : 0) + 1) }, '+'),
-        !p || ecart ? el('button', { type: 'button', class: 'mini principal', onclick: () => pointerMat(l, e, l.qte) }, '✓ Conforme') : el('button', { type: 'button', class: 'mini', onclick: () => pointerMat(l, e, null) }, 'Annuler'),
-      ),
-      ecart ? el('input', { type: 'text', class: 'note-mat', value: p.note || '', placeholder: 'Remarque : abîmé, à venir…', onchange: (ev) => pointerMat(l, e, p.qte, ev.target.value.trim()) }) : null,
+      el('div', { class: 'statuts-mat' }, ...STATUTS_MAT.map((x) =>
+        el('button', { type: 'button', class: 's-' + x.v + (s.statut === x.v ? ' actif' : ''), onclick: () => pointerMat(l, e, { statut: x.v, nb: s.nb || 1 }) }, x.label))),
+      ecart ? el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'mini', 'aria-label': 'Un de moins', onclick: () => pointerMat(l, e, { statut: s.statut, nb: s.nb - 1 }) }, '−'),
+        el('span', { class: 'nb-mat' }, `${s.nb} ${s.statut === 'manquant' ? 'manquant(s)' : 'abîmé(s)'}`),
+        el('button', { type: 'button', class: 'mini', 'aria-label': 'Un de plus', onclick: () => pointerMat(l, e, { statut: s.statut, nb: s.nb + 1 }) }, '+'),
+      ) : null,
+      ecart ? el('input', { type: 'text', class: 'note-mat', value: s.note, placeholder: s.statut === 'abime' ? 'Quel problème ?' : 'À venir, perdu…', onchange: (ev) => pointerMat(l, e, { statut: s.statut, nb: s.nb, note: ev.target.value.trim() }) }) : null,
+      s.statut ? el('button', { type: 'button', class: 'lien-annuler', onclick: () => pointerMat(l, e, null) }, '↺ Annuler ce pointage') : null,
     ))
   }
   $('#materiel').replaceChildren(...cartes)
   const restants = lignes.filter((l) => !matPointage(l, e))
   $('#btn-mat-tout').hidden = !restants.length
-  $('#btn-mat-tout').textContent = `Tout le reste est conforme (${restants.length})`
+  $('#btn-mat-tout').textContent = `Tout le reste est bon (${restants.length})`
   $('#mat-etat').textContent = etat.matAEnvoyer ? '● à envoyer au Mac' : ''
 }
 $('#btn-mat-tout').addEventListener('click', () => {
@@ -692,11 +725,11 @@ $('#btn-mat-tout').addEventListener('click', () => {
   const e = etat.matEtape
   const restants = (m?.lignes || []).filter((l) => l.etapes.includes(e) && !matPointage(l, e))
   if (!restants.length) return
-  for (const l of restants) (etat.matPointages[l.cle] ||= {})[e] = { qte: l.qte, le: isoMaintenant(), note: '' }
+  for (const l of restants) (etat.matPointages[l.cle] ||= {})[e] = { qte: attenduMat(l, e), statut: 'bon', nb: 0, note: '', le: isoMaintenant() }
   etat.matAEnvoyer = true
   sauver()
   afficherMateriel()
-  toast(`${restants.length} ligne(s) pointée(s) conformes`)
+  toast(`${restants.length} ligne(s) pointée(s) bonnes`)
 })
 
 function afficherContacts() {
@@ -1161,7 +1194,7 @@ function fermerJournee() {
   const nonEnvoyes = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte).length
   const avert = [nonEnvoyes ? `${nonEnvoyes} message(s)` : '', etat.pointageAEnvoyer ? 'des heures pointées' : '', etat.matAEnvoyer ? 'le pointage du matériel' : ''].filter(Boolean).join(' et ')
   if (avert && !confirm(`${avert} pas encore envoyé(s) au Mac seront perdus. Fermer quand même ? (Sinon : ⋯ → Sync d'abord.)`)) return
-  Object.assign(etat, { donnees: null, messages: [], plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAEnvoyer: false, disposOuvert: true })
+  Object.assign(etat, { donnees: null, messages: [], plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, disposOuvert: true })
   sauver()
   nettoyerPhotos()
   fermerMenu()

@@ -88,11 +88,11 @@ export async function importerRetourIphone(projetId, d) {
     }
     if (r.plages || r.plagesMaj || r.plagesSupprimees) await pointage.sauver()
   }
-  // Pointage du matériel : par ligne et par étape, le plus récent l'emporte
+  // Pointage du matériel : par ligne et par étape, le plus récent l'emporte (annulations comprises)
   if (d.materiel?.pointages) {
     const mat = materielDe(projetId)
     if (!mat.etat.charge) await mat.charger()
-    r.materiel = fusionnerPointages((mat.etat.doc.pointages ||= {}), d.materiel.pointages)
+    r.materiel = fusionnerPointages(mat.etat.doc, d.materiel)
     if (r.materiel) await mat.sauver()
   }
   return r

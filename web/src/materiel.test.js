@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   CATALOGUE_DEFAUT, FAMILLES, besoins, rapprocher, puissance, listesLocation, lireCSV, devinerColonnes,
   trouverReference, lignesImport, fusionnerInventaire, cumuler,
-  lignesAMouvoir, modeDe, etapesDe, chargesVehicules, etatPointage, avancementEtape, fusionnerPointages,
+  lignesAMouvoir, parLoueur, etapesFlux, migrerMateriel, pointer, toutConforme, texteEcart, chargesVehicules, etatPointage, avancementEtape, fusionnerPointages,
 } from './materiel.js'
 
 const cat = new Map(CATALOGUE_DEFAUT.map((x) => [x.id, x]))
@@ -76,37 +76,88 @@ describe('import CSV', () => {
   })
 })
 
-describe('transport et pointage', () => {
+describe('locations et notre matériel', () => {
   const lignes = rapprocher([{ refId: 'mat_pc1k', qte: 12 }, { refId: 'mat_vp', qte: 1 }, { refId: 'mat_sm58', qte: 2 }], [{ refId: 'mat_pc1k', qte: 8 }], refs)
-  const dec = { 'mat_pc1k': { source: 'location', loueurId: 'st_x' }, 'mat_vp': { source: 'production' }, 'mat_sm58': { source: 'trouver' } }
-  const mouv = lignesAMouvoir(lignes, [{ refId: 'mat_table', qte: 1 }], dec)
-  it('lignes qui bougent et mode par défaut', () => {
-    expect(mouv.map((m) => [m.cle, m.qte, modeDe(m)])).toEqual([['loc:mat_pc1k', 4, 'livraison'], ['prod:mat_vp', 1, 'camion'], ['cie:mat_table', 1, 'cie']])
-    expect(etapesDe('livraison')).toEqual(['livraison', 'retour'])
+  const dec = { 'mat_pc1k': { source: 'location', loueurId: 'st_x' }, 'mat_vp': { source: 'production' }, 'mat_sm58': { source: 'location' } }
+  const mouv = lignesAMouvoir(lignes, dec)
+  it('lignes qui bougent, par loueur (sans loueur en dernier), étapes par flux', () => {
+    expect(mouv.map((m) => [m.cle, m.qte])).toEqual([['loc:mat_pc1k', 4], ['prod:mat_vp', 1], ['loc:mat_sm58', 2]])
+    expect(parLoueur(mouv).map((g) => [g.loueurId, g.lignes.length])).toEqual([['st_x', 1], ['', 1]])
+    expect(etapesFlux('loc')).toEqual(['reception', 'rendu'])
+    expect(etapesFlux('prod')).toEqual(['depart', 'retour'])
   })
-  it('poids par véhicule', () => {
-    const t = { 'loc:mat_pc1k': { mode: 'camion', vehiculeId: 'v1' }, 'prod:mat_vp': { mode: 'camion', vehiculeId: 'v1' } }
-    expect(chargesVehicules(mouv, t, refs)).toEqual({ v1: { poids: 28, sansPoids: 1 } })
+  it('poids par véhicule : notre matériel seulement', () => {
+    const t = { 'loc:mat_pc1k': { vehiculeId: 'v1' }, 'prod:mat_vp': { vehiculeId: 'v1' } }
+    expect(chargesVehicules(mouv, t, refs)).toEqual({ v1: { poids: 0, sansPoids: 1 } })
   })
-  it('pointage : attente, complet, écart, avancement', () => {
-    const p = { 'loc:mat_pc1k': { livraison: { qte: 3, le: 'x' } }, 'cie:mat_table': { dechargement: { qte: 1, le: 'x' } } }
-    expect(etatPointage(mouv[0], p, 'livraison')).toMatchObject({ attendu: 4, compte: 3, etat: 'ecart' })
-    expect(etatPointage(mouv[0], p, 'retour').etat).toBe('attente')
-    expect(avancementEtape(mouv, {}, p, 'dechargement')).toEqual({ total: 2, faites: 1, ecarts: 0 })
-    expect(avancementEtape(mouv, {}, p, 'livraison')).toEqual({ total: 1, faites: 1, ecarts: 1 })
+  it('pointage : attente, complet, écart, avancement par flux', () => {
+    const p = { 'loc:mat_pc1k': { reception: { qte: 3, le: 'x' } }, 'loc:mat_sm58': { reception: { qte: 2, le: 'x' } } }
+    expect(etatPointage(mouv[0], p, 'reception')).toMatchObject({ attendu: 4, compte: 3, statut: 'manquant', nb: 1, etat: 'manquant' })
+    expect(etatPointage(mouv[0], p, 'rendu').etat).toBe('attente')
+    expect(avancementEtape(mouv, p, 'reception')).toEqual({ total: 2, faites: 2, manquants: 1, abimes: 0, ecarts: 1 })
+    expect(avancementEtape(mouv, p, 'depart')).toEqual({ total: 1, faites: 0, manquants: 0, abimes: 0, ecarts: 0 })
+  })
+  it('bon / manquant / abîmé ; au retour, attendu = présent à l\'aller', () => {
+    const d = {}
+    const m = mouv[0]
+    pointer(d, m, 'reception', { statut: 'manquant', nb: 1, note: 'à venir' })
+    expect(d.pointages[m.cle].reception).toMatchObject({ qte: 3, statut: 'manquant', nb: 1, note: 'à venir' })
+    expect(etatPointage(m, d.pointages, 'rendu').attendu).toBe(3)
+    pointer(d, m, 'rendu', { statut: 'abime', nb: 2, note: 'lentille fêlée' })
+    expect(etatPointage(m, d.pointages, 'rendu')).toMatchObject({ attendu: 3, compte: 3, statut: 'abime', nb: 2, etat: 'abime' })
+    expect(texteEcart('PAR', etatPointage(m, d.pointages, 'rendu'))).toBe('PAR : 2 abîmé(s) / problème (lentille fêlée)')
+    pointer(d, m, 'reception', { statut: 'bon' })
+    expect(d.pointages[m.cle].reception).toMatchObject({ qte: 4, statut: 'bon', nb: 0, note: '' })
+    expect(toutConforme(d, [mouv[2]], 'reception')).toBe(1)
+    expect(etatPointage(mouv[2], d.pointages, 'reception').etat).toBe('ok')
+  })
+  it('migration des étapes de la 1.62', () => {
+    const d = {
+      decisions: { mat_pc1k: { loueurId: 'st_x' } },
+      transport: { 'loc:mat_pc1k': { mode: 'camion', vehiculeId: 'v', colis: '' }, 'prod:mat_vp': { mode: 'camion', vehiculeId: 'v1', colis: 'F1' }, 'cie:mat_table': { mode: 'cie' } },
+      pointages: {
+        'loc:mat_pc1k': { livraison: { qte: 3, le: 'a' }, retour: { qte: 4, le: 'b' } },
+        'prod:mat_vp': { chargement: { qte: 1, le: 'a' }, dechargement: { qte: 1, le: 'b' }, rechargement: { qte: 1, le: 'c' } },
+        'cie:mat_table': { dechargement: { qte: 1, le: 'a' } },
+      },
+    }
+    expect(migrerMateriel(d)).toBe(true)
+    expect(d.pointages).toEqual({ 'loc:mat_pc1k': { reception: { qte: 3, le: 'a' }, rendu: { qte: 4, le: 'b' } }, 'prod:mat_vp': { depart: { qte: 1, le: 'a' } } })
+    expect(d.transport).toEqual({ 'prod:mat_vp': { vehiculeId: 'v1', colis: 'F1' } })
+    expect(d.locations).toEqual({ st_x: { mode: 'enlevement' } })
+    expect(migrerMateriel(d)).toBe(false)
   })
 })
 
 describe('pointages du téléphone', () => {
-  it('le plus récent gagne, entrées invalides ignorées', () => {
-    const loc = { 'loc:mat_pc1k': { livraison: { qte: 3, le: '2026-12-13T09:00', note: '' } } }
-    const n = fusionnerPointages(loc, {
-      'loc:mat_pc1k': { livraison: { qte: 4, le: '2026-12-13T09:05', note: 'ok' }, inconnue: { qte: 1, le: 'x' } },
+  it('le plus récent gagne, anciennes étapes converties, entrées invalides ignorées', () => {
+    const d = { pointages: { 'loc:mat_pc1k': { reception: { qte: 3, le: '2026-12-13T09:00', note: '' } } } }
+    const n = fusionnerPointages(d, { pointages: {
+      'loc:mat_pc1k': { reception: { qte: 4, le: '2026-12-13T09:05', note: 'ok' }, inconnue: { qte: 1, le: 'x' } },
+      'prod:mat_vp': { chargement: { qte: 1, le: '2026-12-13T08:00' } },
       'cie:mat_table': { dechargement: { qte: 1, le: '2026-12-13T08:00' } },
-      'pirate': { livraison: { qte: 1, le: 'x' } },
-    })
+      'pirate': { reception: { qte: 1, le: 'x' } },
+    } })
     expect(n).toBe(2)
-    expect(loc['loc:mat_pc1k'].livraison).toEqual({ qte: 4, le: '2026-12-13T09:05', note: 'ok' })
-    expect(fusionnerPointages(loc, { 'loc:mat_pc1k': { livraison: { qte: 1, le: '2026-12-13T08:00' } } })).toBe(0)
+    expect(d.pointages['loc:mat_pc1k'].reception).toEqual({ qte: 4, le: '2026-12-13T09:05', note: 'ok' })
+    expect(d.pointages['prod:mat_vp'].depart.qte).toBe(1)
+    expect(fusionnerPointages(d, { pointages: { 'loc:mat_pc1k': { reception: { qte: 1, le: '2026-12-13T08:00' } } } })).toBe(0)
+  })
+  it('annulations : saisie erronée effacée, pas de retour d\'un pointage plus ancien', () => {
+    const m = { cle: 'loc:mat_pc1k', qte: 4 }
+    const d = {}
+    pointer(d, m, 'reception', { statut: 'manquant', nb: 1 })
+    pointer(d, m, 'reception', null)
+    expect(d.pointages).toEqual({})
+    const k = 'loc:mat_pc1k|reception'
+    expect(d.annules[k]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/)
+    // le téléphone renvoie un pointage antérieur à l'annulation : ignoré ; postérieur : gardé
+    expect(fusionnerPointages(d, { pointages: { 'loc:mat_pc1k': { reception: { qte: 3, le: '2000-01-01T00:00' } } } })).toBe(0)
+    expect(fusionnerPointages(d, { pointages: { 'loc:mat_pc1k': { reception: { qte: 4, le: '2999-01-01T00:00' } } } })).toBe(1)
+    // annulation faite sur le téléphone
+    const d2 = { pointages: { 'prod:mat_vp': { depart: { qte: 1, le: '2026-12-13T08:00' } } } }
+    expect(fusionnerPointages(d2, { annules: { 'prod:mat_vp|depart': '2026-12-13T08:30', 'pirate|x': 'y' } })).toBe(1)
+    expect(d2.pointages).toEqual({})
+    expect(d2.annules).toEqual({ 'prod:mat_vp|depart': '2026-12-13T08:30' })
   })
 })

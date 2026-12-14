@@ -7,11 +7,11 @@ import { programmationDe } from '../programmation.js'
 import { smtp, chargerSmtp } from '../emails.js'
 import {
   chargerCatalogue, reference, nomRef, materielDe, calculMateriel, puissance, listesLocation, decisionVide, STATUTS,
-  avancementEtape, ETAPES,
+  avancementEtape, ETAPES, migrerMateriel,
 } from '../materiel.js'
 import { spectaclesProgrammes } from '../materielProjet.js'
-import TransportMateriel from './TransportMateriel.vue'
-import PointageMateriel from './PointageMateriel.vue'
+import LocationsMateriel from './LocationsMateriel.vue'
+import NotreMateriel from './NotreMateriel.vue'
 import InventaireMateriel from './InventaireMateriel.vue'
 import RapprochementMateriel from './RapprochementMateriel.vue'
 
@@ -154,12 +154,15 @@ function retirerEquivalent(refId, eqId) {
   sauver()
 }
 const nbPropositions = computed(() => lignes.value.filter((l) => l.propositions.length).length)
-// Sous-onglets : besoins / transport / pointage
-const VUES = [{ v: 'besoins', label: 'Besoins et locations' }, { v: 'transport', label: 'Transport' }, { v: 'pointage', label: 'Pointage' }]
-const vue = ref(localStorage.getItem('rg-materiel-vue') || 'besoins')
+// Sous-onglets : besoins / locations (réception, retour) / notre matériel (chargement, retour)
+const VUES = [{ v: 'besoins', label: 'Besoins' }, { v: 'locations', label: 'Locations', flux: 'loc' }, { v: 'notre', label: 'Notre matériel', flux: 'prod' }]
+const vue = ref(VUES.some((x) => x.v === localStorage.getItem('rg-materiel-vue')) ? localStorage.getItem('rg-materiel-vue') : 'besoins')
 watch(vue, (v) => localStorage.setItem('rg-materiel-vue', v))
 const mouv = computed(() => calc.value.mouv)
-const ecartsPointage = computed(() => ETAPES.reduce((t, e) => t + avancementEtape(mouv.value, d.value.transport || {}, d.value.pointages || {}, e.v).ecarts, 0))
+// Ancien format (1.62 : étapes communes, matériel des compagnies pointé) converti à l'ouverture
+watch(() => doc.etat.charge, (ok) => { if (ok && migrerMateriel(d.value)) doc.sauver() }, { immediate: true })
+const nbLignes = (flux) => mouv.value.filter((m) => m.origine === flux).length
+const ecarts = (flux) => ETAPES.filter((e) => e.flux === flux).reduce((t, e) => t + avancementEtape(mouv.value, d.value.pointages || {}, e.v).ecarts, 0)
 const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
 </script>
 
@@ -167,11 +170,11 @@ const libelleStatut = (v) => STATUTS.find((s) => s.v === v)?.label || v
   <div class="materiel-projet">
     <nav class="vues no-print">
       <button v-for="x in VUES" :key="x.v" :class="{ actif: vue === x.v }" @click="vue = x.v">
-        {{ x.label }}<span v-if="x.v === 'transport' && mouv.length" class="compte">{{ mouv.length }}</span><span v-if="x.v === 'pointage' && ecartsPointage" class="compte rouge">{{ ecartsPointage }}</span>
+        {{ x.label }}<template v-if="x.flux"><span v-if="ecarts(x.flux)" class="compte rouge" title="écarts">{{ ecarts(x.flux) }}</span><span v-else-if="nbLignes(x.flux)" class="compte">{{ nbLignes(x.flux) }}</span></template>
       </button>
     </nav>
-    <TransportMateriel v-if="vue === 'transport' && doc.etat.charge" :d="d" :mouv="mouv" :projet="projet" @sauver="sauver" />
-    <PointageMateriel v-else-if="vue === 'pointage' && doc.etat.charge" :d="d" :mouv="mouv" :projet="projet" @sauver="sauver" />
+    <LocationsMateriel v-if="vue === 'locations' && doc.etat.charge" :d="d" :mouv="mouv" :projet="projet" @sauver="sauver" />
+    <NotreMateriel v-else-if="vue === 'notre' && doc.etat.charge" :d="d" :mouv="mouv" :projet="projet" @sauver="sauver" />
     <template v-else>
     <div class="panneau">
       <div class="tete">
