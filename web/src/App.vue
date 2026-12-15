@@ -315,12 +315,14 @@ async function lancerMaj() {
 
 <style scoped>
 .app { display: grid; grid-template-columns: 236px 1fr; height: 100vh; }
-.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 6px 18px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
-/* Ascenseur fin : il ne mange plus la largeur du menu (sous-menus dépliés) */
-.side::-webkit-scrollbar { width: 6px; }
-.side::-webkit-scrollbar-track { background: transparent; }
-.side::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
-.marque { display: flex; gap: 10px; align-items: center; padding: 0 8px 18px; }
+.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 6px 14px 12px; overflow: hidden; }
+/* Seule la liste défile : en-tête et icônes du bas (Paramètres, Aide, Sauvegarder) restent visibles.
+   Ascenseur fin : il ne mange pas la largeur du menu (sous-menus dépliés). */
+nav { overflow-y: auto; min-height: 0; margin-bottom: 10px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+nav::-webkit-scrollbar { width: 6px; }
+nav::-webkit-scrollbar-track { background: transparent; }
+nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
+.marque { flex-shrink: 0; display: flex; gap: 10px; align-items: center; padding: 0 8px 18px; }
 .marque-texte { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .eteindre { flex-shrink: 0; margin-left: auto; align-self: flex-start; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--side-ink); opacity: 0.7; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .eteindre:hover { opacity: 1; background: var(--err); color: #fff; }
@@ -361,7 +363,7 @@ button.lien { background: none; border: 0; font: inherit; text-align: left; curs
 .pastille { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .statut.mini { font-size: 10px; padding: 1px 6px; }
 .aucun { color: var(--side-muted); font-size: 12.5px; padding: 4px 10px; }
-.bas { border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.bas { flex-shrink: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .etat { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--side-muted); padding: 0 10px; }
 .point { width: 8px; height: 8px; border-radius: 50%; }
 .point.ok { background: #4cc27a; }
@@ -383,7 +385,8 @@ button.lien { background: none; border: 0; font: inherit; text-align: left; curs
 .erreur-chargement { border-color: var(--err); }
 @media (max-width: 800px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
-  .side { max-height: none; }
+  .side { max-height: none; overflow: visible; }
+  nav { overflow: visible; }
   .contenu { padding: 20px 16px; }
 }
 </style>
