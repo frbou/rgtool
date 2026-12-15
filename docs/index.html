@@ -79,7 +79,7 @@ section.bloc.clair { background: var(--carte); }
 .mobile { background: var(--encre); color: #c9cad0; }
 .mobile .titre-section h2 { color: #fff; }
 .mobile .titre-section p { color: #c9cad0; }
-.telephones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px; }
+.telephones { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px; }
 .telephones figure { margin: 0; text-align: center; }
 .telephones img { border-radius: 28px; border: 7px solid #000; box-shadow: 0 16px 40px rgba(0,0,0,.45); cursor: zoom-in; }
 .telephones figcaption { margin-top: 14px; font-size: 14.5px; }
@@ -198,7 +198,7 @@ footer a { color: #d6d6d9; }
 <section class="hero">
   <div class="largeur">
     <h1>La régie générale,<br><span>enfin dans un seul outil.</span></h1>
-    <p class="chapeau">Planning, équipe, intermittent·es, feuilles de route, matériel, Jour J sur téléphone… RGtool est fait par un régisseur général, pour toutes celles et ceux qui font tourner un spectacle. Libre, gratuit, et il tient sur une clé USB.</p>
+    <p class="chapeau">Planning, équipe, intermittent·es, feuilles de route, matériel et prêts, Jour J sur téléphone… RGtool est fait par un régisseur général, pour toutes celles et ceux qui font tourner un spectacle. Libre, gratuit, et il tient sur une clé USB.</p>
     <div class="actions">
       <a class="bouton" href="#telecharger" data-goatcounter-click="vers-telecharger">Télécharger gratuitement</a>
       <a class="bouton second" href="#fonctions">Voir les fonctions</a>
@@ -230,7 +230,7 @@ footer a { color: #d6d6d9; }
     </div>
     <div class="publics">
       <div class="public"><span class="ico">🎧</span><h3>Régisseur·euses</h3><p>Indépendant·es qui enchaînent les projets, ou attaché·es à une salle : plannings, équipes, feuilles de route et heures au même endroit, avec les règles du temps de travail vérifiées.</p></div>
-      <div class="public"><span class="ico">🏛</span><h3>Petites salles</h3><p>Lieux avec peu de moyens et une équipe réduite : accueil des compagnies, inventaire du matériel, sécurité du public, sans abonnement ni serveur à payer.</p></div>
+      <div class="public"><span class="ico">🏛</span><h3>Petites salles</h3><p>Lieux avec peu de moyens et une équipe réduite : accueil des compagnies, inventaire du matériel, prêts au scan, sécurité du public, sans abonnement ni serveur à payer.</p></div>
       <div class="public"><span class="ico">🎭</span><h3>Compagnies, pro ou amateur</h3><p>Fiche technique, tournée, équipe et intermittent·es, feuilles de route pour chaque date, et le matériel à louer ou à amener en camion.</p></div>
       <div class="public"><span class="ico">🎪</span><h3>Organisateur·ices</h3><p>Festivals, associations, collectivités, événements : tous ceux qui montent un spectacle ou un événement et veulent que le jour J se passe bien.</p></div>
     </div>
@@ -343,7 +343,9 @@ footer a { color: #d6d6d9; }
           <li>Catalogue pré-rempli : scène, son, lumière, vidéo, accroche, énergie</li>
           <li>Import des listes en CSV (Excel, Numbers, tableur)</li>
           <li>Demandes de devis par loueur, statuts, total des locations</li>
-          <li>Véhicules, colis, listes de chargement ; pointage de la livraison au retour, sur l'ordinateur ou le téléphone</li>
+          <li>Locations : livraison et retour au loueur, une fiche par loueur, bons à signer</li>
+          <li>Votre matériel : véhicules, colis, listes de chargement, retour au dépôt</li>
+          <li>Chaque ligne pointée Bon, Manquant ou Abîmé, sur l'ordinateur ou le téléphone ; les écarts vont dans la main courante</li>
         </ul>
       </div>
       <figure class="capture" data-zoom><img src="img/materiel.jpg" alt="Matériel d'un projet : besoins, ce qui est sur place, ce qui manque" loading="lazy"></figure>
@@ -351,7 +353,6 @@ footer a { color: #d6d6d9; }
 
     <div class="fonction">
       <div class="texte">
-        <span class="nouveau">Nouveau</span>
         <h3>Des outils pour la sécurité du public</h3>
         <p>Des calculs d'aide à la préparation, d'après la réglementation ERP, avec la jauge de vos lieux déjà renseignée.</p>
         <ul>
@@ -362,6 +363,20 @@ footer a { color: #d6d6d9; }
         </ul>
       </div>
       <figure class="capture" data-zoom><img src="img/outils.jpg" alt="Outil de calcul des dégagements" loading="lazy"></figure>
+    </div>
+    <div class="fonction inverse">
+      <div class="texte">
+        <span class="nouveau">Nouveau</span>
+        <h3>Votre matériel prêté ou loué, étiqueté et scanné</h3>
+        <p>Vous prêtez ou louez votre propre matériel ? Chaque pièce reçoit une étiquette QR. À la sortie et au retour, on scanne : RGtool sait ce qui est dehors, chez qui, et dans quel état ça revient.</p>
+        <ul>
+          <li>Étiquettes QR sur planches A4 courantes, par pièce ou par lot (câbles, accessoires)</li>
+          <li>Scan à la douchette USB sur l'ordinateur, ou à la caméra du téléphone</li>
+          <li>Retour Bon, Manquant ou Abîmé ; un article abîmé passe « à réparer »</li>
+          <li>Caution, bons de sortie et de retour à signer, prêts en retard signalés</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/parc.jpg" alt="Retour d'un prêt de matériel : articles scannés, un abîmé" loading="lazy"></figure>
     </div>
   </div>
 </section>
@@ -377,7 +392,8 @@ footer a { color: #d6d6d9; }
       <figure><img src="img/m-maintenant.jpg" alt="En ce moment et déroulé" loading="lazy" data-zoom-img><figcaption><b>Maintenant</b>Ce qui se passe, ce qui vient</figcaption></figure>
       <figure><img src="img/m-main.jpg" alt="Main courante" loading="lazy" data-zoom-img><figcaption><b>Main courante</b>Une note en deux touches, avec photo</figcaption></figure>
       <figure><img src="img/m-heures.jpg" alt="Pointage des heures" loading="lazy" data-zoom-img><figcaption><b>Heures</b>Arrivées et départs de l'équipe</figcaption></figure>
-      <figure><img src="img/m-materiel.jpg" alt="Pointage du matériel" loading="lazy" data-zoom-img><figcaption><b>Matériel</b>Livraison, chargement, retour : tout est compté</figcaption></figure>
+      <figure><img src="img/m-materiel.jpg" alt="Pointage du matériel" loading="lazy" data-zoom-img><figcaption><b>Matériel</b>Bon, manquant ou abîmé, à chaque étape</figcaption></figure>
+      <figure><img src="img/m-prets.jpg" alt="Retour d'un prêt scanné au téléphone" loading="lazy" data-zoom-img><figcaption><b>Prêts</b>Scannez les étiquettes à la sortie et au retour</figcaption></figure>
       <figure><img src="img/m-contacts.jpg" alt="Contacts du jour" loading="lazy" data-zoom-img><figcaption><b>Contacts</b>Toute la journée, un appel</figcaption></figure>
     </div>
   </div>
