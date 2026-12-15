@@ -57,6 +57,11 @@ const stats = computed(() => {
   }
   return { total, libres }
 })
+// Lien vers les demandes de disponibilité, sur les jours qui ont encore des postes libres
+const lienDispos = computed(() => {
+  const jours = planning.value.etat.doc.items.filter((e) => (e.postes || []).some((p) => !p.personneId) && e.debut).map((e) => e.debut.slice(0, 10)).sort()
+  return jours.length ? { path: '/disponibilites', query: { du: jours[0], au: jours[jours.length - 1] } } : { path: '/disponibilites' }
+})
 const fmtJour = (iso) => {
   const s = new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return s[0].toUpperCase() + s.slice(1)
@@ -122,6 +127,8 @@ async function retirer(e, poste) {
       <div class="resume">
         <b>{{ stats.total }}</b> poste(s) · <b class="ok">{{ stats.total - stats.libres }}</b> pourvu(s) · <b :class="{ ko: stats.libres }">{{ stats.libres }}</b> à pourvoir
       </div>
+      <router-link v-if="stats.libres" :to="lienDispos" class="btn mini" title="Demander leurs disponibilités aux intermittent·es pour les jours qui ont encore des postes libres">✉︎ Demander les disponibilités</router-link>
+      <span class="espace"></span>
       <label class="small case"><input v-model="seulementLibres" type="checkbox" /> Seulement les événements avec des postes à pourvoir</label>
     </div>
     <p class="small muted rappel">
@@ -179,6 +186,7 @@ async function retirer(e, poste) {
 <style scoped>
 .barre-outils { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .resume { font-size: 15px; }
+.barre-outils .espace { flex: 1; }
 .resume .ok { color: var(--ok); }
 .resume .ko { color: var(--warn); }
 .case { display: inline-flex; gap: 6px; align-items: center; }

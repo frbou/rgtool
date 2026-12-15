@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { state, toast } from '../state.js'
 import { api } from '../api.js'
 import { smtp, chargerSmtp } from '../emails.js'
@@ -68,7 +69,11 @@ const prenom = (pid) => personnes.trouver(pid)?.prenom || ''
 const fmtJour = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
 
 // --- Nouvelle demande ---
-const f = reactive({ ...periodeParDefaut(), message: '' })
+// Période reçue d'un autre écran (Affectations → « Demander les disponibilités »)
+const route = useRoute()
+const dateOk = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
+const periodeRecue = dateOk(route.query.du) && dateOk(route.query.au) && route.query.du <= route.query.au ? { du: route.query.du, au: route.query.au } : null
+const f = reactive({ ...periodeParDefaut(), ...(periodeRecue || {}), message: '' })
 const messageModifie = ref(false)
 watch(() => [f.du, f.au], () => { if (!messageModifie.value) f.message = messageParDefaut(f.du, f.au) }, { immediate: true })
 const besoins = computed(() => (pret.value && f.du && f.au && f.du <= f.au ? besoinsPeriode(agregePlanning.sources, f.du, f.au) : []))

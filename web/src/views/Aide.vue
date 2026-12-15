@@ -104,7 +104,7 @@ const sections = [
         <li><b>Journée par service</b> (onglet Planning) : une journée, une colonne par service (plateau, lumière, son…), avec les créneaux à l'heure et les noms convoqués. Imprimable en paysage. Les services regroupent les métiers et se règlent dans Paramètres → Services.</li>
         <li>En vue calendrier, le menu « Tous les services » filtre les événements d'un service.</li>
         <li>Planning général : frises des projets et des personnes, calendrier commun.</li>
-        <li><b>Postes à pourvoir</b> : dans un événement, préparez des postes sans nom (« 2 × Régie lumière »). L'onglet <b>Affectations</b> propose ensuite les techniciens classés par compétence (métier exact puis même service ; niveau Confirmé avant Occasionnel, réglé sur la fiche du répertoire), disponibilité (tous projets) et habilitations ; « Affecter » convoque la personne et l'ajoute à l'équipe, éventuellement sur tous les postes identiques du projet. Rappel des postes libres sur le tableau de bord (délai dans Paramètres).</li>
+        <li><b>Postes à pourvoir</b> : dans un événement, préparez des postes sans nom (« 2 × Régie lumière »). L'onglet <b>Affectations</b> propose ensuite les techniciens classés par compétence (métier exact puis même service ; niveau Confirmé avant Occasionnel, réglé sur la fiche du répertoire), disponibilité (tous projets) et habilitations ; « Affecter » convoque la personne et l'ajoute à l'équipe, éventuellement sur tous les postes identiques du projet. Tant qu'il reste des postes libres, « ✉︎ Demander les disponibilités » ouvre RH → Disponibilités sur les jours concernés. Rappel des postes libres sur le tableau de bord (délai dans Paramètres).</li>
       </ul>
     </section>
 
