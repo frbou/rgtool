@@ -195,7 +195,7 @@ async function lancerMaj() {
     <aside class="side">
       <div class="marque">
         <img class="logo" src="/logo.svg" alt="" />
-        <div>
+        <div class="marque-texte">
           <div class="nom"><b>RG</b>tool</div>
           <div class="sous">{{ state.config?.identite?.nom }}</div>
           <div v-if="state.version" class="version">version {{ state.version }}</div>
@@ -321,7 +321,8 @@ async function lancerMaj() {
 .side::-webkit-scrollbar-track { background: transparent; }
 .side::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
 .marque { display: flex; gap: 10px; align-items: center; padding: 0 8px 18px; }
-.eteindre { margin-left: auto; align-self: flex-start; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--side-ink); opacity: 0.7; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.marque-texte { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.eteindre { flex-shrink: 0; margin-left: auto; align-self: flex-start; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--side-ink); opacity: 0.7; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .eteindre:hover { opacity: 1; background: var(--err); color: #fff; }
 .logo { width: 38px; height: 38px; border-radius: 9px; flex-shrink: 0; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .nom { font-weight: 400; font-size: 16px; letter-spacing: -0.3px; }
@@ -331,7 +332,7 @@ async function lancerMaj() {
 .voile-maj { position: fixed; inset: 0; z-index: 9999; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; }
 .voile-maj div { background: var(--bg, #fff); color: var(--text, #1b1d21); padding: 22px 28px; border-radius: 10px; font-size: 15px; max-width: 360px; text-align: center; }
 .version { font-size: 10.5px; color: var(--side-muted); opacity: 0.7; margin-top: 1px; }
-.coeur { display: block; font-size: 10.5px; color: var(--side-muted); opacity: 0.7; text-decoration: none; white-space: nowrap; }
+.coeur { display: block; font-size: 10.5px; color: var(--side-muted); opacity: 0.7; text-decoration: none; }
 .coeur span { color: var(--accent); }
 .coeur:hover { opacity: 1; }
 nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
