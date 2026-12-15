@@ -198,6 +198,21 @@
       </div>
     </section>
 
+    <!-- Projets, to-do et notes -->
+    <section id="vue-projets" class="vue" hidden>
+      <div class="entete-liste"><h2>Projets</h2><span id="bur-etat" class="petit a-envoyer"></span></div>
+      <div id="bur-modes"></div>
+      <div id="bur-corps"></div>
+    </section>
+
+    <!-- Outils de calcul (toujours disponibles) -->
+    <section id="vue-outils" class="vue" hidden>
+      <div class="entete-liste"><h2>Outils</h2></div>
+      <div id="outils-choix"></div>
+      <div id="outils-corps"></div>
+      <p class="petit">Calculs d'aide à la préparation, mêmes règles que dans RG. La composition définitive des dispositifs relève de la commission de sécurité ou de l'autorité de police.</p>
+    </section>
+
     <section id="vue-contacts" class="vue" hidden>
       <h2>Qui est là</h2>
       <div id="presents" class="liste"></div>
@@ -221,6 +236,9 @@
     <button data-vue="contacts"><span>☎︎</span>Contacts</button>
     <button data-vue="dispos"><span>📅</span>Dispos</button>
     <button data-vue="prets" hidden><span>🏷</span>Prêts</button>
+    <button data-vue="vide" hidden><span>🏠</span>Accueil</button>
+    <button data-vue="projets"><span>🗂</span>Projets</button>
+    <button data-vue="outils"><span>🧮</span>Outils</button>
   </nav>
 
   <!-- Caméra : lecture des QR codes -->
@@ -301,5 +319,6 @@
   <div id="toast" class="toast" hidden></div>
 </div>
 <script src="app.js"></script>
+<script type="module" src="outils-vue.js"></script>
 </body>
 </html>

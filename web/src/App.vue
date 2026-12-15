@@ -315,7 +315,11 @@ async function lancerMaj() {
 
 <style scoped>
 .app { display: grid; grid-template-columns: 236px 1fr; height: 100vh; }
-.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 12px; overflow-y: auto; }
+.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; padding: 18px 6px 18px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+/* Ascenseur fin : il ne mange plus la largeur du menu (sous-menus dépliés) */
+.side::-webkit-scrollbar { width: 6px; }
+.side::-webkit-scrollbar-track { background: transparent; }
+.side::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 3px; }
 .marque { display: flex; gap: 10px; align-items: center; padding: 0 8px 18px; }
 .eteindre { margin-left: auto; align-self: flex-start; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--side-ink); opacity: 0.7; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .eteindre:hover { opacity: 1; background: var(--err); color: #fff; }

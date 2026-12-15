@@ -2,10 +2,12 @@
 # Construit la distribution à copier sur la clé : dist/RG/
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-1.65.0}"
+VERSION="${VERSION:-1.66.0}"
 
 echo "→ Interface web (tests des calculs, puis compilation)"
 (cd web && (npm ci --silent || npm install --silent) && npm test --silent && npm run build --silent)
+# Outils de l'app mobile : mêmes calculs que RG (copie exacte, l'app n'a pas d'étape de compilation)
+cp web/src/outils.js mobile/outils.js
 
 echo "→ Contrôle et tests serveur"
 (cd server && go vet ./... && go test ./...)

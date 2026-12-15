@@ -4,6 +4,7 @@ import { importerOptionsIphone, importerMesHeures, importerAemRecues } from './d
 import { api } from './api.js'
 import { materielDe, fusionnerPointages } from './materiel.js'
 import { importerScansTelephone } from './parc.js'
+import { importerBureauTelephone, resumeBureau } from './bureauTelephone.js'
 import { state } from './state.js'
 
 // Retour de l'app iPhone « RG Jour J » (fichier 'rg-jourj-retour' reçu par AirDrop) :
@@ -31,6 +32,8 @@ export async function importerRetourIphone(projetId, d) {
   Object.assign(r, await importerAemRecues(d.aemRecues))
   // Mon parc : sorties et retours scannés sur le téléphone (hors projet)
   if (d.prets) r.prets = await importerScansTelephone(d.prets)
+  // Projets, to-do et notes saisis sur le téléphone (hors journée)
+  if (d.bureau) r.bureau = await importerBureauTelephone(d.bureau)
   // Main courante et heures : seulement pour une journée de projet (fichier avec projet)
   projetId = d.projet ? projetId || d.projet.id : null
   if (!projetId) return r
@@ -114,6 +117,7 @@ export function resumeImport(r) {
   if (r.plages || r.plagesMaj || r.plagesSupprimees) l.push(`heures : ${r.plages} plage(s) ajoutée(s)${r.plagesMaj ? `, ${r.plagesMaj} modifiée(s)` : ''}${r.plagesSupprimees ? `, ${r.plagesSupprimees} supprimée(s)` : ''}`)
   if (r.materiel) l.push(`matériel : ${r.materiel} pointage(s)`)
   if (r.prets) l.push(`prêts : ${r.prets} scan(s)`)
+  if (r.bureau) l.push(...resumeBureau(r.bureau))
   if (r.photos) l.push(`${r.photos} photo(s) dans les documents du projet`)
   if (r.photosEchec) l.push(`${r.photosEchec} photo(s) non enregistrée(s)`)
   if (r.optionsMaj) l.push(`${r.optionsMaj} option(s) mise(s) à jour`)

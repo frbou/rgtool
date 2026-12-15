@@ -10,6 +10,7 @@ import { relais, relaisActif, associationIphone } from './relais.js'
 import { publierPourIphone } from './synchro.js'
 import { agregePlanning, chargerPlanningsAgreges } from './planning.js'
 import { chargerParc, parcPourTelephone } from './parc.js'
+import { chargerBureau, bureauPourTelephone } from './bureauTelephone.js'
 import { nomRef } from './materiel.js'
 import { chargerExterne, calendriersConfigures } from './agenda.js'
 
@@ -115,6 +116,8 @@ export function preparerDispos(sourcesPlanning) {
     projets,
     // Mon parc : articles et prêts en cours (onglet Prêts du téléphone, scan des sorties et retours)
     parc: parcPourTelephone(nomRef),
+    // Projets, to-do et notes (onglet Projets du téléphone)
+    bureau: bureauPourTelephone(),
   }
 }
 
@@ -128,6 +131,7 @@ export async function publierDisposEnLigne({ forcer = false } = {}) {
     intermittence.etat.charge ? null : intermittence.charger(),
     calendriersConfigures().length && !externe.charge ? chargerExterne().catch(() => null) : null,
     chargerParc(),
+    chargerBureau().catch(() => null),
   ])
   const d = preparerDispos(agregePlanning.sources)
   await publierPourIphone('dispos', d, { forcer })
@@ -136,7 +140,7 @@ export async function publierDisposEnLigne({ forcer = false } = {}) {
 
 // AirDrop d'abord (tant que l'iPhone n'est pas associé en ligne, ou à la demande), puis en ligne si activé
 export async function envoyerDisposIphone(sourcesPlanning, airdrop = false) {
-  await chargerParc()
+  await Promise.all([chargerParc(), chargerBureau().catch(() => null)])
   const d = preparerDispos(sourcesPlanning)
   const enLigne = relaisActif()
   if (!enLigne || !relais.iphoneVu || airdrop) {

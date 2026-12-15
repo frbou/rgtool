@@ -185,6 +185,7 @@ const sections = [
         <li><b>SSIAP</b> : service de sécurité incendie et de représentation (ERP type L, art. L 14) selon l'activité (spectacles, projection, autre), la jauge et la configuration.</li>
         <li><b>DPS</b> : dispositif prévisionnel de secours selon la grille RNMSC (RIS, nombre d'intervenants, composition).</li>
         <li><b>Dégagements</b> : nombre de dégagements et unités de passage (CO 38) par salle, par niveau et pour l'établissement, avec plusieurs salles.</li>
+        <li>Aussi sur le téléphone : onglet 🧮 Outils de l'app RGtool Jour J, toujours disponible, mêmes calculs.</li>
         <li>« Reprendre la jauge d'un lieu » utilise l'effectif ERP de la fiche du lieu. Ce sont des aides : la décision revient à la commission de sécurité ou à l'autorité de police.</li>
       </ul>
     </section>
@@ -208,6 +209,7 @@ const sections = [
         <li><b>Étiquettes</b> QR sur planches A4 (24, 40 ou 14 par page), à coller sur le matériel.</li>
         <li><b>Prêts et locations</b> : emprunteur·euse, dates, caution ; écrans Sortie et Retour au scan (douchette USB ou téléphone), Bon / Manquant / Abîmé, ↺ pour annuler, bons à signer, Clore.</li>
         <li>Téléphone : Mes dispos → téléphone envoie le parc ; onglet 🏷 Prêts de l'app, scan par la caméra.</li>
+        <li>Aussi sur le téléphone : onglet 🗂 Projets de l'app (créer ou modifier un projet, to-do globale ou par projet, notes) ; revient dans RG à la synchronisation.</li>
       </ul>
     </section>
 

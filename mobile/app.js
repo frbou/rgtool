@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.9.1'
+const VERSION_APP = '1.11.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -189,7 +189,9 @@ async function preparerRetour(enLigne = false) {
   const heuresMoi = etat.mesHeures.filter((x) => x.fin && !x.exporte)
   const aem = etat.aemRecues.filter((a) => !a.exporte)
   const prets = etat.pretsAEnvoyer && Object.keys(etat.pretsScans || {}).length > 0
-  if (!miens.length && !pointage && !materiel && !options.length && !heuresMoi.length && !aem.length && !prets) return null
+  const B = bureauLocal()
+  const bureau = etat.bureauAEnvoyer && ['projets', 'taches', 'notes'].some((k) => Object.values(B[k]).some((x) => x.le))
+  if (!miens.length && !pointage && !materiel && !options.length && !heuresMoi.length && !aem.length && !prets && !bureau) return null
   // Photos : seulement celles pas encore envoyées
   const photos = {}
   for (const m of miens) if (m.photo && !m.photoEnvoyee) photos[m.id] = cachePhotos.get(m.id) || (await lirePhoto(m.id))
@@ -206,9 +208,11 @@ async function preparerRetour(enLigne = false) {
     mesHeures: heuresMoi.map(({ id, jour, debut, fin, pauseMin, employeur, projetId, note }) => ({ id, jour, debut, fin, pauseMin, employeur, projetId, note })),
     aemRecues: aem.map((a) => a.id),
     prets: prets ? etat.pretsScans : null,
+    // Seulement ce qui a été enregistré (une note ouverte puis abandonnée n'a pas de date)
+    bureau: bureau ? { projets: Object.values(B.projets).filter((x) => x.le), taches: Object.values(B.taches).filter((x) => x.le), notes: Object.values(B.notes).filter((x) => x.le) } : null,
   }
   const nbHeures = pointage ? completes.length : 0
-  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', materiel ? 'pointage du matériel' : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : '', prets ? 'scans du parc' : ''].filter(Boolean).join(', ')
+  const resume = [miens.length ? `${miens.length} message(s)` : '', Object.keys(photos).length ? `${Object.keys(photos).length} photo(s)` : '', nbHeures ? `${nbHeures} plage(s) d'heures` : '', materiel ? 'pointage du matériel' : '', options.length ? `${options.length} option(s)` : '', heuresMoi.length ? `${heuresMoi.length} jour(s) de mes heures` : '', aem.length ? `${aem.length} AEM reçue(s)` : '', prets ? 'scans du parc' : '', bureau ? 'projets, to-do et notes' : ''].filter(Boolean).join(', ')
   const marquer = () => {
     for (const m of miens) m.exporte = true
     for (const o of options) o.exporte = true
@@ -218,6 +222,7 @@ async function preparerRetour(enLigne = false) {
     if (pointage && !enCours) etat.pointageAEnvoyer = false
     if (materiel) etat.matAEnvoyer = false
     if (prets) etat.pretsAEnvoyer = false
+    if (bureau) etat.bureauAEnvoyer = false
   }
   return { contenu, marquer, resume, enCours, options }
 }
@@ -230,6 +235,7 @@ function apresEnvoi() {
   }
   afficherDispos()
   afficherPrets()
+  afficherProjets()
 }
 
 // Envoi par AirDrop (fichier)
@@ -368,16 +374,20 @@ function planifierEnvoi() {
 }
 
 // ---------- Affichage ----------
-const VUES = ['maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos', 'prets']
+const VUES = ['vide', 'maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils']
 const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'materiel', 'contacts']
 let vue = 'maintenant'
 function changerVue(v) {
+  const rien = !etat.donnees && !(etat.dispos || etat.options.length || etat.disposOuvert)
+  if (rien && !['outils', 'projets'].includes(v)) v = 'vide'
+  if (!rien && v === 'vide') v = etat.donnees ? 'maintenant' : 'dispos'
   if (!etat.donnees && VUES_JOURNEE.includes(v)) v = 'dispos'
   if (v === 'materiel' && !etat.donnees?.materiel?.lignes?.length) v = 'maintenant'
   if (v !== 'prets') fermerCamera()
   vue = v
   document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v))
   for (const id of VUES) $('#vue-' + id).hidden = id !== v
+  if (v === 'outils') window.afficherOutils?.()
   majTitre()
   window.scrollTo(0, 0)
 }
@@ -385,7 +395,13 @@ document.querySelectorAll('#onglets button').forEach((b) => b.addEventListener('
 
 function majTitre() {
   const d = etat.donnees
-  if (vue === 'prets') {
+  if (vue === 'projets') {
+    $('#projet-nom').textContent = 'Projets'
+    $('#jour-nom').textContent = 'Projets · to-do · notes'
+  } else if (vue === 'outils') {
+    $('#projet-nom').textContent = 'Outils'
+    $('#jour-nom').textContent = 'Sûreté · SSIAP · DPS · dégagements'
+  } else if (vue === 'prets') {
     $('#projet-nom').textContent = 'Mon parc'
     $('#jour-nom').textContent = 'Prêts et locations'
   } else if (vue === 'dispos') {
@@ -402,18 +418,22 @@ function majTitre() {
 function afficher() {
   const d = etat.donnees
   const dispos = !!(etat.dispos || etat.options.length || etat.disposOuvert)
-  $('#vue-vide').hidden = !!(d || dispos)
-  $('#onglets').hidden = !(d || dispos)
-  document.querySelectorAll('#onglets button').forEach((b) => (b.hidden = (!d && VUES_JOURNEE.includes(b.dataset.vue)) || (b.dataset.vue === 'materiel' && !d?.materiel?.lignes?.length)))
+  const rien = !(d || dispos)
+  // Barre d'onglets toujours là (Outils en permanence) ; sans rien de chargé : Accueil + Outils
+  $('#onglets').hidden = false
+  document.querySelectorAll('#onglets button').forEach((b) => {
+    const v = b.dataset.vue
+    b.hidden = rien ? !['vide', 'projets', 'outils'].includes(v) : v === 'vide' || (!d && VUES_JOURNEE.includes(v)) || (v === 'materiel' && !d?.materiel?.lignes?.length)
+  })
+  const nbOnglets = [...document.querySelectorAll('#onglets button')].filter((b) => !b.hidden).length
+  $('#onglets').classList.toggle('serre', nbOnglets > 6)
+  $('#onglets').classList.toggle('defile', nbOnglets > 8)
   $('#version').textContent = `RGtool Jour J ${VERSION_APP}` + (d ? ` · journée préparée le ${new Date(d.genere).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : '')
   afficherDispos()
   afficherPrets()
-  if (!d && !dispos) {
-    for (const id of VUES) $('#vue-' + id).hidden = true
-    majTitre()
-    return
-  }
+  afficherProjets()
   changerVue(vue)
+  if (rien) return
   if (!d) return
   afficherMaintenant()
   afficherSaisie()
@@ -957,6 +977,186 @@ function fermerCamera() {
 $('#btn-camera').addEventListener('click', ouvrirCamera)
 $('#camera-fermer').addEventListener('click', fermerCamera)
 
+// ---------- Projets, to-do et notes (fichier dispos du Mac : `bureau`) ----------
+// Modifications faites ici : etat.bureau { projets, taches, notes } (par id, avec `le` en ISO UTC),
+// envoyées au Mac par le retour et oubliées quand elles reviennent dans les dispos (ou que le Mac a plus récent).
+const msB = (iso) => (iso ? Date.parse(iso) || 0 : 0)
+const bureauLocal = () => (etat.bureau ||= { projets: {}, taches: {}, notes: {} })
+const bureauMac = () => etat.dispos?.bureau || { projets: [], taches: [], notes: [], statuts: ['Option', 'Confirmé', 'En cours', 'Terminé', 'Archivé'] }
+function oublierBureauConnu(b) {
+  if (!b) return
+  const L = bureauLocal()
+  for (const [id, p] of Object.entries(L.projets)) {
+    const m = b.projets.find((x) => x.id === id || x.idTelephone === id)
+    if (m && (m.idTelephone === id || msB(m.maj) >= msB(p.le))) delete L.projets[id]
+  }
+  for (const k of ['taches', 'notes'])
+    for (const [id, x] of Object.entries(L[k])) {
+      const m = b[k].find((y) => y.id === id)
+      if (m && msB(m.maj) >= msB(x.le)) delete L[k][id]
+    }
+}
+// Identifiant d'un projet créé ici, devenu un projet du Mac
+const cleMac = (cle) => bureauMac().projets.find((p) => p.idTelephone === cle)?.id || cle
+function projetsEffectifs() {
+  const L = bureauLocal()
+  const liste = bureauMac().projets.map((p) => (L.projets[p.id] ? { ...p, ...L.projets[p.id] } : p))
+  for (const p of Object.values(L.projets)) if (!liste.some((x) => x.id === p.id || x.idTelephone === p.id)) liste.push({ ...p, local: true })
+  return liste.filter((p) => p.statut !== 'Archivé')
+}
+const fusion = (k) => {
+  const L = bureauLocal()[k]
+  const liste = bureauMac()[k].map((x) => (L[x.id] ? { ...x, ...L[x.id] } : x))
+  for (const x of Object.values(L)) if (!liste.some((y) => y.id === x.id)) liste.push(x)
+  return liste.map((x) => ({ ...x, cle: cleMac(x.cle) }))
+}
+function noterBureau(k, obj) {
+  obj.le = new Date().toISOString()
+  bureauLocal()[k][obj.id] = obj
+  etat.bureauAEnvoyer = true
+  sauver()
+  afficherProjets()
+}
+const nomSource = (cle) => (cle === 'general' ? 'Bureau' : projetsEffectifs().find((p) => p.id === cle)?.nom || 'Projet')
+const jm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '')
+const datesProjet = (p) => (p.debut ? (p.fin && p.fin !== p.debut ? `${jm(p.debut)} → ${jm(p.fin)}` : jm(p.debut)) : 'dates à préciser')
+let burMode = 'projets'
+let burProjet = '' // projet ouvert ('nouveau' = création)
+let burEdition = null // { k: 'taches'|'notes', id } ouverte
+let burFiltre = '' // '' = tout, 'general' ou id de projet
+
+const champ = (label, input) => el('label', { class: 'champ-outil large' }, el('span', { class: 'petit' }, label), input)
+function inp(type, valeur, attrs = {}) {
+  const n = el(type === 'textarea' ? 'textarea' : 'input', type === 'textarea' ? { rows: 4, ...attrs } : { type, ...attrs })
+  n.value = valeur ?? ''
+  return n
+}
+const selectSources = (actuel, avecTout = false) => {
+  const s = el('select', {})
+  const opts = [...(avecTout ? [['', 'Tout']] : []), ['general', 'Bureau (hors projet)'], ...projetsEffectifs().map((p) => [p.id, p.nom])]
+  for (const [v, l] of opts) s.append(el('option', { value: v }, l))
+  s.value = actuel
+  return s
+}
+
+function ligneTache(t, avecSource) {
+  const retard = t.statut !== 'fait' && t.echeance && t.echeance < isoMaintenant().slice(0, 10)
+  if (burEdition?.k === 'taches' && burEdition.id === t.id) {
+    const titre = inp('text', t.titre), ech = inp('date', t.echeance), notes = inp('textarea', t.notes, { rows: 3 }), src = selectSources(t.cle)
+    const st = el('select', {}, el('option', { value: 'a_faire' }, 'À faire'), el('option', { value: 'en_cours' }, 'En cours'), el('option', { value: 'fait' }, 'Fait'))
+    st.value = t.statut
+    return el('div', { class: 'carte edition-bur' }, champ('Tâche', titre), champ('Échéance', ech), champ('Statut', st), champ('Liste', src), champ('Notes', notes),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'mini principal', onclick: () => { if (!titre.value.trim()) return toast('Titre vide'); burEdition = null; noterBureau('taches', { id: t.id, cle: src.value, titre: titre.value.trim(), echeance: ech.value, statut: st.value, priorite: t.priorite || 2, notes: notes.value }) } }, 'Enregistrer'),
+        el('button', { type: 'button', class: 'mini', onclick: () => { burEdition = null; afficherProjets() } }, 'Annuler')))
+  }
+  return el('div', { class: 'ligne-tache' + (t.statut === 'fait' ? ' faite' : '') },
+    el('button', { type: 'button', class: 'coche', 'aria-label': 'Fait', onclick: () => noterBureau('taches', { ...t, statut: t.statut === 'fait' ? 'a_faire' : 'fait' }) }, t.statut === 'fait' ? '✓' : ''),
+    el('button', { type: 'button', class: 'corps-tache', onclick: () => { burEdition = { k: 'taches', id: t.id }; afficherProjets() } },
+      el('span', {}, t.titre),
+      el('span', { class: 'petit' + (retard ? ' rouge' : '') }, [avecSource ? nomSource(t.cle) : '', t.echeance ? 'échéance ' + jm(t.echeance) : '', t.statut === 'en_cours' ? 'en cours' : ''].filter(Boolean).join(' · '))))
+}
+function listeTaches(liste, avecSource) {
+  const ouvertes = liste.filter((t) => t.statut !== 'fait').sort((a, b) => (a.echeance || '9999').localeCompare(b.echeance || '9999') || (a.priorite || 2) - (b.priorite || 2))
+  const faites = liste.filter((t) => t.statut === 'fait')
+  return [
+    ...(ouvertes.length ? ouvertes.map((t) => ligneTache(t, avecSource)) : [el('p', { class: 'petit' }, 'Rien à faire.')]),
+    faites.length ? el('details', { class: 'faites' }, el('summary', { class: 'petit' }, `${faites.length} faite(s) récemment`), ...faites.map((t) => ligneTache(t, avecSource))) : null,
+  ]
+}
+function ajoutTache(cleFixe) {
+  const titre = inp('text', '', { placeholder: 'Nouvelle tâche…' }), ech = inp('date', ''), src = cleFixe ? null : selectSources(burFiltre || 'general')
+  const ajouter = () => {
+    if (!titre.value.trim()) return
+    noterBureau('taches', { id: nouvelId('tch'), cle: cleFixe || src.value, titre: titre.value.trim(), echeance: ech.value, statut: 'a_faire', priorite: 2, notes: '' })
+  }
+  return el('form', { class: 'carte ajout-bur', onsubmit: (ev) => { ev.preventDefault(); ajouter() } }, titre, el('div', { class: 'ligne-ajout' }, src, ech, el('button', { class: 'mini principal' }, 'Ajouter')))
+}
+function carteNote(n, avecSource) {
+  if (burEdition?.k === 'notes' && burEdition.id === n.id) {
+    const titre = inp('text', n.titre, { placeholder: 'Titre' }), contenu = inp('textarea', n.contenu, { rows: 8 }), src = selectSources(n.cle)
+    return el('div', { class: 'carte edition-bur' }, champ('Titre', titre), champ('Note', contenu), champ('Rangée dans', src),
+      el('div', { class: 'actions' },
+        el('button', { type: 'button', class: 'mini principal', onclick: () => { if (!titre.value.trim() && !contenu.value.trim()) return toast('Note vide'); burEdition = null; noterBureau('notes', { id: n.id, cle: src.value, titre: titre.value.trim(), contenu: contenu.value, date: n.date || isoMaintenant().slice(0, 10) }) } }, 'Enregistrer'),
+        el('button', { type: 'button', class: 'mini', onclick: () => { if (!bureauLocal().notes[n.id]?.le) delete bureauLocal().notes[n.id]; burEdition = null; afficherProjets() } }, 'Annuler')))
+  }
+  return el('button', { type: 'button', class: 'carte note-bur', onclick: () => { burEdition = { k: 'notes', id: n.id }; afficherProjets() } },
+    el('b', {}, (n.epingle ? '📌 ' : '') + (n.titre || 'Sans titre')),
+    el('div', { class: 'petit' }, [jm(n.date), avecSource ? nomSource(n.cle) : ''].filter(Boolean).join(' · ')),
+    n.contenu ? el('div', { class: 'petit extrait' }, n.contenu.slice(0, 160)) : null)
+}
+function nouvelleNote(cle) {
+  const id = nouvelId('note')
+  bureauLocal().notes[id] = { id, cle, titre: '', contenu: '', date: isoMaintenant().slice(0, 10), le: '' }
+  burEdition = { k: 'notes', id }
+  afficherProjets()
+}
+
+function ficheProjet(p) {
+  const statuts = bureauMac().statuts
+  const nom = inp('text', p.nom), structure = inp('text', p.structure, { placeholder: 'compagnie, organisateur…' }), debut = inp('date', p.debut), fin = inp('date', p.fin), notes = inp('textarea', p.notes, { rows: 4 })
+  const st = el('select', {}, ...statuts.map((s) => el('option', { value: s }, s)))
+  st.value = p.statut || 'Option'
+  const enregistrer = () => {
+    if (!nom.value.trim()) return toast('Le projet doit avoir un nom')
+    if (debut.value && fin.value && fin.value < debut.value) return toast('La fin est avant le début')
+    burProjet = p.id
+    noterBureau('projets', { id: p.id, nom: nom.value.trim(), structure: structure.value.trim(), statut: st.value, debut: debut.value, fin: fin.value, notes: notes.value })
+    toast(p.nouveau ? 'Projet créé : il arrive dans RG à la prochaine synchro' : 'Projet modifié')
+  }
+  const tachesP = fusion('taches').filter((t) => t.cle === p.id)
+  const notesP = fusion('notes').filter((n) => n.cle === p.id)
+  return [
+    el('button', { type: 'button', class: 'bouton discret retour-liste', onclick: () => { burProjet = ''; burEdition = null; afficherProjets() } }, '← Tous les projets'),
+    el('div', { class: 'carte edition-bur' },
+      champ('Nom du projet', nom), champ('Structure', structure), champ('Statut', st),
+      el('div', { class: 'champs-outil' }, el('label', { class: 'champ-outil' }, el('span', { class: 'petit' }, 'Début'), debut), el('label', { class: 'champ-outil' }, el('span', { class: 'petit' }, 'Fin'), fin)),
+      champ('Notes', notes),
+      el('button', { type: 'button', class: 'bouton principal', onclick: enregistrer }, p.nouveau ? 'Créer le projet' : 'Enregistrer')),
+    ...(p.nouveau ? [] : [
+      el('h3', { class: 'titre-outil' }, 'To-do du projet'), ajoutTache(p.id), ...listeTaches(tachesP, false),
+      el('h3', { class: 'titre-outil' }, 'Notes du projet'), el('button', { type: 'button', class: 'bouton', onclick: () => nouvelleNote(p.id) }, '＋ Nouvelle note'), ...notesP.map((n) => carteNote(n, false)),
+    ]),
+  ]
+}
+
+function afficherProjets() {
+  if (!$('#vue-projets')) return
+  $('#bur-etat').textContent = etat.bureauAEnvoyer ? '● à envoyer au Mac' : ''
+  const modes = [{ id: 'projets', l: 'Projets' }, { id: 'todo', l: 'To-do' }, { id: 'notes', l: 'Notes' }]
+  $('#bur-modes').replaceChildren(el('div', { class: 'choix-outil c3' }, ...modes.map((m) => el('button', { type: 'button', class: m.id === burMode ? 'actif' : '', onclick: () => { burMode = m.id; burEdition = null; afficherProjets() } }, el('b', {}, m.l)))))
+  const corps = []
+  if (!etat.dispos?.bureau) corps.push(el('p', { class: 'carte petit' }, "Les projets, la to-do et les notes de RG arrivent avec vos dispos (RG 1.66 ou plus, synchronisation en ligne ou 📱 Mes dispos → téléphone). Ce que vous créez ici part vers RG à la synchronisation."))
+  if (burMode === 'projets') {
+    const p = burProjet === 'nouveau' ? null : projetsEffectifs().find((x) => x.id === burProjet)
+    if (burProjet === 'nouveau') corps.push(...ficheProjet({ id: nouvelId('prj'), nouveau: true, nom: '', structure: '', statut: 'Option', debut: '', fin: '', notes: '' }))
+    else if (p) corps.push(...ficheProjet(p))
+    else {
+      const ordre = ['En cours', 'Confirmé', 'Option', 'Terminé']
+      const liste = projetsEffectifs().sort((a, b) => ordre.indexOf(a.statut) - ordre.indexOf(b.statut) || (a.debut || '9999').localeCompare(b.debut || '9999'))
+      const ouvertes = fusion('taches').filter((t) => t.statut !== 'fait')
+      corps.push(el('button', { type: 'button', class: 'bouton principal', onclick: () => { burProjet = 'nouveau'; afficherProjets() } }, '＋ Nouveau projet'),
+        ...liste.map((x) => {
+          const n = ouvertes.filter((t) => t.cle === x.id).length
+          return el('button', { type: 'button', class: 'carte projet-bur', onclick: () => { burProjet = x.id; burEdition = null; afficherProjets(); window.scrollTo(0, 0) } },
+            el('div', { class: 'tete' }, el('b', {}, x.nom), el('span', { class: 'statut-bur s-' + (x.statut || '').normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase() }, x.statut)),
+            el('div', { class: 'petit' }, [datesProjet(x), x.structure, n ? `${n} tâche(s)` : '', x.local ? 'créé ici, pas encore dans RG' : ''].filter(Boolean).join(' · ')))
+        }))
+    }
+  } else if (burMode === 'todo') {
+    const f = selectSources(burFiltre, true)
+    f.addEventListener('change', () => { burFiltre = f.value; afficherProjets() })
+    const liste = fusion('taches').filter((t) => !burFiltre || t.cle === burFiltre)
+    corps.push(champ('Afficher', f), ajoutTache(null), ...listeTaches(liste, !burFiltre))
+  } else {
+    const f = selectSources(burFiltre, true)
+    f.addEventListener('change', () => { burFiltre = f.value; afficherProjets() })
+    const liste = fusion('notes').filter((n) => !burFiltre || n.cle === burFiltre).filter((n) => n.titre || n.contenu || (burEdition?.id === n.id)).sort((a, b) => (b.epingle ? 1 : 0) - (a.epingle ? 1 : 0) || msB(b.le || b.maj) - msB(a.le || a.maj))
+    corps.push(champ('Afficher', f), el('button', { type: 'button', class: 'bouton principal', onclick: () => nouvelleNote(burFiltre || 'general') }, '＋ Nouvelle note'), ...liste.map((n) => carteNote(n, !burFiltre)))
+  }
+  $('#bur-corps').replaceChildren(...corps.filter(Boolean))
+}
+
 function afficherContacts() {
   const d = etat.donnees
   const groupes = new Map()
@@ -1035,6 +1235,7 @@ function chargerDispos(d, auto = false) {
   const aemConnues = new Set((d.aem || []).map((a) => a.id))
   etat.aemRecues = etat.aemRecues.filter((a) => !a.exporte || aemConnues.has(a.id))
   oublierScansConnus(d.parc)
+  oublierBureauConnu(d.bureau)
   const premiere = !etat.dispos
   etat.dispos = d
   etat.disposOuvert = true
