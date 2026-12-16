@@ -377,17 +377,17 @@ const totalHeures = computed(() => planning.value.etat.doc.items.length)
       <button class="btn primaire" @click="nouveau">+ Événement</button>
       <div class="bascule-vue">
         <button :class="{ actif: affichage === 'calendrier' }" @click="affichage = 'calendrier'">Calendrier</button>
-        <button :class="{ actif: affichage === 'services' }" @click="affichage = 'services'">Journée par service</button>
+        <button :class="{ actif: affichage === 'services' }" @click="affichage = 'services'">Journée par corps de métier</button>
       </div>
-      <select v-if="affichage === 'calendrier'" v-model="service" aria-label="Service" class="choix-service">
-        <option value="">Tous les services</option>
+      <select v-if="affichage === 'calendrier'" v-model="service" aria-label="Corps de métier" class="choix-service">
+        <option value="">Tous les corps de métier</option>
         <option v-for="s in servicesEquipe" :key="s" :value="s">{{ s }}</option>
       </select>
       <button class="btn" title="Enregistrer une journée comme modèle, ou appliquer une journée type" @click="ouvrirModeles">Journées types…</button>
       <button class="btn" title="Fichier .ics de tous les événements du projet" @click="exporterAgenda">Agenda (.ics)</button>
       <button v-if="affichage === 'calendrier'" class="btn" :class="{ actif: modeSelection }" title="Cliquer les événements pour les sélectionner (ou ⌘-clic à tout moment)" @click="modeSelection ? viderSelection() : (modeSelection = true)">{{ modeSelection ? '✓ Sélection' : 'Sélectionner' }}</button>
       <button v-if="affichage === 'calendrier'" class="btn" title="Imprimer la période affichée (semaine, jour, mois ou déroulé), en paysage" @click="imprimerCalendrier(calendrier.getApi())">Imprimer / PDF</button>
-      <span class="small muted">{{ totalHeures }} événement(s)<template v-if="service"> · {{ evenementsFiltres.length }} pour ce service</template></span>
+      <span class="small muted">{{ totalHeures }} événement(s)<template v-if="service"> · {{ evenementsFiltres.length }} pour ce corps de métier</template></span>
     </div>
 
     <div v-if="alertesProjet.length" class="panneau alertes no-print" :class="{ replie: !controlesOuverts }">

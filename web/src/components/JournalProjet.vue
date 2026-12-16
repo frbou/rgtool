@@ -123,7 +123,7 @@ async function importerIphone(ev) {
 // --- Exports ---
 const imprimer = () => window.print()
 function exporter() {
-  const l = [['Date', 'Heure', 'Service', 'Sévérité', 'Message']]
+  const l = [['Date', 'Heure', 'Corps de métier', 'Sévérité', 'Message']]
   for (const m of [...messages.value].reverse()) l.push([m.quand.slice(0, 10), m.quand.slice(11, 16), m.service, severite(m.severite).label, m.texte])
   if (l.length === 1) return toast('Aucun message à exporter.', 'erreur')
   telecharger(`main-courante-${nomFichier(props.projet.nom)}.csv`, csv(l), 'text/csv')
@@ -134,7 +134,7 @@ function exporter() {
   <div class="journal" :class="{ compact }">
     <form class="panneau saisie no-print" @submit.prevent="ajouter">
       <div class="ligne-haut">
-        <div class="services" role="group" aria-label="Service concerné">
+        <div class="services" role="group" aria-label="Corps de métier concerné">
           <button
             v-for="s in servicesJournal()"
             :key="s"
@@ -171,8 +171,8 @@ function exporter() {
     </form>
 
     <div v-if="!compact" class="filtres no-print">
-      <select v-model="filtreService" aria-label="Filtrer par service">
-        <option value="">Tous les services</option>
+      <select v-model="filtreService" aria-label="Filtrer par corps de métier">
+        <option value="">Tous les corps de métier</option>
         <option v-for="s in servicesUtilises" :key="s" :value="s">{{ iconeService(s) }} {{ s }}</option>
       </select>
       <div class="compteurs">
@@ -189,7 +189,7 @@ function exporter() {
     <div class="print-only entete-print"><b>Main courante — {{ projet.nom }}</b></div>
 
     <p v-if="journal.etat.charge && !messages.length" class="muted small vide">
-      {{ journal.etat.doc.items.length ? 'Aucun message ne correspond.' : 'Aucun message pour l\'instant : choisissez le service, la sévérité, écrivez et Entrée.' }}
+      {{ journal.etat.doc.items.length ? 'Aucun message ne correspond.' : 'Aucun message pour l\'instant : choisissez le corps de métier, la sévérité, écrivez et Entrée.' }}
     </p>
 
     <section v-for="g in parJour" :key="g.jour" class="jour">
@@ -199,7 +199,7 @@ function exporter() {
           <div class="edition">
             <input v-model="edition.date" type="date" aria-label="Date" />
             <input v-model="edition.heure" type="time" aria-label="Heure" />
-            <select v-model="edition.service" aria-label="Service"><option v-for="s in servicesUtilises" :key="s">{{ s }}</option></select>
+            <select v-model="edition.service" aria-label="Corps de métier"><option v-for="s in servicesUtilises" :key="s">{{ s }}</option></select>
             <select v-model="edition.severite" aria-label="Sévérité"><option v-for="s in SEVERITES" :key="s.v" :value="s.v">{{ s.label }}</option></select>
             <textarea v-model="edition.texte" rows="2" aria-label="Message"></textarea>
             <div class="boutons">

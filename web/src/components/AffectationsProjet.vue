@@ -175,7 +175,7 @@ async function retirer(e, poste) {
               </div>
               <button class="btn mini" :class="{ primaire: !c.conflit }" @click="choisir(e, p, c.p.id)">Affecter</button>
             </div>
-            <p v-if="!listeCandidats(e, p).length" class="small muted">Personne dans le répertoire avec ce métier ou un métier du même service : cochez « Afficher tout le monde », ou complétez les métiers dans l'Annuaire.</p>
+            <p v-if="!listeCandidats(e, p).length" class="small muted">Personne dans le répertoire avec ce métier ou un métier du même corps de métier : cochez « Afficher tout le monde », ou complétez les métiers dans l'Annuaire.</p>
           </div>
         </div>
       </div>

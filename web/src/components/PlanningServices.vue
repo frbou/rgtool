@@ -119,7 +119,7 @@ function imprimer() {
 
     <div class="titre-jour">
       <h2 class="cap">{{ fmtJour(jour) }}</h2>
-      <span class="muted small">{{ projet.nom }} · planning par service<span class="imprime-seul"> · {{ state.config.identite?.nom }}</span></span>
+      <span class="muted small">{{ projet.nom }} · planning par corps de métier<span class="imprime-seul"> · {{ state.config.identite?.nom }}</span></span>
     </div>
 
     <p v-if="!colonnes.length" class="panneau vide">L'équipe du projet est vide : ajoutez des personnes dans l'onglet Équipe.</p>
@@ -154,7 +154,7 @@ function imprimer() {
     </div>
 
     <p class="small muted no-print aide">
-      Un événement apparaît dans chaque service dont au moins une personne est convoquée, avec les noms concernés.
+      Un événement apparaît dans chaque corps de métier dont au moins une personne est convoquée, avec les noms concernés.
       Le service d'une personne vient de sa fonction sur le projet (onglet Équipe), sinon de son premier métier ; les regroupements se règlent dans Paramètres → Services.
     </p>
   </div>

@@ -325,13 +325,13 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
 
   <section class="panneau">
     <div class="titre-bloc">
-      <h2>Services</h2>
-      <button class="btn" @click="f.listes.services.push({ nom: 'Nouveau service', metiers: [] })">+ Service</button>
+      <h2>Corps de métier</h2>
+      <button class="btn" @click="f.listes.services.push({ nom: 'Nouveau corps de métier', metiers: [] })">+ Corps de métier</button>
     </div>
-    <p class="muted small">Colonnes du planning « journée par service ». Cliquez un métier pour l'attribuer au service (un métier n'appartient qu'à un service). Les métiers non attribués vont dans « Autres ».</p>
+    <p class="muted small">Regroupements des métiers (plateau, lumière, son…) : colonnes du planning « journée par corps de métier », filtre du calendrier et rubriques de la main courante. Cliquez un métier pour l'attribuer au corps de métier (un métier n'appartient qu'à un seul). Les métiers non attribués vont dans « Autres ».</p>
     <div v-for="(sv, i) in f.listes.services" :key="i" class="service">
       <div class="service-haut">
-        <input v-model="sv.nom" aria-label="Nom du service" class="nom-service" />
+        <input v-model="sv.nom" aria-label="Nom du corps de métier" class="nom-service" />
         <button class="btn discret mini" :disabled="i === 0" aria-label="Monter" @click="deplacerService(i, -1)">↑</button>
         <button class="btn discret mini" :disabled="i === f.listes.services.length - 1" aria-label="Descendre" @click="deplacerService(i, 1)">↓</button>
         <button class="btn discret danger mini" @click="f.listes.services.splice(i, 1)">Supprimer</button>
