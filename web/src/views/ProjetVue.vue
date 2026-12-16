@@ -77,12 +77,45 @@ async function charger() {
     p.contacts ||= []
     projet.value = p
     f.value = JSON.parse(JSON.stringify(p))
+    await ajouterDepuisFiche()
   } catch (e) {
     erreur.value = e.status === 404 ? "Ce projet n'existe pas (ou plus)." : e.message
   }
 }
 watch(() => props.id, charger)
 onMounted(charger)
+
+// Retour d'une fiche lieu / compagnie créée depuis l'onglet Infos (?ajouterLieu= / ?ajouterStructure=) : ajoutée et enregistrée
+async function ajouterDepuisFiche() {
+  const { ajouterLieu: lid, ajouterStructure: sid } = route.query
+  if (!lid && !sid) return
+  router.replace({ path: route.path, query: {} })
+  let ajout = ''
+  if (typeof lid === 'string' && !(f.value.lieux || []).includes(lid)) {
+    if (!lieux.etat.charge) await lieux.charger()
+    if (lieux.trouver(lid)) {
+      f.value.lieux = [...(f.value.lieux || []), lid]
+      ajout = lieux.trouver(lid).nom
+    }
+  }
+  if (typeof sid === 'string' && !(f.value.structures || []).includes(sid)) {
+    if (!structures.etat.charge) await structures.charger()
+    if (structures.trouver(sid)) {
+      f.value.structures = [...(f.value.structures || []), sid]
+      ajout = structures.trouver(sid).nom
+    }
+  }
+  if (ajout) {
+    await enregistrer()
+    toast(`« ${ajout} » ajouté au projet`)
+  }
+}
+// Créer une fiche depuis l'onglet Infos : le projet est enregistré d'abord s'il a des modifications
+async function creerFiche(chemin) {
+  if (modifie.value) await enregistrer()
+  if (modifie.value) return // enregistrement refusé : on reste
+  router.push({ path: chemin, query: { projet: props.id } })
+}
 
 // To-do du projet : chargée à l'ouverture de l'onglet (ou si le projet vient d'être créé)
 const tachesProjet = computed(() => toutes.value.filter((x) => x.s.cle === props.id))
@@ -386,7 +419,7 @@ onUnmounted(() => {
       <section class="panneau">
         <div class="titre-bloc">
           <h2>Compagnies et groupes</h2>
-          <router-link to="/compagnies/nouveau" class="btn">Nouvelle compagnie / groupe</router-link>
+          <button type="button" class="btn" @click="creerFiche('/compagnies/nouveau')">Nouvelle compagnie / groupe</button>
         </div>
         <div class="lieux">
           <span v-for="(sid, i) in f.structures || []" :key="sid" class="lieu">
@@ -405,7 +438,7 @@ onUnmounted(() => {
       <section class="panneau">
         <div class="titre-bloc">
           <h2>Lieux</h2>
-          <router-link to="/lieux/nouveau" class="btn">Nouveau lieu</router-link>
+          <button type="button" class="btn" @click="creerFiche('/lieux/nouveau')">Nouveau lieu</button>
         </div>
         <div class="lieux">
           <span v-for="(id, i) in f.lieux || []" :key="id" class="lieu">

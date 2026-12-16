@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { state, toast, formatPeriode } from '../state.js'
 import { lieux, lieuVide, personnes, personneVide, nomComplet, TYPES_ERP, CATEGORIES_ERP, categorieSelonEffectif, libelleTypeErp, NON_ERP } from '../annuaire.js'
 import ChoixPersonne from '../components/ChoixPersonne.vue'
@@ -13,6 +13,10 @@ import { listeConventions } from '../conventions.js'
 
 const props = defineProps({ id: String })
 const router = useRouter()
+// Fiche créée depuis l'onglet Infos d'un projet (?projet=ID) : retour au projet après l'enregistrement, la fiche y est ajoutée
+const route = useRoute()
+const projetRetour = computed(() => (typeof route.query.projet === 'string' && /^[a-z0-9-]+$/.test(route.query.projet) ? route.query.projet : ''))
+const nomProjetRetour = computed(() => state.projets.find((p) => p.id === projetRetour.value)?.nom || 'le projet')
 const estNouveau = computed(() => props.id === 'nouveau')
 const original = ref(null)
 const f = ref(null)
@@ -49,7 +53,8 @@ async function enregistrer() {
   original.value = JSON.parse(JSON.stringify(l))
   f.value = JSON.parse(JSON.stringify(l))
   toast('Lieu enregistré')
-  if (estNouveau.value) router.replace(`/lieux/${l.id}`)
+  if (estNouveau.value && projetRetour.value) router.push(`/projets/${projetRetour.value}?ajouterLieu=${l.id}`)
+  else if (estNouveau.value) router.replace(`/lieux/${l.id}`)
 }
 garderModifications(modifie, enregistrer)
 
@@ -113,7 +118,9 @@ async function supprimer() {
   <form v-else-if="f" @submit.prevent="enregistrer">
     <div class="entete">
       <div>
-        <router-link to="/lieux" class="small muted retour">← Lieux</router-link>
+        <router-link v-if="projetRetour" :to="`/projets/${projetRetour}`" class="small muted retour">← Retour à {{ nomProjetRetour }}</router-link>
+        <router-link v-else to="/lieux" class="small muted retour">← Lieux</router-link>
+        <p v-if="projetRetour && estNouveau" class="small muted">À l'enregistrement, la fiche est ajoutée à « {{ nomProjetRetour }} » et vous revenez au projet.</p>
         <h1>{{ estNouveau ? 'Nouveau lieu' : original.nom }}</h1>
       </div>
       <div class="outils">

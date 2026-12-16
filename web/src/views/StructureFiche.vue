@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { state, toast, formatPeriode } from '../state.js'
 import {
   structures, structureVide, personnes, nomComplet, membresIds, TYPES_STRUCTURE, DISCIPLINES, ROLES_STRUCTURE,
@@ -15,6 +15,10 @@ import Documents from '../components/Documents.vue'
 
 const props = defineProps({ id: String })
 const router = useRouter()
+// Fiche créée depuis l'onglet Infos d'un projet (?projet=ID) : retour au projet après l'enregistrement, la fiche y est ajoutée
+const route = useRoute()
+const projetRetour = computed(() => (typeof route.query.projet === 'string' && /^[a-z0-9-]+$/.test(route.query.projet) ? route.query.projet : ''))
+const nomProjetRetour = computed(() => state.projets.find((p) => p.id === projetRetour.value)?.nom || 'le projet')
 const estNouveau = computed(() => props.id === 'nouveau')
 const original = ref(null)
 const f = ref(null)
@@ -51,7 +55,8 @@ async function enregistrer() {
   original.value = JSON.parse(JSON.stringify(s))
   f.value = JSON.parse(JSON.stringify(s))
   toast('Fiche enregistrée')
-  if (estNouveau.value) router.replace(`/compagnies/${s.id}`)
+  if (estNouveau.value && projetRetour.value) router.push(`/projets/${projetRetour.value}?ajouterStructure=${s.id}`)
+  else if (estNouveau.value) router.replace(`/compagnies/${s.id}`)
 }
 garderModifications(modifie, enregistrer)
 
@@ -125,7 +130,9 @@ async function supprimer() {
   <form v-else-if="f" @submit.prevent="enregistrer">
     <div class="entete">
       <div>
-        <router-link to="/compagnies" class="small muted retour">← Compagnies et groupes</router-link>
+        <router-link v-if="projetRetour" :to="`/projets/${projetRetour}`" class="small muted retour">← Retour à {{ nomProjetRetour }}</router-link>
+        <router-link v-else to="/compagnies" class="small muted retour">← Compagnies et groupes</router-link>
+        <p v-if="projetRetour && estNouveau" class="small muted">À l'enregistrement, la fiche est ajoutée à « {{ nomProjetRetour }} » et vous revenez au projet.</p>
         <h1>{{ estNouveau ? 'Nouvelle compagnie / groupe' : original.nom }}</h1>
       </div>
       <button v-if="!estNouveau" type="button" class="btn danger" @click="supprimer">Supprimer</button>
