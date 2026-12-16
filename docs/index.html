@@ -45,7 +45,10 @@ nav .bouton { padding: 8px 16px; font-size: 14px; }
 .hero .actions .bouton.second:hover { background: #fff; color: var(--encre) !important; }
 .hero .petit { font-size: 13.5px; color: #9a9ca4; margin-top: 14px; }
 .hero .vitrine { margin-top: 56px; position: relative; }
-.video { max-width: 900px; margin: 0 auto; }
+.videos { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; max-width: 1100px; margin: 0 auto; }
+.video h3 { font-size: 19px; margin: 14px 0 2px; }
+.video .duree { font-size: 14.5px; color: var(--doux); margin: 0; }
+@media (max-width: 760px) { .videos { grid-template-columns: 1fr; } }
 .video-facade, .video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.18); }
 .video-facade { position: relative; padding: 0; cursor: pointer; background: #000; overflow: hidden; }
 .video-facade img { width: 100%; height: 100%; object-fit: cover; opacity: .9; transition: opacity .15s; }
@@ -234,16 +237,28 @@ footer a { color: #d6d6d9; }
   <div class="largeur">
     <div class="titre-section">
       <div class="sur">En vidéo</div>
-      <h2>Un projet de bout en bout, en deux minutes</h2>
-      <p>Création, lieu, programmation, planning, affectations, disponibilités et feuilles de route.</p>
+      <h2>Voir RGtool en action</h2>
+      <p>Le tour complet du logiciel en quatre minutes, puis un projet suivi de bout en bout.</p>
     </div>
-    <div class="video" id="lecteur">
-      <button type="button" class="video-facade" data-goatcounter-click="video-projet" aria-label="Lire la vidéo « Un projet de bout en bout » (YouTube)">
-        <img src="img/video-projet.jpg" alt="Feuilles de route nominatives dans RGtool" loading="lazy">
-        <span class="lire" aria-hidden="true"><svg viewBox="0 0 68 48" width="68" height="48"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3s-21.2 0-26.5 1.4a8.5 8.5 0 0 0-6 6C.1 13 .1 24 .1 24s0 11 1.4 16.3a8.5 8.5 0 0 0 6 6c5.3 1.4 26.5 1.4 26.5 1.4s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z" fill="#b8452f"/><path d="M45 24 27 14v20z" fill="#fff"/></svg></span>
-      </button>
-      <p class="video-note">En cliquant, la vidéo est chargée depuis YouTube (Google), en mode de confidentialité renforcée. <a href="https://youtu.be/KYftQ_j85Ro">Voir sur YouTube</a> · <a href="mentions-legales.html#cookies">en savoir plus</a></p>
+    <div class="videos" id="lecteur">
+      <div class="video">
+        <button type="button" class="video-facade" data-id="V4vG1UBaizc" data-titre="RGtool — Le tour complet" data-goatcounter-click="video-tour" aria-label="Lire la vidéo « Le tour de RGtool » (YouTube)">
+          <img src="img/video-tour.jpg" alt="Le tour complet de RGtool en 4 minutes" loading="lazy">
+          <span class="lire" aria-hidden="true"><svg viewBox="0 0 68 48" width="68" height="48"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3s-21.2 0-26.5 1.4a8.5 8.5 0 0 0-6 6C.1 13 .1 24 .1 24s0 11 1.4 16.3a8.5 8.5 0 0 0 6 6c5.3 1.4 26.5 1.4 26.5 1.4s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z" fill="#b8452f"/><path d="M45 24 27 14v20z" fill="#fff"/></svg></span>
+        </button>
+        <h3>Le tour de RGtool</h3>
+        <p class="duree">4 min · toutes les fonctions sur la démo, jusqu'aux paramètres</p>
+      </div>
+      <div class="video">
+        <button type="button" class="video-facade" data-id="KYftQ_j85Ro" data-titre="RGtool — Un projet de bout en bout" data-goatcounter-click="video-projet" aria-label="Lire la vidéo « Un projet de bout en bout » (YouTube)">
+          <img src="img/video-projet.jpg" alt="Feuilles de route nominatives dans RGtool" loading="lazy">
+          <span class="lire" aria-hidden="true"><svg viewBox="0 0 68 48" width="68" height="48"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3s-21.2 0-26.5 1.4a8.5 8.5 0 0 0-6 6C.1 13 .1 24 .1 24s0 11 1.4 16.3a8.5 8.5 0 0 0 6 6c5.3 1.4 26.5 1.4 26.5 1.4s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z" fill="#b8452f"/><path d="M45 24 27 14v20z" fill="#fff"/></svg></span>
+        </button>
+        <h3>Un projet de bout en bout</h3>
+        <p class="duree">2 min · création, planning, affectations, dispos, feuilles de route</p>
+      </div>
     </div>
+    <p class="video-note">En cliquant, la vidéo est chargée depuis YouTube (Google), en mode de confidentialité renforcée. Sur YouTube : <a href="https://youtu.be/V4vG1UBaizc">le tour de RGtool</a> · <a href="https://youtu.be/KYftQ_j85Ro">un projet de bout en bout</a> · <a href="mentions-legales.html#cookies">en savoir plus</a></p>
   </div>
 </section>
 
@@ -594,14 +609,14 @@ document.querySelectorAll('[data-zoom-img]').forEach((i) => i.addEventListener('
 v.addEventListener('click', () => v.classList.remove('ouvert'))
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') v.classList.remove('ouvert') })
 // Vidéo : rien n'est chargé depuis YouTube avant le clic
-document.querySelector('.video-facade')?.addEventListener('click', (e) => {
+document.querySelectorAll('.video-facade').forEach((b) => b.addEventListener('click', (e) => {
   const f = document.createElement('iframe')
-  f.src = 'https://www.youtube-nocookie.com/embed/KYftQ_j85Ro?autoplay=1&rel=0&cc_load_policy=0'
-  f.title = 'RGtool — Un projet de bout en bout'
+  f.src = 'https://www.youtube-nocookie.com/embed/' + b.dataset.id + '?autoplay=1&rel=0&cc_load_policy=0'
+  f.title = b.dataset.titre
   f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
   f.allowFullscreen = true
   e.currentTarget.replaceWith(f)
-})
+}))
 </script>
 </body>
 </html>
