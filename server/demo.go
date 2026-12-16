@@ -544,15 +544,34 @@ func seedDemo(s *Store, auj time.Time) error {
 		return err
 	}
 
-	// To-do du projet
+	// To-do du projet, avec phase (étude, préparation, exploitation, bilan) et durée en jours pour le Gantt
+	ph := func(t M, phase string, duree, faitOff int) M {
+		t["phase"] = phase
+		if duree > 0 {
+			t["duree"] = duree
+		}
+		if t["statut"] == "fait" {
+			t["faitLe"] = jour(faitOff) + "T10:00:00Z"
+		}
+		return t
+	}
+	jalon := func(t M) M {
+		t["jalon"] = true
+		return t
+	}
 	return ecrire(Doc{"items": L{
-		tache("tch_p1", "Relancer Les Nuits Fauves pour le contrat signé", "a_faire", 1, -2, "Contrat envoyé, pas de retour."),
-		tache("tch_p2", "Faire la DPAE de Nina Lefèvre et d'Élodie Vasseur", "a_faire", 1, 0, ""),
-		tache("tch_p3", "Envoyer les feuilles de route aux compagnies", "en_cours", 2, 0, ""),
-		tache("tch_p4", "Réserver l'hôtel des compagnies", "fait", 2, -5, ""),
-		tache("tch_p5", "Commander le catering des loges", "a_faire", 2, 1, "Voir besoins d'accueil des deux compagnies."),
-		tache("tch_p6", "Vérifier l'alimentation 63 A de la scène extérieure", "a_faire", 1, 0, ""),
-		tache("tch_p7", "Préparer le plan de repli en cas d'orage", "a_faire", 3, 999, ""),
+		ph(tache("tch_p8", "Visite technique des lieux", "fait", 2, -40, ""), "etude", 1, -40),
+		ph(tache("tch_p9", "Valider le budget technique avec la production", "fait", 1, -30, ""), "etude", 6, -29),
+		jalon(ph(tache("tch_p12", "Validation de la fiche technique par les compagnies", "fait", 1, -12, ""), "preparation", 0, -12)),
+		ph(tache("tch_p1", "Relancer Les Nuits Fauves pour le contrat signé", "a_faire", 1, -2, "Contrat envoyé, pas de retour."), "preparation", 0, 0),
+		ph(tache("tch_p2", "Faire la DPAE de Nina Lefèvre et d'Élodie Vasseur", "a_faire", 1, 0, ""), "preparation", 2, 0),
+		ph(tache("tch_p3", "Envoyer les feuilles de route aux compagnies", "en_cours", 2, 0, ""), "preparation", 4, 0),
+		ph(tache("tch_p4", "Réserver l'hôtel des compagnies", "fait", 2, -5, ""), "preparation", 3, -6),
+		ph(tache("tch_p5", "Commander le catering des loges", "a_faire", 2, 1, "Voir besoins d'accueil des deux compagnies."), "preparation", 2, 0),
+		ph(tache("tch_p6", "Vérifier l'alimentation 63 A de la scène extérieure", "a_faire", 1, 0, ""), "exploitation", 0, 0),
+		ph(tache("tch_p7", "Préparer le plan de repli en cas d'orage", "a_faire", 3, 999, ""), "exploitation", 0, 0),
+		ph(tache("tch_p10", "Faire le point des heures avec la production", "a_faire", 2, 5, ""), "bilan", 0, 0),
+		ph(tache("tch_p11", "Envoyer le bilan aux compagnies et au lieu", "a_faire", 2, 10, ""), "bilan", 3, 0),
 	}}, "projets", id, "taches.json")
 }
 

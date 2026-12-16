@@ -12,6 +12,7 @@ import InvitationsParametres from '../components/InvitationsParametres.vue'
 import SoutienParametres from '../components/SoutienParametres.vue'
 import ConventionsParametres from '../components/ConventionsParametres.vue'
 import ProfilsParametres from '../components/ProfilsParametres.vue'
+import PhasesParametres from '../components/PhasesParametres.vue'
 
 const f = ref(JSON.parse(JSON.stringify(state.config)))
 f.value.calendriersExternes ||= []
@@ -384,6 +385,7 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
   </section>
 
   <ConventionsParametres :f="f" />
+  <PhasesParametres :f="f" />
   <ProfilsParametres :f="f" />
 
   <section class="panneau">

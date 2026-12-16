@@ -2,7 +2,8 @@
 import { computed, ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { taches, ui, modifierTache, supprimerTache, deplacerTache, PRIORITES, STATUTS } from '../taches.js'
-import { isoLocal, ajouterJours } from '../state.js'
+import { isoLocal, ajouterJours, state } from '../state.js'
+import { phasesDe, phaseDe } from '../phases.js'
 
 const props = defineProps({
   x: Object, // { t: tâche, s: source }
@@ -59,7 +60,7 @@ function deplacer(ev) {
   fermer()
 }
 function allerSource() {
-  if (cle.value !== 'general') router.push(`/projets/${cle.value}/taches`)
+  if (cle.value !== 'general') router.push(`/projets/${cle.value}/todo-${phaseDe(t.value, state.config)}`)
 }
 </script>
 
@@ -75,6 +76,8 @@ function allerSource() {
         <span v-if="t.notes && !ouvert" class="indic" title="Notes">≡</span>
       </button>
       <span v-if="t.statut === 'en_cours'" class="badge encours">en cours</span>
+      <span v-if="t.jalon" class="badge jalon" title="Jalon">◆ jalon</span>
+      <span v-else-if="t.duree > 0" class="badge" title="Durée jusqu'à l'échéance">{{ t.duree }} j</span>
       <span v-if="t.responsable" class="badge">{{ t.responsable }}</span>
       <button v-if="afficherSource" class="badge source" :title="x.s.nom" @click="allerSource">
         <span class="pt" :style="{ background: x.s.couleur || 'var(--muted)' }"></span>{{ x.s.nom }}
@@ -91,6 +94,20 @@ function allerSource() {
         <label class="champ">
           <span>Échéance</span>
           <input type="date" :value="t.echeance" @change="maj('echeance', $event.target.value)" />
+        </label>
+        <label class="champ">
+          <span>Durée (jours)</span>
+          <input type="number" min="0" step="1" :value="t.jalon ? '' : t.duree || ''" :disabled="t.jalon" title="Nombre de jours jusqu'à l'échéance (barre du Gantt)" @change="maj('duree', $event.target.value === '' ? '' : Math.max(0, Math.round(Number($event.target.value))))" />
+        </label>
+        <label v-if="cle !== 'general'" class="champ case-jalon" title="Étape sans durée, représentée par un losange ◆ à son échéance">
+          <span>Jalon</span>
+          <span class="coche-jalon"><input type="checkbox" :checked="!!t.jalon" @change="maj('jalon', $event.target.checked)" /> ◆ jalon</span>
+        </label>
+        <label v-if="cle !== 'general'" class="champ">
+          <span>Phase</span>
+          <select :value="phaseDe(t, state.config)" @change="maj('phase', $event.target.value)">
+            <option v-for="p in phasesDe(state.config)" :key="p.id" :value="p.id">{{ p.nom }}</option>
+          </select>
         </label>
         <label class="champ">
           <span>Priorité</span>
@@ -129,6 +146,9 @@ function allerSource() {
 </template>
 
 <style scoped>
+.coche-jalon { display: flex; align-items: center; gap: 6px; height: 36px; }
+.coche-jalon input { width: auto; }
+.badge.jalon { color: var(--accent); }
 .tache { border-bottom: 1px solid var(--line); }
 .tache:last-child { border-bottom: 0; }
 .tache.ouvert { background: var(--soft); border-radius: 6px; border-bottom-color: transparent; margin: 4px 0; }

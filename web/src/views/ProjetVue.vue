@@ -4,6 +4,8 @@ import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { api } from '../api.js'
 import { state, chargerProjets, toast, marquerEcriture, STATUT_CLASSES, formatPeriode } from '../state.js'
 import { taches, toutes, chargerTaches, ajouterTache } from '../taches.js'
+import { phasesDe, phaseDe } from '../phases.js'
+import BilanProjet from '../components/BilanProjet.vue'
 import { profilsDe, trouverProfil, tachesAAjouter, lieuConvient, pasUnErp } from '../profils.js'
 import ListeTaches from '../components/ListeTaches.vue'
 import EquipeProjet from '../components/EquipeProjet.vue'
@@ -29,22 +31,34 @@ const router = useRouter()
 const route = useRoute()
 
 // Onglets rangés dans l'ordre du travail : préparer, diffuser, exploiter, suivre
+// Onglets regroupés selon les 4 phases du projet (noms réglables : Paramètres → Phases des projets).
+// « To-do » de chaque phase = les tâches de cette phase ; Planification = toutes, en liste ou en Gantt.
 const ONGLETS = [
-  { id: 'infos', label: 'Infos', groupe: 'Préparer' },
-  { id: 'programmation', label: 'Programmation', groupe: 'Préparer' },
-  { id: 'equipe', label: 'Équipe', groupe: 'Préparer' },
-  { id: 'planning', label: 'Planning', groupe: 'Préparer' },
-  { id: 'affectations', label: 'Affectations', groupe: 'Préparer' },
-  { id: 'materiel', label: 'Matériel', titre: 'Matériel : besoins, ce qui est sur place, locations', groupe: 'Préparer' },
-  { id: 'logistique', label: 'VHR', titre: 'Voyages, hébergement, restauration', groupe: 'Préparer' },
-  { id: 'feuilles', label: 'Feuilles de route', groupe: 'Diffuser' },
-  { id: 'partage', label: 'Partage', titre: 'Documents partagés avec les régisseurs (Nextcloud, Google Drive, OneDrive…)', groupe: 'Diffuser' },
-  { id: 'journal', label: 'Main courante', groupe: 'Exploiter' },
-  { id: 'pointage', label: 'Pointage', groupe: 'Exploiter' },
-  { id: 'taches', label: 'To-do', groupe: 'Suivre' },
-  { id: 'notes', label: 'Notes', groupe: 'Suivre' },
+  { id: 'infos', label: 'Infos', groupe: 'etude' },
+  { id: 'programmation', label: 'Programmation', groupe: 'etude' },
+  { id: 'notes', label: 'Notes', groupe: 'etude' },
+  { id: 'todo-etude', label: 'To-do', groupe: 'etude', phaseTaches: 'etude' },
+  { id: 'equipe', label: 'Équipe', groupe: 'preparation' },
+  { id: 'affectations', label: 'Affectations', groupe: 'preparation' },
+  { id: 'materiel', label: 'Matériel', titre: 'Matériel : besoins, ce qui est sur place, locations', groupe: 'preparation' },
+  { id: 'logistique', label: 'VHR', titre: 'Voyages, hébergement, restauration', groupe: 'preparation' },
+  { id: 'feuilles', label: 'Feuilles de route', groupe: 'preparation' },
+  { id: 'partage', label: 'Partage', titre: 'Documents partagés avec les régisseurs (Nextcloud, Google Drive, OneDrive…)', groupe: 'preparation' },
+  { id: 'todo-preparation', label: 'To-do', groupe: 'preparation', phaseTaches: 'preparation' },
+  { id: 'planning', label: 'Planning', titre: 'Planning détaillé des journées', groupe: 'exploitation' },
+  { id: 'journal', label: 'Main courante', groupe: 'exploitation' },
+  { id: 'pointage', label: 'Pointage', groupe: 'exploitation' },
+  { id: 'todo-exploitation', label: 'To-do', groupe: 'exploitation', phaseTaches: 'exploitation' },
+  { id: 'bilan', label: 'Bilan', groupe: 'bilan' },
+  { id: 'todo-bilan', label: 'To-do', groupe: 'bilan', phaseTaches: 'bilan' },
+  // Gantt : toutes les tâches du projet, au même niveau que les phases (URL /taches gardée)
+  { id: 'taches', label: 'Gantt', titre: 'Toutes les tâches du projet sur une frise', groupe: 'gantt' },
 ]
-const GROUPES = [...new Set(ONGLETS.map((o) => o.groupe))].map((g) => ({ nom: g, onglets: ONGLETS.filter((o) => o.groupe === g) }))
+const GROUPES = computed(() =>
+  phasesDe(state.config)
+    .filter((p) => ONGLETS.some((o) => o.groupe === p.id))
+    .map((p) => ({ id: p.id, nom: p.nom, onglets: ONGLETS.filter((o) => o.groupe === p.id) })),
+)
 // Menu « ⋯ » des actions rares (dupliquer, modèle, archiver)
 const menuPlus = ref(null)
 const fermerMenu = () => menuPlus.value?.removeAttribute('open')
@@ -61,7 +75,7 @@ watch(ongletActif, (o) => {
   try { localStorage.setItem('rg-onglets-groupes', JSON.stringify(derniers.value)) } catch {}
 }, { immediate: true })
 const lienOnglet = (oid) => `/projets/${props.id}/${oid === 'infos' ? '' : oid}`
-const lienGroupe = (g) => lienOnglet(g.onglets.some((o) => o.id === derniers.value[g.nom]) ? derniers.value[g.nom] : g.onglets[0].id)
+const lienGroupe = (g) => lienOnglet(g.onglets.some((o) => o.id === derniers.value[g.id]) ? derniers.value[g.id] : g.onglets[0].id)
 
 const projet = ref(null) // version enregistrée
 const f = ref(null) // version en cours d'édition
@@ -124,6 +138,7 @@ const planningProjet = computed(() => planningDe(props.id))
 watch(() => props.id, () => planningProjet.value.etat.charge || planningProjet.value.charger(), { immediate: true })
 const nbPostesLibres = computed(() => planningProjet.value.etat.doc.items.reduce((n, e) => n + (e.postes || []).filter((p) => !p.personneId).length, 0))
 const nbTachesOuvertes = computed(() => tachesProjet.value.filter((x) => x.t.statut !== 'fait').length)
+const nbOuvertesPhase = (ph) => tachesProjet.value.filter((x) => x.t.statut !== 'fait' && phaseDe(x.t, state.config) === ph).length
 watch(
   () => [props.id, props.onglet],
   () => {
@@ -354,25 +369,33 @@ onUnmounted(() => {
 
     <AvancementProjet v-if="projet.statut !== 'Archivé' && projet.statut !== 'Terminé'" :projet="projet" />
 
-    <nav class="onglets no-print">
-      <template v-for="g in GROUPES" :key="g.nom">
-        <div v-if="g.nom === ongletActif.groupe" class="groupe ouvert">
-          <span class="groupe-nom">{{ g.nom }}</span>
-          <router-link
-            v-for="o in g.onglets"
-            :key="o.id"
-            :to="lienOnglet(o.id)"
-            class="onglet"
-            :title="o.titre"
-            :class="{ actif: ongletActif.id === o.id, futur: o.phase }"
-          >{{ o.label }}<span v-if="o.id === 'taches' && nbTachesOuvertes" class="compte">{{ nbTachesOuvertes }}</span><span v-if="o.id === 'affectations' && nbPostesLibres" class="compte attention" title="Postes à pourvoir">{{ nbPostesLibres }}</span></router-link>
-        </div>
-        <router-link v-else :to="lienGroupe(g)" class="groupe replie" :title="g.onglets.map((o) => o.label).join(', ')">
-          {{ g.nom }} <span class="chevron">▸</span>
-          <span v-if="g.onglets.some((o) => o.id === 'taches') && nbTachesOuvertes" class="compte">{{ nbTachesOuvertes }}</span>
-          <span v-if="g.onglets.some((o) => o.id === 'affectations') && nbPostesLibres" class="compte attention">{{ nbPostesLibres }}</span>
-        </router-link>
-      </template>
+    <nav class="phases-projet no-print" aria-label="Phases du projet">
+      <router-link
+        v-for="(g, i) in GROUPES"
+        :key="g.id"
+        :to="lienGroupe(g)"
+        class="phase-projet"
+        :class="{ actif: g.id === ongletActif.groupe }"
+        :title="g.onglets.map((o) => o.label).join(', ')"
+      >
+        <span class="num">{{ i + 1 }}</span>
+        <span class="nom">{{ g.nom }}</span>
+        <span v-if="nbOuvertesPhase(g.id)" class="compte" title="Tâches à faire dans cette phase">{{ nbOuvertesPhase(g.id) }}</span>
+        <span v-if="g.onglets.some((o) => o.id === 'affectations') && nbPostesLibres" class="compte attention" title="Postes à pourvoir">{{ nbPostesLibres }}</span>
+      </router-link>
+      <router-link :to="lienOnglet('taches')" class="gantt-lien" :class="{ actif: ongletActif.id === 'taches' }" title="Toutes les tâches du projet sur une frise">
+        <span class="ico">▤</span> Gantt<span v-if="nbTachesOuvertes" class="compte">{{ nbTachesOuvertes }}</span>
+      </router-link>
+    </nav>
+    <nav v-if="ongletActif.groupe !== 'gantt'" class="onglets no-print" aria-label="Onglets de la phase">
+      <router-link
+        v-for="o in GROUPES.find((g) => g.id === ongletActif.groupe)?.onglets || []"
+        :key="o.id"
+        :to="lienOnglet(o.id)"
+        class="onglet"
+        :title="o.titre"
+        :class="{ actif: ongletActif.id === o.id, todo: o.phaseTaches }"
+      >{{ o.label }}<span v-if="o.phaseTaches && nbOuvertesPhase(o.phaseTaches)" class="compte">{{ nbOuvertesPhase(o.phaseTaches) }}</span><span v-if="o.id === 'affectations' && nbPostesLibres" class="compte attention" title="Postes à pourvoir">{{ nbPostesLibres }}</span></router-link>
     </nav>
 
     <form v-if="ongletActif.id === 'infos'" @submit.prevent="enregistrer">
@@ -520,8 +543,12 @@ onUnmounted(() => {
     />
 
     <template v-else-if="ongletActif.id === 'taches'">
-      <ListeTaches v-if="taches.sources[id]" :key="id" :liste="tachesProjet" :cle-saisie="id" />
+      <ListeTaches v-if="taches.sources[id]" :key="'gantt-' + id" :liste="tachesProjet" :cle-saisie="id" :gantt="{ debut: projet.debut, fin: projet.fin }" choix-phase />
     </template>
+    <template v-else-if="ongletActif.phaseTaches">
+      <ListeTaches v-if="taches.sources[id]" :key="ongletActif.id + id" :liste="tachesProjet" :cle-saisie="id" :phase="ongletActif.phaseTaches" />
+    </template>
+    <BilanProjet v-else-if="ongletActif.id === 'bilan'" :key="'bilan-' + id" :projet="projet" :taches="tachesProjet" />
 
     <div v-else class="panneau vide">
       <h2>{{ ongletActif.label }}</h2>
@@ -562,13 +589,23 @@ onUnmounted(() => {
 .jauges p { grid-column: 1 / -1; margin: 0; }
 .actions-suppr { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .danger-plein { background: var(--err); border-color: var(--err); }
-.onglets { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
-.groupe { display: flex; align-items: center; flex-wrap: wrap; gap: 0 2px; }
-.groupe.ouvert { background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 8px 8px 0 0; padding: 0 4px; }
-.groupe-nom { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); font-weight: 700; padding: 0 6px 0 4px; }
-.groupe.replie { padding: 8px 10px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.groupe.replie:hover { color: var(--ink); border-bottom-color: var(--line); }
-.chevron { font-size: 10px; opacity: 0.7; }
+.phases-projet { display: flex; gap: 0; margin-bottom: 8px; }
+.phase-projet { flex: 1; display: flex; align-items: center; gap: 8px; padding: 9px 14px 9px 22px; text-decoration: none; color: var(--muted); background: var(--soft); font-weight: 600; font-size: 14px; white-space: nowrap; min-width: 0;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 12px 50%); margin-right: -6px; }
+.phase-projet:first-child { padding-left: 14px; border-radius: 8px 0 0 8px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%); }
+.phase-projet:last-child { border-radius: 0 8px 8px 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 12px 50%); margin-right: 0; }
+.phase-projet .nom { overflow: hidden; text-overflow: ellipsis; }
+.phase-projet .num { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; background: var(--panel); color: var(--muted); }
+.phase-projet:hover { color: var(--ink); background: color-mix(in srgb, var(--accent) 10%, var(--soft)); }
+.phase-projet.actif { background: var(--accent); color: #fff; flex: 0 0 auto; }
+.phase-projet.actif .num { background: #fff; color: var(--accent); }
+.phase-projet.actif .compte { background: rgba(255, 255, 255, 0.25); color: #fff; }
+.gantt-lien { flex: none; display: flex; align-items: center; gap: 6px; margin-left: 12px; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.gantt-lien:hover { color: var(--ink); border-color: var(--accent); }
+.gantt-lien.actif { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.gantt-lien.actif .compte { background: rgba(255, 255, 255, 0.2); color: inherit; }
+.gantt-lien .ico { font-size: 15px; }
+.onglets { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 2px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .onglet { padding: 8px 9px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .onglet:hover { color: var(--ink); }
 .onglet.actif { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
