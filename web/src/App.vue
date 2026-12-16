@@ -276,6 +276,7 @@ async function lancerMaj() {
           <router-link to="/outils/ssiap" class="lien" active-class="actif"><Icone nom="ssiap" :taille="16" /><span class="texte">SSIAP</span></router-link>
           <router-link to="/outils/dps" class="lien" active-class="actif"><Icone nom="dps" :taille="16" /><span class="texte">DPS</span></router-link>
           <router-link to="/outils/degagements" class="lien" active-class="actif"><Icone nom="degagements" :taille="16" /><span class="texte">Dégagements</span></router-link>
+          <router-link to="/outils/structures" class="lien" active-class="actif"><Icone nom="structures" :taille="16" /><span class="texte">Structures</span></router-link>
         </div>
       </nav>
 

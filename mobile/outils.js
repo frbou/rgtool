@@ -290,3 +290,151 @@ export function degagementsEtablissement(salles) {
   }
 }
 export const nomNiveau = (n) => (n === 0 ? 'Rez-de-chaussée' : n > 0 ? `Étage ${n}` : `Sous-sol ${-n}`)
+
+// ---------------------------------------------------------------- Ensembles démontables
+// Arrêté du 25 juillet 2022 modifié (dernière modification : arrêté du 13 mai 2025, en vigueur le 12 juin 2025).
+// OP = ossature destinée à supporter des personnes ; OS = ossature d'équipements scéniques (art. 2 et 4).
+export const TYPES_ED = [
+  { id: 'scene', nom: 'Scène / podium', famille: 'OP', regle: 'scene' },
+  { id: 'plateforme', nom: 'Plateforme publique', famille: 'OP', regle: 'scene' },
+  { id: 'tribune', nom: 'Tribune / gradins', famille: 'OP', regle: 'tribune' },
+  { id: 'tour', nom: 'Tour (régie, caméra…)', famille: 'OP', regle: 'tribune' },
+  { id: 'escalier', nom: 'Escalier ou rampe', famille: 'OP', regle: 'tribune' },
+  { id: 'passerelle', nom: 'Passerelle', famille: 'OP', regle: 'passerelle' },
+  { id: 'os', nom: 'Ossature scénique (couverture de scène, portique, totem, gril, poutres, tour de levage, support son / lumière / vidéo / décor)', famille: 'OS' },
+]
+export const typeED = (id) => TYPES_ED.find((t) => t.id === id) || TYPES_ED[0]
+
+// Catégorie (art. 4) — hauteurs calage compris.
+// OP : hauteur de chute (plancher → zone d'impact) ; OS : point le plus haut (depuis la surface d'appui,
+// ou jusqu'au sol / plancher surplombé pour une structure suspendue).
+export function categorieED({ type, hauteur, portee }) {
+  const t = typeED(type)
+  const h = Number(hauteur)
+  if (!(h > 0)) return null
+  if (t.famille === 'OS') return h < 3.5 ? 'OS1' : h < 6.2 ? 'OS2' : 'OS3'
+  if (t.regle === 'passerelle' && Number(portee) > 3) return 'OP3'
+  const s2 = t.regle === 'scene' ? 2 : 3.5 // scènes et plateformes : OP3 dès 2 m ; tribunes, tours, escaliers, rampes, passerelles : 3,50 m
+  return h < 1.2 ? 'OP1' : h < s2 ? 'OP2' : 'OP3'
+}
+
+// Capacité d'accueil (art. 5) : sièges + 2 personnes par mètre de banc ou gradin + 3 personnes par m² debout
+// (hors dégagements) + personnel déclaré.
+export function capaciteED({ sieges = 0, bancsMl = 0, deboutM2 = 0, personnel = 0 } = {}) {
+  const n = (v) => Math.max(0, Number(v) || 0)
+  return n(sieges) + Math.floor(n(bancsMl) * 2) + Math.floor(n(deboutM2) * 3) + n(personnel)
+}
+
+// OP2 de moins de 300 personnes ou de moins de 500 m² : technicien compétent au lieu d'un organisme accrédité (art. 38 §4, 40 3°)
+export const petitOP2 = (cat, capacite, surface) => cat === 'OP2' && ((Number(capacite) > 0 && Number(capacite) < 300) || (Number(surface) > 0 && Number(surface) < 500))
+
+export const INTERVENANTS_ED = {
+  fabricant: 'Fabricant',
+  installateur: 'Installateur',
+  CT: 'Contrôleur technique agréé (missions A1 et D) ou organisme accrédité pour le contrôle de la conception',
+  OA: 'Organisme accrédité (vérification du montage et inspection en exploitation, ISO/IEC 17020 type A ou C, sans avoir participé au montage)',
+  TC: 'Technicien compétent (formation adaptée ; certificat de compétence ensembles démontables présumé suffisant)',
+}
+
+// Contrôles à prévoir (art. 37, 38, 40 ; synthèse de l'annexe VII)
+export function controlesED(cat, petit = false) {
+  if (!cat) return []
+  const leger = cat === 'OP1' || cat === 'OS1'
+  const parOA = cat === 'OP3' || cat === 'OS3' || (cat === 'OP2' && !petit)
+  const conception = leger
+    ? { qui: 'fabricant', texte: 'Déclaration du fabricant attestant la solidité et la stabilité' }
+    : { qui: 'CT', texte: 'Avis sur modèle type (configuration prévue par la notice) ou avis sur dossier technique, avant la première implantation' }
+  return [
+    { id: 'conception', etape: 'Conception', art: 'art. 37', ...conception },
+    { id: 'attestation', etape: 'Après montage', art: 'art. 38 §3, annexe V', qui: 'installateur', texte: 'Attestation de bon montage (deux exemplaires originaux)' },
+    leger
+      ? { id: 'verification', etape: 'Vérification du montage', art: 'art. 38 §4', qui: null, texte: 'Rapport de vérification non exigé' }
+      : { id: 'verification', etape: 'Vérification du montage', art: 'art. 38 §4, annexe VI', qui: parOA ? 'OA' : 'TC', texte: 'Rapport de vérification après montage (solidité et stabilité notamment ; peut être commun à des ensembles identiques)' },
+    { id: 'avantPublic', etape: 'Avant toute admission du public', art: 'art. 40 1°', qui: 'TC', texte: "Inspection visuelle de l'état de conservation → avis sur l'exploitation porté au dossier de sécurité (échafaudages : moises et contreventements selon les plans « file par file »)" },
+    { id: 'modification', etape: 'Après réparation ou modification', art: 'art. 40 2°', qui: leger ? 'fabricant' : 'CT', texte: leger ? "Attestation de solidité et de stabilité du fabricant (à défaut : contrôle par un organisme agréé ou accrédité)" : 'Contrôle de la solidité et de la stabilité → rapport conclusif (annexe III)' },
+    { id: 'annuel', etape: 'Tous les 12 mois', art: 'art. 40 3°', qui: parOA ? 'OA' : 'TC', texte: "Inspection en exploitation → rapport (annexe VI) avec avis sur l'exploitation, état de conservation et mesures correctives" },
+  ]
+}
+
+// Dégagements d'un ensemble démontable recevant des personnes (art. 16) :
+// UP de 0,60 m pour 150 personnes en plein air, pour 100 personnes en construction close et couverte.
+export function degagementsED(capacite, pleinAir = true) {
+  const e = Math.max(0, Math.round(Number(capacite) || 0))
+  if (!e) return null
+  const parUP = pleinAir ? 150 : 100
+  return {
+    nb: e > 500 ? 3 : e > 19 ? 2 : 1,
+    up: Math.ceil(e / parUP),
+    parUP,
+    issues: e <= 100 ? 'au moins 1 UP par issue' : 'issues de 2 à 8 UP',
+  }
+}
+
+// Exigences complémentaires selon la catégorie et le type → [{ art, texte }]
+export function exigencesED(e, { pleinAir = true, prolongee = false } = {}) {
+  const t = typeED(e.type)
+  const cat = categorieED(e)
+  if (!cat) return []
+  const h = Number(e.hauteur) || 0
+  const l = []
+  const leger = cat === 'OP1' || cat === 'OS1'
+  if (leger) l.push({ art: 'art. 7 §2', texte: 'Étude de la capacité portante du sol non exigée ; informations sur le sol transmises à l\'installateur.' })
+  else if (cat === 'OP2' || cat === 'OS2') l.push({ art: 'art. 7 §2', texte: 'Capacité portante du sol : données chiffrées, ou contrainte au sol limitée à 1 bar (1 daN/cm²), ou étude des appuis ; descentes de charges et répartition transmises au vérificateur.' })
+  else l.push({ art: 'art. 7 §2', texte: 'Capacité portante du sol : données chiffrées ou étude des appuis ; descentes de charges et répartition transmises au vérificateur.' })
+  if (pleinAir && ['OP3', 'OS2', 'OS3'].includes(cat)) l.push({ art: 'art. 32 §2', texte: "Anémomètre au point le plus haut de l'ossature, relié à un affichage permanent pour l'organisateur ; évacuation à la vitesse de vent d'exploitation de la notice ou de la note de calcul." })
+  else if (pleinAir) l.push({ art: 'art. 32', texte: "Veille météo (vent, précipitations) ; évacuation à la vitesse de vent d'exploitation de la notice du fabricant." })
+  if (t.famille === 'OP') {
+    if (h >= 1 || (t.id === 'tribune' && h >= 0.5)) l.push({ art: 'art. 20', texte: `Garde-corps rigides d'au moins 1 m${t.regle === 'scene' ? ' (pas exigés côté public pour une scène et ses escaliers)' : ''}${t.id === 'tribune' ? ' ; tribune : dès 0,50 m pour la première rangée, 1,10 m à l\'arrière depuis l\'assise si elle est à moins de 0,30 m' : ''}.` })
+    else if (h >= 0.25) l.push({ art: 'art. 20', texte: 'Dispositif de protection ou d\'alerte contre les chutes (plancher à 0,25 m ou plus de la zone d\'impact).' })
+    l.push({ art: 'art. 18', texte: 'Dessous rendu inaccessible au public et libre de tout potentiel calorifique (sauf équipements techniques nécessaires).' })
+    l.push({ art: 'art. 12', texte: 'Planchers antidérapants et jointifs, classés au moins Cfl-s1 / M3 (revêtement Dfl-s1 / M4), ossature C-s3, d0 / M2.' })
+  }
+  if (t.id === 'tribune') {
+    const r = pleinAir ? '20 m (40 sièges) entre deux dégagements, 10 m (20 sièges) entre un dégagement et une paroi' : '10 m (20 sièges) entre deux dégagements, 5 m (10 sièges) entre un dégagement et une paroi (construction close et couverte)'
+    l.push({ art: 'art. 13, 14, 20 §4', texte: `Nez de gradins à 35° au plus ; passage entre rangées : gabarit 0,35 × 1,20 × 0,20 m ; rangs de ${r} ; épingles de préhension si la pente dépasse 25°.` })
+  }
+  if (t.id === 'escalier' || t.id === 'tribune') l.push({ art: 'art. 19', texte: 'Escaliers liaisonnés à la structure, volées droites de 25 marches au plus et pente ≤ 38°, pas de marche isolée, vide entre marches ≤ 11 cm, mains courantes des deux côtés dès 2 UP.' })
+  if (t.id === 'passerelle') l.push({ art: 'art. 28', texte: "Occultée par un bardage d'au moins 2 m (C-s3, d0 / M2 ou bois M3) pour ne pas servir d'espace d'observation." })
+  if (t.famille === 'OS') l.push({ art: 'art. 26, 27', texte: 'Accroches : note de calcul des points pris sur un bâtiment, sécurités secondaires, palans selon art. 26 §6 et vérifiés (arrêté du 1er mars 2004) ; habillages et décors prévus par la notice ou avis joint au dossier ; couverture C-s3, d0 / M2.' })
+  if (prolongee) l.push({ art: 'art. 44, 45', texte: "Implantation prolongée (plus de 12 mois hors montage et démontage) : examen de l'état de conservation à chaque inspection annuelle (conformité, art. 7, dossier de sécurité à jour)." })
+  return l
+}
+
+// Pièces du dossier de sécurité de l'organisateur (art. 39, annexe IV) selon les catégories présentes
+export function dossierSecuriteED(cats, { pleinAir = true, suspendus = false, kVA = 0 } = {}) {
+  const lourd = cats.some((c) => !['OP1', 'OS1'].includes(c))
+  const op = cats.some((c) => c.startsWith('OP'))
+  const l = [
+    'Identification de l\'organisateur, du rédacteur, de l\'installateur, de l\'organisme accrédité et du technicien compétent (+ justificatifs de qualification et attestations d\'accréditation)',
+    'Adresse d\'implantation ; dans un bâtiment : usage, classement ERP et effectif autorisé',
+    'Nature de l\'événement, effectif admissible, dates et durée, dates d\'implantation, durée du montage et du démontage',
+    `Organisation de la sécurité : ${pleinAir ? 'veille météo, ' : ''}évacuation générale, alarme et alerte (art. 33), intervention de l'installateur ${pleinAir ? 'par mauvais temps' : 'en cas de besoin'}, service de sécurité`,
+    'Plan des installations électriques avec les coupures d\'urgence (art. 29)',
+    'Description de chaque ensemble démontable' + (op ? ', capacité d\'accueil (art. 5), mode d\'occupation, accessibilité et évacuation des personnes handicapées, adéquation des dégagements (art. 16)' : ''),
+    'Informations sur le sol (art. 7)' + (lourd ? ' : descentes de charges, capacité portante, moyens de répartition' : ''),
+    'Notices techniques des fabricants (art. 36)',
+    lourd ? 'Avis sur modèle type ou sur dossier technique (art. 37)' : 'Déclarations des fabricants (art. 37 §3)',
+    'Attestations de bon montage (art. 38)',
+    ...(lourd ? ['Rapports de vérification après montage (art. 38)'] : []),
+    'Avis de l\'inspection visuelle avant admission du public, puis rapports d\'inspection annuels (art. 40)',
+    'Aménagements non prévus par la notice (habillages, décors…) : avis du fabricant / avis de solidité (art. 27)',
+    'Restrictions d\'usage éventuelles',
+    `Plans : ${pleinAir ? 'implantation, dégagements, constructions, voirie et accès des secours, points d\'eau incendie, barrages des fluides, accès aux infrastructures' : 'implantation, dégagements vers l\'extérieur, installations techniques et de sécurité du bâtiment'}`,
+  ]
+  if (suspendus) l.push('Accroches et levage : note de calcul des points de fixation pris sur le bâtiment et examen d\'adéquation, analyse de l\'installateur sur les points de levage au-dessus des personnes, dernières vérifications des palans (art. 11, 26)')
+  const n = Number(kVA) || 0
+  l.push(n > 36 ? 'Rapport de vérification des installations électriques par un organisme accrédité (plus de 36 kVA, art. 30 §1)' : 'Rapport de vérification des installations électriques par une personne qualifiée (36 kVA ou moins, art. 30 §2)')
+  return l
+}
+
+// Hors champ de l'arrêté (art. 1 §2)
+export const EXCLUS_ED = [
+  'Scènes tractées à exploitation roulante (chars)',
+  'Tribunes télescopiques (sauf leurs modalités de contrôle)',
+  'Tribunes monoblocs dont le dernier plancher est à 1 m du sol au plus',
+  'Ossature des chapiteaux, tentes et structures (CTS) et ensembles démontables des CTS inscrits au registre de sécurité',
+  'Décors visés aux articles CTS 13 et CTS 43, décors de scène isolable, intégrée ou adossée (L 61, L 75, L 79)',
+  'Ossature des structures gonflables',
+  'Agrès acrobatiques et équipements de cascade, avec leurs accroches et supports',
+  'Attractions et manèges forains, aires de jeux pour enfants',
+]

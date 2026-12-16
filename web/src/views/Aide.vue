@@ -185,6 +185,7 @@ const sections = [
         <li><b>SSIAP</b> : service de sécurité incendie et de représentation (ERP type L, art. L 14) selon l'activité (spectacles, projection, autre), la jauge et la configuration.</li>
         <li><b>DPS</b> : dispositif prévisionnel de secours selon la grille RNMSC (RIS, nombre d'intervenants, composition).</li>
         <li><b>Dégagements</b> : nombre de dégagements et unités de passage (CO 38) par salle, par niveau et pour l'établissement, avec plusieurs salles.</li>
+        <li><b>Structures</b> : ensembles démontables (arrêté du 25 juillet 2022 modifié) — catégorie OP1 à OP3 / OS1 à OS3 selon le type et la hauteur, capacité d'accueil, dégagements, contrôles à prévoir et par qui (fabricant, installateur, technicien compétent, organisme accrédité), exigences et pièces du dossier de sécurité.</li>
         <li>Aussi sur le téléphone : onglet 🧮 Outils de l'app RGtool Jour J, toujours disponible, mêmes calculs.</li>
         <li>« Reprendre la jauge d'un lieu » utilise l'effectif ERP de la fiche du lieu. Ce sont des aides : la décision revient à la commission de sécurité ou à l'autorité de police.</li>
       </ul>

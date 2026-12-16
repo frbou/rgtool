@@ -3,7 +3,7 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.11.0'
+const VERSION_APP = '1.12.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
@@ -400,7 +400,7 @@ function majTitre() {
     $('#jour-nom').textContent = 'Projets · to-do · notes'
   } else if (vue === 'outils') {
     $('#projet-nom').textContent = 'Outils'
-    $('#jour-nom').textContent = 'Sûreté · SSIAP · DPS · dégagements'
+    $('#jour-nom').textContent = 'Sûreté · SSIAP · DPS · dégagements · structures'
   } else if (vue === 'prets') {
     $('#projet-nom').textContent = 'Mon parc'
     $('#jour-nom').textContent = 'Prêts et locations'

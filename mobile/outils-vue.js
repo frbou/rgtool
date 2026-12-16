@@ -1,4 +1,4 @@
-// Onglet Outils de l'app RGtool Jour J : sûreté, SSIAP, DPS, dégagements.
+// Onglet Outils de l'app RGtool Jour J : sûreté, SSIAP, DPS, dégagements, structures (ensembles démontables).
 // Calculs = outils.js, copie exacte de web/src/outils.js (recopiée par build.sh) : mêmes règles que RG.
 // Disponible en permanence, sans journée ni dispos ; réglages gardés dans le téléphone.
 import * as O from './outils.js'
@@ -11,11 +11,12 @@ const DEF = {
   ss: { jauge: null, activite: 'spectacle', scene: '', decors: '' },
   d: { p1: 1000, p2: 0.35, e1: 0.3, e2: 0.3 },
   salles: [{ nom: 'Salle', niveau: 0, effectif: null, balcon: false }],
+  ed: { pleinAir: true, suspendus: false, prolongee: false, kVA: null, ensembles: [{ nom: 'Scène', type: 'scene', hauteur: null, portee: null, capacite: null, surface: null }] },
 }
 let st = JSON.parse(JSON.stringify(DEF))
 try {
   const x = JSON.parse(localStorage.getItem(CLE) || 'null')
-  if (x) st = { ...st, ...x, s: { ...st.s, ...x.s }, temps: { ...st.temps, ...x.temps }, ss: { ...st.ss, ...x.ss }, d: { ...st.d, ...x.d } }
+  if (x) st = { ...st, ...x, s: { ...st.s, ...x.s }, temps: { ...st.temps, ...x.temps }, ss: { ...st.ss, ...x.ss }, d: { ...st.d, ...x.d }, ed: { ...st.ed, ...x.ed } }
 } catch (e) {}
 const garder = () => {
   try {
@@ -54,6 +55,7 @@ const OUTILS = [
   { id: 'ssiap', label: 'SSIAP', sous: 'Incendie · type L' },
   { id: 'dps', label: 'DPS', sous: 'Secours · RNMSC' },
   { id: 'degagements', label: 'Dégagements', sous: 'Unités de passage' },
+  { id: 'structures', label: 'Structures', sous: 'Ensembles démontables' },
 ]
 
 let resultats = () => {}
@@ -63,7 +65,7 @@ function afficher() {
   remplir($('#outils-choix'), choix(OUTILS, st.outil, (id) => { st.outil = id; garder(); afficher() }, 2))
   const corps = $('#outils-corps')
   const res = el('div', { class: 'res-outil' })
-  const f = { surete, ssiap, dps, degagements }[st.outil] || surete
+  const f = { surete, ssiap, dps, degagements, structures }[st.outil] || surete
   remplir(corps, ...f(res), res)
   resultats()
 }
@@ -203,6 +205,52 @@ function degagements(res) {
         el('label', { class: 'case-outil' }, el('input', { type: 'checkbox', checked: x.balcon, onchange: (ev) => { x.balcon = ev.target.checked; garder(); resultats() } }), ' Balcon (L 20 §4)'),
         salles.length > 1 ? el('button', { type: 'button', class: 'lien-annuler', onclick: () => { salles.splice(i, 1); garder(); afficher() } }, '✕ Retirer') : null)))
   return [...cartes, el('button', { type: 'button', class: 'bouton', onclick: () => { salles.push({ nom: `Salle ${salles.length + 1}`, niveau: 0, effectif: null, balcon: false }); garder(); afficher() } }, '＋ Ajouter une salle')]
+}
+
+// Ensembles démontables (arrêté du 25 juillet 2022 modifié le 13 mai 2025) : catégorie OP/OS, contrôles, exigences
+const QUI_ED = { OA: 'Organisme accrédité', TC: 'Technicien compétent', CT: 'Contrôleur technique agréé / organisme accrédité', fabricant: 'Fabricant', installateur: 'Installateur' }
+function structures(res) {
+  const ed = st.ed
+  const champDecimal = (label, valeur, fn, unite = '') =>
+    el('label', { class: 'champ-outil' }, el('span', { class: 'petit' }, label), el('input', { type: 'number', inputmode: 'decimal', step: 'any', min: '0', value: valeur, oninput: (ev) => { fn(num(ev.target.value)); garder(); resultats() } }), unite ? el('span', { class: 'petit' }, unite) : null)
+  const caseEd = (cle, texte) => el('label', { class: 'case-outil' }, el('input', { type: 'checkbox', checked: ed[cle], onchange: (ev) => { ed[cle] = ev.target.checked; garder(); resultats() } }), ' ' + texte)
+  resultats = () => {
+    const calc = ed.ensembles.map((x) => { const cat = O.categorieED(x); return { x, t: O.typeED(x.type), cat, petit: O.petitOP2(cat, x.capacite, x.surface) } }).filter((c) => c.cat)
+    if (!calc.length) return remplir(res, el('p', { class: 'petit' }, 'Indiquez la hauteur de chaque ensemble (calage compris).'))
+    const cats = calc.map((c) => c.cat)
+    remplir(res,
+      ...calc.map((c) => {
+        const deg = c.t.famille === 'OP' ? O.degagementsED(c.x.capacite, ed.pleinAir) : null
+        return [
+          el('div', { class: 'gros-outil ' + (/1$/.test(c.cat) ? 'n1' : /3$/.test(c.cat) ? 'n3' : 'n2') }, el('span', { class: 'petit' }, `${c.x.nom} · ${c.t.nom.split(' (')[0]}`), el('b', {}, c.cat), c.petit ? el('span', { class: 'petit' }, 'moins de 300 pers. ou de 500 m² → technicien compétent') : null),
+          el('div', { class: 'carte' }, ...O.controlesED(c.cat, c.petit).map((k) => ligne(`${k.etape} · ${k.qui ? QUI_ED[k.qui] : '—'}`, `${k.texte} (${k.art})`))),
+          deg ? el('p', { class: 'carte petit' }, `Dégagements (art. 16) : au moins ${deg.nb}, ${deg.up} UP au total (0,60 m pour ${deg.parUP} pers. ; 1 UP = 0,90 m, 2 UP = 1,40 m), ${deg.issues}.`) : null,
+          el('details', { class: 'carte reglages-outil' }, el('summary', {}, 'Exigences'), ...O.exigencesED(c.x, { pleinAir: ed.pleinAir, prolongee: ed.prolongee }).map((e) => el('p', { class: 'petit' }, `${e.art} — ${e.texte}`))),
+        ]
+      }).flat(),
+      el('h3', { class: 'titre-outil' }, 'Dossier de sécurité (annexe IV)'),
+      el('details', { class: 'carte reglages-outil' }, el('summary', {}, 'Pièces à rassembler'), ...O.dossierSecuriteED(cats, { pleinAir: ed.pleinAir, suspendus: ed.suspendus || cats.some((c) => c.startsWith('OS')), kVA: ed.kVA }).map((p) => el('p', { class: 'petit' }, '☐ ' + p))),
+      el('details', { class: 'carte reglages-outil' }, el('summary', {}, 'Hors champ (art. 1 §2)'), ...O.EXCLUS_ED.map((p) => el('p', { class: 'petit' }, '· ' + p))),
+      el('p', { class: 'petit' }, 'OP1 < 1,20 m de hauteur de chute ; OP2 < 3,50 m (scènes, plateformes : < 2 m) ; OP3 au-delà ou passerelle de plus de 3 m de portée. OS1 < 3,50 m, OS2 < 6,20 m, OS3 au-delà. Notice du fabricant, vérificateur et commission de sécurité font foi.'),
+    )
+  }
+  const cartes = ed.ensembles.map((x, i) => {
+    const t = O.typeED(x.type)
+    return el('div', { class: 'carte salle-outil' },
+      el('input', { class: 'nom-salle', value: x.nom, oninput: (ev) => { x.nom = ev.target.value; garder(); resultats() } }),
+      el('label', { class: 'champ-outil large' }, el('span', { class: 'petit' }, 'Type'), el('select', { onchange: (ev) => { x.type = ev.target.value; garder(); afficher() } }, ...O.TYPES_ED.map((y) => el('option', { value: y.id, ...(y.id === x.type ? { selected: 'selected' } : {}) }, `${y.famille} · ${y.nom.split(' (')[0]}`)))),
+      el('div', { class: 'champs-outil' },
+        champDecimal(t.famille === 'OS' ? 'Point le plus haut' : 'Hauteur de chute', x.hauteur, (v) => (x.hauteur = v), 'm'),
+        t.regle === 'passerelle' ? champDecimal('Portée', x.portee, (v) => (x.portee = v), 'm') : null,
+        t.famille === 'OP' ? champNombre('Capacité', x.capacite, (v) => (x.capacite = v), 'pers.') : null,
+        t.famille === 'OP' ? champNombre('Surface', x.surface, (v) => (x.surface = v), 'm²') : null),
+      ed.ensembles.length > 1 ? el('div', { class: 'actions-salle' }, el('button', { type: 'button', class: 'lien-annuler', onclick: () => { ed.ensembles.splice(i, 1); garder(); afficher() } }, '✕ Retirer')) : null)
+  })
+  return [
+    el('div', { class: 'carte' }, caseEd('pleinAir', 'En plein air'), caseEd('suspendus', 'Équipements suspendus / palans'), caseEd('prolongee', 'Implantation de plus de 12 mois'), el('div', { class: 'champs-outil' }, champNombre('Puissance électrique', ed.kVA, (v) => (ed.kVA = v), 'kVA'))),
+    ...cartes,
+    el('button', { type: 'button', class: 'bouton', onclick: () => { ed.ensembles.push({ nom: `Ensemble ${ed.ensembles.length + 1}`, type: 'scene', hauteur: null, portee: null, capacite: null, surface: null }); garder(); afficher() } }, '＋ Ajouter un ensemble'),
+  ]
 }
 
 window.afficherOutils = afficher

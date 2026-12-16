@@ -6,6 +6,7 @@ import {
   categorieTypeL, LIBELLE_CATEGORIE, SCENES_SSIAP, DECORS_SSIAP, configSSIAP, ACTIVITES_SSIAP, serviceSSIAP, conventionMS46Possible,
   P2_DPS, E1_DPS, E2_DPS, SEUILS_DPS, effectifPondere, calculDPS,
   largeurUP, degagementsEtablissement, nomNiveau,
+  TYPES_ED, typeED, categorieED, capaciteED, petitOP2, controlesED, degagementsED, exigencesED, dossierSecuriteED, EXCLUS_ED, INTERVENANTS_ED,
 } from '../outils.js'
 
 // Outils de calcul : sûreté (contrôle d'accès), SSIAP (ERP type L), DPS (RNMSC).
@@ -15,6 +16,7 @@ const OUTILS = [
   { id: 'ssiap', nom: 'SSIAP', sous: 'Sécurité incendie · ERP type L' },
   { id: 'dps', nom: 'DPS', sous: 'Secours · grille RNMSC' },
   { id: 'degagements', nom: 'Dégagements', sous: 'Issues · unités de passage' },
+  { id: 'structures', nom: 'Structures', sous: 'Ensembles démontables · contrôles' },
 ]
 const actif = computed(() => (OUTILS.some((o) => o.id === props.outil) ? props.outil : 'surete'))
 
@@ -101,6 +103,35 @@ function ajouterSalle(nom = '', effectif = null) {
 const retirerSalle = (i) => salles.value.splice(i, 1)
 const deg = computed(() => degagementsEtablissement(salles.value.map((x) => ({ ...x, effectif: Number(x.effectif) || 0, niveau: Number(x.niveau) || 0 }))))
 const m = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m'
+// ---------- Structures (ensembles démontables) ----------
+const CLE_ED = 'rg-outils-structures'
+const nouvelEnsemble = (n) => ({ nom: `Ensemble ${n}`, type: 'scene', hauteur: null, portee: null, capacite: null, surface: null, cap: { sieges: null, bancsMl: null, deboutM2: null, personnel: null } })
+const ed = reactive({ pleinAir: true, prolongee: false, suspendus: false, kVA: null, ensembles: [] })
+try {
+  Object.assign(ed, JSON.parse(localStorage.getItem(CLE_ED) || '{}'))
+} catch {
+  // réglages illisibles : valeurs par défaut
+}
+if (!ed.ensembles.length) ed.ensembles.push(nouvelEnsemble(1))
+watch(ed, () => localStorage.setItem(CLE_ED, JSON.stringify(ed)), { deep: true })
+const ajouterEnsemble = () => ed.ensembles.push(nouvelEnsemble(ed.ensembles.length + 1))
+const retirerEnsemble = (i) => ed.ensembles.splice(i, 1)
+const reprendreCapacite = (x) => (x.capacite = capaciteED(x.cap) || null)
+const calculsED = computed(() => ed.ensembles.map((x) => {
+  const cat = categorieED(x)
+  const petit = petitOP2(cat, x.capacite, x.surface)
+  return {
+    x, t: typeED(x.type), cat, petit,
+    controles: controlesED(cat, petit),
+    deg: typeED(x.type).famille === 'OP' ? degagementsED(x.capacite, ed.pleinAir) : null,
+    exigences: exigencesED(x, { pleinAir: ed.pleinAir, prolongee: ed.prolongee }),
+  }
+}))
+const catsED = computed(() => calculsED.value.filter((c) => c.cat).map((c) => c.cat))
+const dossierED = computed(() => dossierSecuriteED(catsED.value, { pleinAir: ed.pleinAir, suspendus: ed.suspendus || catsED.value.some((c) => c.startsWith('OS')), kVA: ed.kVA }))
+const besoinOA = computed(() => calculsED.value.some((c) => c.controles.some((k) => k.qui === 'OA')))
+const besoinCT = computed(() => calculsED.value.some((c) => c.controles.some((k) => k.id === 'conception' && k.qui === 'CT')))
+const fmtQui = (q) => (q ? INTERVENANTS_ED[q] : '—')
 const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP(n))})` : 'accessoire (0,60 m min.)')).join(' + ') : '—')
 </script>
 
@@ -322,11 +353,116 @@ const fmtRep = (c) => (c ? c.repartition.map((n) => (n ? `${n} UP (${m(largeurUP
         <p class="note small">Règle (CO 38) : de 1 à 19 personnes, 1 dégagement de 1 UP ; de 20 à 50, 2 dégagements dont l'un d'au moins 1 UP ; de 51 à 100, 2 dégagements de 1 UP (ou 1 de 2 UP + 1 accessoire) ; au-delà, 2 dégagements jusqu'à 500 personnes + 1 par 500 ou fraction, 1 UP par 100 personnes ou fraction, majoré d'1 UP au-dessous de 501. La répartition des UP entre les dégagements est une proposition ; distances à parcourir, escaliers et cheminements dans la salle ne sont pas calculés.</p>
       </template>
     </section>
+
+    <!-- ================= Structures ================= -->
+    <section v-if="actif === 'structures'" class="panneau">
+      <h2>Ensembles démontables — catégorie et contrôles à prévoir</h2>
+      <p class="small muted">Arrêté du 25 juillet 2022 modifié (en dernier lieu par l'arrêté du 13 mai 2025, en vigueur le 12 juin 2025) : scènes, podiums, tribunes, tours, passerelles, et ossatures scéniques (couvertures de scène, portiques, totems, grils, ponts, tours de levage, supports de décors en échafaudage ou poutres). Hauteurs calage compris.</p>
+      <div class="ed-reglages">
+        <label class="case"><input v-model="ed.pleinAir" type="checkbox" /> En plein air <span class="small muted">(sinon : dans une construction close et couverte)</span></label>
+        <label class="case"><input v-model="ed.suspendus" type="checkbox" /> Équipements suspendus, accroches ou palans</label>
+        <label class="case"><input v-model="ed.prolongee" type="checkbox" /> Implantation de plus de 12 mois</label>
+        <label>Puissance électrique totale <input v-model.number="ed.kVA" type="number" min="0" class="court" /> kVA</label>
+      </div>
+
+      <div v-for="(c, i) in calculsED" :key="i" class="ensemble">
+        <div class="ens-tete">
+          <input v-model="c.x.nom" class="ens-nom" aria-label="Nom de l'ensemble" />
+          <span v-if="c.cat" class="cat-ed" :class="c.cat.slice(0, 2) + c.cat.slice(2)">{{ c.cat }}</span>
+          <span v-if="c.petit" class="small muted">moins de 300 pers. ou de 500 m² → technicien compétent</span>
+          <button v-if="ed.ensembles.length > 1" class="btn discret mini" aria-label="Retirer" @click="retirerEnsemble(i)">✕</button>
+        </div>
+        <div class="ens-champs">
+          <label>Type<select v-model="c.x.type"><option v-for="t in TYPES_ED" :key="t.id" :value="t.id">{{ t.famille }} · {{ t.nom }}</option></select></label>
+          <label>{{ c.t.famille === 'OS' ? 'Point le plus haut (m)' : 'Hauteur de chute (m)' }}<input v-model.number="c.x.hauteur" type="number" min="0" step="0.05" :title="c.t.famille === 'OS' ? 'Depuis la surface d\'appui ; structure suspendue : du point le plus haut au sol ou plancher surplombé' : 'Plancher le plus haut → zone d\'impact située en dessous'" /></label>
+          <label v-if="c.t.regle === 'passerelle'">Portée (m)<input v-model.number="c.x.portee" type="number" min="0" step="0.1" /></label>
+          <template v-if="c.t.famille === 'OP'">
+            <label>Capacité (pers.)<input v-model.number="c.x.capacite" type="number" min="0" /></label>
+            <label>Surface (m²)<input v-model.number="c.x.surface" type="number" min="0" /></label>
+          </template>
+        </div>
+        <details v-if="c.t.famille === 'OP'" class="ens-cap">
+          <summary class="small">Calculer la capacité d'accueil (art. 5)</summary>
+          <div class="ens-champs">
+            <label>Sièges<input v-model.number="c.x.cap.sieges" type="number" min="0" /></label>
+            <label>Bancs / gradins (m linéaires)<input v-model.number="c.x.cap.bancsMl" type="number" min="0" step="0.5" /></label>
+            <label>Zone debout (m², hors dégagements)<input v-model.number="c.x.cap.deboutM2" type="number" min="0" /></label>
+            <label>Personnel déclaré<input v-model.number="c.x.cap.personnel" type="number" min="0" /></label>
+          </div>
+          <p class="small">= {{ fr(capaciteED(c.x.cap)) }} personnes (sièges + 2 par mètre de banc ou gradin + 3 par m² debout + personnel) <button class="btn mini" @click="reprendreCapacite(c.x)">Reprendre</button></p>
+        </details>
+
+        <p v-if="!c.cat" class="small muted">Indiquez la hauteur pour obtenir la catégorie.</p>
+        <template v-else>
+          <p class="small muted">{{ c.t.famille === 'OP' ? 'Ossature destinée à supporter des personnes' : "Ossature d'équipements scéniques (personnes seulement au montage, démontage, réglage et maintenance)" }}<template v-if="c.cat === 'OP2'"> · {{ c.petit ? 'moins de 300 personnes ou de 500 m² : la vérification du montage et l\'inspection annuelle sont faites par un technicien compétent (art. 38 §4, 40 3°)' : 'sous 300 personnes ou 500 m² (renseignez la capacité ou la surface), un technicien compétent suffit pour la vérification et l\'inspection annuelle' }}</template></p>
+          <table class="liste compo controles">
+            <thead><tr><th>Étape</th><th>Par qui</th><th>Document</th></tr></thead>
+            <tbody>
+              <tr v-for="k in c.controles" :key="k.id" :class="{ muet: !k.qui }">
+                <td class="qui">{{ k.etape }}<div class="small muted">{{ k.art }}</div></td>
+                <td><b>{{ k.qui === 'OA' ? 'Organisme accrédité' : k.qui === 'TC' ? 'Technicien compétent' : k.qui === 'CT' ? 'Contrôleur technique / OA' : k.qui === 'fabricant' ? 'Fabricant' : k.qui === 'installateur' ? 'Installateur' : '—' }}</b></td>
+                <td class="small">{{ k.texte }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="c.deg" class="small"><b>Dégagements (art. 16)</b> : au moins {{ c.deg.nb }} dégagement(s), {{ c.deg.up }} UP au total (0,60 m pour {{ c.deg.parUP }} personnes ; 1 UP = 0,90 m, 2 UP = 1,40 m ; tolérance −5 %), {{ c.deg.issues }}.</p>
+          <ul class="small rappels">
+            <li v-for="e in c.exigences" :key="e.art + e.texte"><span class="muted">{{ e.art }}</span> — {{ e.texte }}</li>
+          </ul>
+        </template>
+      </div>
+      <button class="btn discret" @click="ajouterEnsemble">＋ Ajouter un ensemble</button>
+
+      <template v-if="catsED.length">
+        <h3>Intervenants à prévoir</h3>
+        <ul class="small rappels">
+          <li><b>Installateur</b> : personnes compétentes pour le montage (art. 43 §1) ; attestation de bon montage pour chaque ensemble.</li>
+          <li><b>Technicien compétent</b> : {{ INTERVENANTS_ED.TC }} — inspection visuelle avant chaque ouverture au public. Annuaire du SYNPASE : synpase.fr (techniciens compétents en ensembles démontables).</li>
+          <li v-if="besoinOA"><b>Organisme accrédité</b> : {{ INTERVENANTS_ED.OA }}. Liste sur cofrac.fr (« inspection structures provisoires », codes 7.1.2a et 7.1.2b).</li>
+          <li v-if="besoinCT"><b>Conception</b> : demander au propriétaire l'avis sur modèle type (ou sur dossier technique) et la notice du fabricant ; à défaut, contrôle par un contrôleur technique agréé (missions A1 et D) ou un organisme accrédité pour la conception.</li>
+          <li><b>Propriétaire</b> : entretien suivi, matériel en bon état, notice technique et avis sur modèle type joints au matériel (art. 42).</li>
+          <li><b>Électricité</b> : {{ (Number(ed.kVA) || 0) > 36 ? 'plus de 36 kVA → vérification par un organisme accrédité' : '36 kVA ou moins → vérification par une personne qualifiée' }} avant la mise en service (art. 30).</li>
+        </ul>
+        <h3>Dossier de sécurité de l'organisateur (art. 39, annexe IV)</h3>
+        <p class="small muted">Consultable sur place et tenu à disposition des vérificateurs ; une notice de sécurité (pièces 1.1 à 1.5, 2.1 à 2.5, 3.1 à 3.7 et plans) est transmise le cas échéant à l'autorité de police.</p>
+        <ul class="small rappels coches">
+          <li v-for="p in dossierED" :key="p">{{ p }}</li>
+        </ul>
+        <h3>Exploitation</h3>
+        <ul class="small rappels">
+          <li>Accès contrôlé et effectif limité à la capacité de chaque ensemble (art. 5 §2).</li>
+          <li>Signal sonore d'évacuation générale précédé de l'arrêt du programme et du rallumage ; alerte des secours (art. 33). Extincteurs à eau pulvérisée de 6 L, personnes désignées et entraînées (art. 34).</li>
+          <li>Éclairage normal fixe ou suspendu à des éléments stables, éclairage de sécurité d'évacuation jamais au repos en exploitation (art. 31).</li>
+        </ul>
+      </template>
+
+      <details class="reglages">
+        <summary>Ce que l'arrêté ne vise pas (art. 1 §2)</summary>
+        <ul class="small rappels">
+          <li v-for="x in EXCLUS_ED" :key="x">{{ x }}</li>
+          <li>Décors : leurs supports en structure démontable (échafaudage, poutres, totems) sont concernés ; les ossatures de décor mécanosoudées ou en bois ne le sont pas (FAQ du ministère de l'Intérieur, 2024).</li>
+        </ul>
+      </details>
+      <p class="note small">Règle (art. 4) : OP1 sous 1,20 m de hauteur de chute ; OP2 de 1,20 m à 3,50 m (tribunes, tours, escaliers, rampes, passerelles ≤ 3 m de portée) ou à 2 m (scènes, plateformes) ; OP3 au-delà, ou passerelle de plus de 3 m de portée. OS1 sous 3,50 m, OS2 de 3,50 m à 6,20 m, OS3 au-delà. Contrôles d'après l'annexe VII. Aide à la préparation : la notice du fabricant, le vérificateur et la commission de sécurité font foi.</p>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .outils { max-width: 980px; }
+.ed-reglages { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 14px; align-items: center; }
+.ed-reglages label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.ed-reglages input[type=checkbox] { width: auto; }
+.ensemble { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+.ens-tete { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.ens-nom { font-weight: 600; flex: 1; }
+.ens-champs { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 8px; }
+.ens-champs label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.ens-cap { margin: 8px 0; } .ens-cap summary { cursor: pointer; }
+.cat-ed { font-weight: 800; font-size: 14px; padding: 3px 10px; border-radius: 6px; background: var(--bg); white-space: nowrap; }
+.cat-ed.OP2, .cat-ed.OS2 { background: #fff1de; color: #a5610b; } .cat-ed.OP3, .cat-ed.OS3 { background: #fbe9e7; color: #b8452f; } .cat-ed.OP1, .cat-ed.OS1 { background: #e6f2ea; color: #2e7d4f; }
+.controles tr.muet td { color: var(--muted); }
+.coches li { list-style: '☐  '; }
 .salles input { width: 100%; } .salles select { width: auto; } input.moyen-champ { width: 120px; }
 .total-deg b { font-size: 26px; }
 .rappels { margin: 0; padding-left: 18px; } .rappels li { margin-bottom: 4px; } td.case { text-align: center; }
@@ -370,6 +506,7 @@ input.court { width: 64px; }
 .chiffres div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
 .chiffres b { font-size: 18px; }
 .alerte { background: #fff1de; color: #7a4708; padding: 6px 10px; border-radius: 6px; margin: 8px 0 0; }
+@media (prefers-color-scheme: dark) { .cat-ed.OP2, .cat-ed.OS2 { background: #3a2c17; color: #f0c27e; } .cat-ed.OP3, .cat-ed.OS3 { background: #3a1f1c; color: #f08a7e; } .cat-ed.OP1, .cat-ed.OS1 { background: #1d3326; color: #8fd0a6; } }
 @media (prefers-color-scheme: dark) { .alerte { background: #3a2c17; color: #f0c27e; } .cat.c1 { background: #3a1f1c; color: #f08a7e; } .cat.c2 { background: #3a2c17; color: #f0c27e; } }
-@media (max-width: 700px) { .champs, .scenarios, .chiffres { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .champs, .scenarios, .chiffres, .ens-champs { grid-template-columns: 1fr; } }
 </style>
