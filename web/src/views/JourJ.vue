@@ -1,21 +1,18 @@
 <script setup>
-import { relais, relaisActif, associationIphone } from '../relais.js'
+import { relais, relaisActif } from '../relais.js'
 import { publierPourIphone } from '../synchro.js'
 import { partagerFichier } from '../exports.js'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { state, isoLocal, ajouterJours, toast } from '../state.js'
-import { personnes, nomComplet, lieux, structures, contactsLieu, agrege, chargerEquipesAgregees, trouverSpectacle } from '../annuaire.js'
-import { agregePlanning, chargerPlanningsAgreges, couleurType, fmtHeureCourt, fmtFinCourt, nomLieuEvenement, horsTravail } from '../planning.js'
-import { roleAccueilli } from '../programmation.js'
+import { personnes, nomComplet, lieux, structures, chargerEquipesAgregees } from '../annuaire.js'
+import { agregePlanning, chargerPlanningsAgreges, fmtHeureCourt, fmtFinCourt } from '../planning.js'
 import { agenda } from '../agenda.js'
 import { api } from '../api.js'
 import { vcf, telecharger, nomFichier } from '../exports.js'
 import { avertissementContacts } from '../contactsmac.js'
 import JournalProjet from '../components/JournalProjet.vue'
-import { journalDe, SEVERITES, servicesJournal, iconeService } from '../journal.js'
-import { pointageDe, jourDe } from '../pointage.js'
-import { materielPourTelephone } from '../materielProjet.js'
+import { SUIVIE, toucheJour, derouleJour, presentsJour, lieuxJour, productionJour, referentsJour, titreDuJour, construireJournee as construireFichierJournee } from '../journeeTelephone.js'
 
 // Mode jour J : la journée en cours en grand (heure, en cours, prochain,
 // déroulé), qui est convoqué, contacts utiles, et export des contacts du jour
@@ -46,13 +43,10 @@ const jour = computed({
   set: (v) => router.replace({ query: { ...route.query, jour: v === isoLocal() ? undefined : v } }),
 })
 const estAujourdhui = computed(() => jour.value === isoLocal(maintenant.value))
-const titreJour = computed(() => {
-  const s = new Date(jour.value + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  return s[0].toUpperCase() + s.slice(1)
-})
+const titreJour = computed(() => titreDuJour(jour.value))
 
 // Événements du jour : ceux qui commencent ce jour-là, et ceux de la veille qui débordent après minuit
-const touche = (debut, fin) => (debut.slice(0, 10) === jour.value) || (debut < jour.value + 'T00:00' && fin > jour.value + 'T00:00')
+const touche = (debut, fin) => toucheJour(jour.value, debut, fin)
 const projetsDuJour = computed(() =>
   agregePlanning.sources.filter((s) => s.statut !== 'Archivé' && (s.doc.items || []).some((e) => e.debut && e.fin && touche(e.debut, e.fin))),
 )
@@ -65,12 +59,7 @@ const projetChoisi = computed(() => (choix.value === 'tous' ? null : state.proje
 
 const nomLieu = (id) => (id ? lieux.trouver(id)?.nom || '' : '')
 const deroule = computed(() => {
-  const out = []
-  for (const s of sourcesChoisies.value) {
-    for (const e of s.doc.items || []) {
-      if (e.debut && e.fin && touche(e.debut, e.fin)) out.push({ cle: s.cle + '/' + e.id, debut: e.debut, fin: e.fin, titre: e.titre || e.type, type: e.type, lieu: nomLieuEvenement(e), nb: (e.convoques || []).length, notes: e.notes, projet: s.nom, couleur: couleurType(e.type), repas: horsTravail(e) })
-    }
-  }
+  const out = derouleJour(sourcesChoisies.value, jour.value)
   if (choix.value === 'tous') {
     for (const r of agenda.etat.doc.items) {
       if (!r.journee && touche(r.debut, r.fin)) out.push({ cle: 'rdv/' + r.id, debut: r.debut, fin: r.fin, titre: r.titre || r.type, type: r.type, lieu: nomLieu(r.lieuId) || r.lieuLibre, nb: 0, notes: r.notes, projet: 'Mon agenda', couleur: '#7a8793', rdv: true })
@@ -91,37 +80,7 @@ const finTexte = (x) => fmtFinCourt(x.debut, x.fin)
 const heure = computed(() => `${pad(maintenant.value.getHours())}:${pad(maintenant.value.getMinutes())}`)
 
 // --- Qui est là : convoqués du jour, avec leur première convocation ---
-const presents = computed(() => {
-  const m = new Map()
-  for (const s of sourcesChoisies.value) {
-    const equipe = agrege.equipes.find((x) => x.cle === s.cle)?.doc.items || []
-    const prog = progAgregee.value.find((x) => x.cle === s.cle)?.doc.items || []
-    for (const e of s.doc.items || []) {
-      if (!e.debut || !e.fin || !touche(e.debut, e.fin)) continue
-      for (const pid of e.convoques || []) {
-        const p = personnes.trouver(pid)
-        if (!p) continue
-        if (!m.has(pid)) {
-          const a = equipe.find((x) => x.personneId === pid)
-          let role = a?.fonction || ''
-          let groupe = a ? 'Équipe' : ''
-          if (!a) {
-            const entree = prog.find((x) => (x.accueillis || []).includes(pid))
-            const sp = entree ? trouverSpectacle(entree.spectacleId) : null
-            const st = structures.trouver(entree?.structureId) || sp?.st
-            role = roleAccueilli(pid, sp?.sp, st)
-            groupe = st?.nom || 'Accueillis'
-          }
-          m.set(pid, { p, role: role || p.metiers?.[0] || '', groupe, debut: e.debut, fin: e.fin, projet: s.nom })
-        }
-        const x = m.get(pid)
-        if (e.debut < x.debut) x.debut = e.debut
-        if (e.fin > x.fin) x.fin = e.fin
-      }
-    }
-  }
-  return [...m.values()].sort((a, b) => (a.groupe === 'Équipe' ? 0 : 1) - (b.groupe === 'Équipe' ? 0 : 1) || a.groupe.localeCompare(b.groupe, 'fr') || a.debut.localeCompare(b.debut) || nomComplet(a.p).localeCompare(nomComplet(b.p), 'fr'))
-})
+const presents = computed(() => presentsJour(sourcesChoisies.value, jour.value, progAgregee.value))
 const groupesPresents = computed(() => {
   const g = new Map()
   for (const x of presents.value) {
@@ -133,30 +92,9 @@ const groupesPresents = computed(() => {
 const arrive = (x) => (!estAujourdhui.value ? '' : x.fin <= isoMaintenant.value ? 'parti' : x.debut <= isoMaintenant.value ? 'la' : '')
 
 // --- Contacts utiles ---
-const lieuxDuJour = computed(() => {
-  const ids = new Set()
-  for (const s of sourcesChoisies.value) for (const e of s.doc.items || []) if (e.lieuId && e.debut && e.fin && touche(e.debut, e.fin)) ids.add(e.lieuId)
-  return [...ids].map((id) => lieux.trouver(id)).filter(Boolean).map((l) => ({ ...l, contacts: contactsLieu(l) }))
-})
-const production = computed(() => {
-  const out = []
-  for (const s of sourcesChoisies.value) {
-    const p = state.projets.find((x) => x.id === s.cle)
-    for (const c of p?.contacts || []) if (c.nom) out.push({ ...c, projet: s.nom })
-  }
-  return out
-})
-const referentsCompagnies = computed(() => {
-  const ids = new Set(presents.value.filter((x) => x.groupe !== 'Équipe').map((x) => x.p.id))
-  const out = []
-  for (const st of structures.etat.doc.items) {
-    if (!(st.membres || []).some((m) => ids.has(m.personneId))) continue
-    const ref = (st.membres || []).find((m) => m.contact) || null
-    const p = ref ? personnes.trouver(ref.personneId) : null
-    out.push({ st, p, role: ref?.role || '' })
-  }
-  return out
-})
+const lieuxDuJour = computed(() => lieuxJour(sourcesChoisies.value, jour.value))
+const production = computed(() => productionJour(sourcesChoisies.value))
+const referentsCompagnies = computed(() => referentsJour(presents.value))
 const identite = computed(() => state.config?.identite || {})
 const telLien = (t) => 'tel:' + String(t || '').replace(/[^\d+]/g, '')
 
@@ -223,55 +161,10 @@ async function ajouterAContacts() {
 async function construireJournee() {
   const pj = projetChoisi.value
   if (!pj) return null
-  const journal = journalDe(pj.id)
-  if (!journal.etat.charge) await journal.charger()
-  const pointage = pointageDe(pj.id)
-  if (!pointage.etat.charge) await pointage.charger()
-  // Heures réelles : toute l'équipe embauchée du projet, avec ses convocations du jour (hors repas)
-  const source = sourcesChoisies.value.find((x) => x.cle === pj.id)
-  const equipePointage = (agrege.equipes.find((x) => x.cle === pj.id)?.doc.items || [])
-    .map((a) => ({ a, p: personnes.trouver(a.personneId) }))
-    .filter((x) => x.p)
-    .map(({ a, p }) => ({
-      id: p.id, nom: nomComplet(p), role: a.fonction || '', tel: p.telephone || '',
-      prevu: (source?.doc.items || [])
-        .filter((e) => e.debut?.slice(0, 10) === jour.value && e.fin > e.debut && !horsTravail(e) && (e.convoques || []).includes(p.id))
-        .sort((x, y) => x.debut.localeCompare(y.debut))
-        .map((e) => ({ id: e.id, debut: e.debut, fin: e.fin, titre: e.titre || e.type })),
-    }))
-    .sort((x, y) => (y.prevu.length ? 1 : 0) - (x.prevu.length ? 1 : 0) || (x.prevu[0]?.debut || '').localeCompare(y.prevu[0]?.debut || '') || x.nom.localeCompare(y.nom, 'fr'))
-  const idsEquipe = new Set(equipePointage.map((x) => x.id))
-  const adresse = (l) => [l.adresse, [l.codePostal, l.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')
-  const d = {
-    format: 'rg-jourj',
-    version: 1,
-    genere: new Date().toISOString(),
-    jour: jour.value,
-    titreJour: titreJour.value,
-    projet: { id: pj.id, nom: pj.nom },
-    services: servicesJournal().map((nom) => ({ nom, icone: iconeService(nom) })),
-    severites: SEVERITES,
-    deroule: deroule.value.map((x) => ({ debut: x.debut, fin: x.fin, titre: x.titre, lieu: x.lieu || '', nb: x.nb, notes: x.notes || '', repas: !!x.repas })),
-    presents: presents.value.map((x) => ({ nom: nomComplet(x.p), role: x.role, groupe: x.groupe, debut: x.debut, fin: x.fin, tel: x.p.telephone || '', regime: x.p.regimeAlimentaire || '' })),
-    lieux: lieuxDuJour.value.map((l) => ({ nom: l.nom, adresse: adresse(l), contacts: l.contacts.map((c) => ({ nom: c.nom, fonction: c.fonction || '', tel: c.telephone || '' })) })),
-    production: production.value.map((c) => ({ nom: c.nom, fonction: c.fonction || '', tel: c.telephone || '' })),
-    compagnies: referentsCompagnies.value.map((r) => ({ nom: r.st.nom, referent: r.p ? nomComplet(r.p) : '', role: r.role, tel: r.p?.telephone || '' })),
-    regie: { nom: identite.value.nom || '', tel: identite.value.telephone || '' },
-    messages: journal.etat.doc.items.filter((m) => m.quand?.slice(0, 10) === jour.value),
-    pointage: {
-      dureeMaxJourHeures: state.config?.regles?.dureeMaxJourHeures || 10,
-      equipe: equipePointage,
-      plages: pointage.etat.doc.items.filter((x) => x.debut && jourDe(x) === jour.value && idsEquipe.has(x.personneId)),
-    },
-    // Matériel à pointer (livraison, chargement…) : seulement s'il y en a
-    materiel: await materielPourTelephone(pj).catch(() => null),
-  }
-  d.relais = associationIphone()
-  return d
+  return construireFichierJournee(pj, jour.value, sourcesChoisies.value, progAgregee.value)
 }
 
 // En ligne : la journée envoyée reste « suivie » et est republiée chaque minute tant que cette page est ouverte
-const SUIVIE = 'rg-jourj-en-ligne'
 let minuterieEnLigne = null
 async function republier() {
   const s = JSON.parse(localStorage.getItem(SUIVIE) || 'null')

@@ -86,8 +86,17 @@
       </div>
     </section>
 
+    <!-- Jour J : choix de la journée et accès à ses pages -->
+    <section id="vue-jourj" class="vue" hidden>
+      <div class="entete-liste"><h2>Journée</h2></div>
+      <div id="jj-journees" class="journees-choix"></div>
+      <p id="jj-aucune" class="petit" hidden>Aucune journée à venir reçue de RG.</p>
+      <div id="jj-menu" class="menu-outils"></div>
+    </section>
+
     <!-- Maintenant -->
     <section id="vue-maintenant" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>
       <div class="carte journee-passee" id="journee-passee" hidden>
         <b id="journee-passee-titre"></b>
         <div class="petit">L'app garde la dernière journée envoyée par le Mac. Pour aujourd'hui : dans RG, Jour J → choisir le jour → 📱 Préparer l'iPhone, puis chargez le fichier ici.</div>
@@ -103,6 +112,7 @@
 
     <!-- Main courante -->
     <section id="vue-main" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>
       <form id="saisie" class="carte saisie">
         <div id="services" class="services"></div>
         <div id="severites" class="severites"></div>
@@ -122,6 +132,7 @@
 
     <!-- Heures réelles -->
     <section id="vue-materiel" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>
       <div class="entete-liste">
         <h2>Matériel</h2>
         <span id="mat-etat" class="petit a-envoyer"></span>
@@ -133,6 +144,7 @@
     </section>
 
     <section id="vue-heures" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>
       <div class="entete-liste">
         <h2>Heures réelles</h2>
         <span id="heures-etat" class="petit a-envoyer"></span>
@@ -214,6 +226,7 @@
     </section>
 
     <section id="vue-contacts" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>
       <h2>Qui est là</h2>
       <div id="presents" class="liste"></div>
       <h2>Contacts utiles</h2>
@@ -229,16 +242,12 @@
   </main>
 
   <nav class="onglets" id="onglets" hidden>
-    <button data-vue="maintenant" class="actif"><span>⏱</span>Maintenant</button>
-    <button data-vue="main"><span>📋</span>Main courante</button>
-    <button data-vue="heures"><span>🕘</span>Heures</button>
-    <button data-vue="materiel" hidden><span>📦</span>Matériel</button>
-    <button data-vue="contacts"><span>☎︎</span>Contacts</button>
+    <button data-vue="jourj" class="actif"><span class="ico-jourj" aria-hidden="true"><b>J</b></span>Jour J</button>
     <button data-vue="dispos"><span>📅</span>Dispos</button>
     <button data-vue="prets" hidden><span>🏷</span>Prêts</button>
     <button data-vue="vide" hidden><span>🏠</span>Accueil</button>
     <button data-vue="projets"><span>🗂</span>Projets</button>
-    <button data-vue="outils"><span>🧮</span>Outils</button>
+    <button data-vue="outils"><span><svg class="ico-outils" aria-hidden="true" viewBox="-1 -1 26 26" xmlns="http://www.w3.org/2000/svg"><defs><mask id="mq"><rect x="-1" y="-1" width="26" height="26" fill="#fff"/><path d="M10.6 0h2.8v4.6h-2.8z" fill="#000"/></mask></defs><g mask="url(#mq)" fill="#8a9099"><circle cx="12" cy="4.6" r="3.9"/><rect x="10.7" y="6" width="2.6" height="17" rx="1.3"/></g><g transform="rotate(45 12 12)"><rect x="11.35" y="1.5" width="1.3" height="10.5" fill="#c9ced6" stroke="#6b6f78" stroke-width=".35"/><rect x="10.1" y="11.5" width="3.8" height="10" rx="1.7" fill="#d9442b"/><rect x="10.1" y="13.8" width="3.8" height=".8" fill="#a83220"/></g><g transform="rotate(-45 12 12)"><rect x="11" y="5" width="2" height="17" rx="1" fill="#b07a42"/><path d="M7.6 2.4h7.6l1.4 1.2v1.5l-1.4 1.2H7.6z" fill="#5a5f69"/></g></svg></span>Outils</button>
   </nav>
 
   <!-- Caméra : lecture des QR codes -->

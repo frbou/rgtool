@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.12.0'
+const VERSION_APP = '1.14.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null, journees: [], choixJour: null, dernierJourj: '' }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -113,14 +113,21 @@ async function charger(fichier) {
   associer(d.relais)
   if (d.format === 'rg-dispos') return chargerDispos(d)
   if (d.format !== 'rg-jourj') return toast("Ce fichier ne vient pas de RG (Jour J → Préparer l'iPhone, ou Bureau → Mes dispos → iPhone).")
-  appliquerJournee(d)
+  ajouterAuCatalogue(d)
+  if (appliquerJournee(d) !== false) {
+    etat.choixJour = { projetId: d.projet.id, jour: d.jour }
+    sauver()
+  }
 }
 // auto = reçue en ligne : pas de question ; renvoie false si elle ne peut pas encore remplacer la journée en cours
 function appliquerJournee(d, auto = false) {
+  const premiere = !etat.donnees
   const memeProjet = etat.donnees && etat.donnees.projet.id === d.projet.id
+  const autreJour = !!etat.donnees && etat.donnees.jour !== d.jour
   const nonEnvoyes = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte)
-  const pointageNonEnvoye = (etat.pointageAEnvoyer || etat.matAEnvoyer) && !memeProjet
-  if (!memeProjet && (nonEnvoyes.length || pointageNonEnvoye)) {
+  // Heures pointées : propres au jour ; matériel : propre au projet
+  const pointageNonEnvoye = (etat.pointageAEnvoyer && (!memeProjet || autreJour)) || (etat.matAEnvoyer && !memeProjet)
+  if ((!memeProjet && nonEnvoyes.length) || pointageNonEnvoye) {
     if (auto) return false
     if (!confirm(`Des ${nonEnvoyes.length ? 'messages' : ''}${nonEnvoyes.length && pointageNonEnvoye ? ' et des ' : ''}${pointageNonEnvoye ? 'heures pointées' : ''} de « ${etat.donnees.projet.nom} » n'ont pas été envoyés au Mac. Les remplacer quand même ?`)) return false
   }
@@ -128,11 +135,12 @@ function appliquerJournee(d, auto = false) {
   // Messages : ceux du Mac + ceux saisis ici (même projet), sans doublon
   const parId = new Map()
   for (const m of d.messages || []) parId.set(m.id, { ...m, origine: 'mac' })
-  if (memeProjet) for (const m of etat.messages) if (m.origine === 'iphone') parId.set(m.id, m)
+  // Saisis ici : gardés s'ils ne sont pas envoyés, ou s'ils sont de ce jour
+  if (memeProjet) for (const m of etat.messages) if (m.origine === 'iphone' && (!m.exporte || m.quand?.slice(0, 10) === d.jour)) parId.set(m.id, m)
   etat.donnees = d
   etat.messages = [...parId.values()]
   // Pointage : celui du Mac, sauf si des heures saisies ici (même projet) n'ont pas encore été envoyées
-  if (!(memeProjet && etat.pointageAEnvoyer)) {
+  if (!(memeProjet && !autreJour && etat.pointageAEnvoyer)) {
     etat.plages = (d.pointage?.plages || []).map((x) => ({ ...x }))
     etat.supprimees = []
     etat.pointageAEnvoyer = false
@@ -159,7 +167,7 @@ function appliquerJournee(d, auto = false) {
   if (!auto) fermerMenu()
   if (!auto || nouvelle) toast(`${auto ? 'Reçue du Mac' : 'Journée chargée'} : ${d.projet.nom} · ${d.titreJour}`)
   if (auto && !nouvelle) return rafraichir()
-  if (auto) vue = 'maintenant'
+  if (auto && (VUES_JOURNEE.includes(vue) || (premiere && ['dispos', 'vide'].includes(vue)))) vue = 'jourj'
   afficher()
 }
 // Mise à jour discrète de l'écran (données reçues en ligne), sans changer d'onglet
@@ -327,11 +335,11 @@ async function tourEnLigne(manuel = false) {
     const { fichiers = {} } = await appelRelais({})
     // Signale au Mac que cet iPhone est associé (RG cesse alors d'ouvrir AirDrop à chaque envoi)
     if (!fichiers.iphone) await appelRelais({ f: 'iphone' }, await chiffrer(etat.relais.secret, { associe: new Date().toISOString(), version: VERSION_APP }))
-    for (const nom of ['dispos', 'jourj']) {
+    for (const nom of ['dispos', 'journees', 'jourj']) {
       if (!fichiers[nom] || fichiers[nom] === etat.revs[nom]) continue
       const lu = await appelRelais({ f: nom })
       const d = await dechiffrer(etat.relais.secret, lu.data)
-      const ok = nom === 'dispos' ? chargerDispos(d, true) : appliquerJournee(d, true)
+      const ok = nom === 'dispos' ? chargerDispos(d, true) : nom === 'journees' ? recevoirJournees(d) : recevoirJourj(d)
       if (ok !== false) {
         etat.revs[nom] = lu.rev
         recu = true
@@ -374,18 +382,21 @@ function planifierEnvoi() {
 }
 
 // ---------- Affichage ----------
-const VUES = ['vide', 'maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils']
+const VUES = ['vide', 'jourj', 'maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils']
 const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'materiel', 'contacts']
-let vue = 'maintenant'
+let vue = 'jourj'
 function changerVue(v) {
   const rien = !etat.donnees && !(etat.dispos || etat.options.length || etat.disposOuvert)
   if (rien && !['outils', 'projets'].includes(v)) v = 'vide'
-  if (!rien && v === 'vide') v = etat.donnees ? 'maintenant' : 'dispos'
-  if (!etat.donnees && VUES_JOURNEE.includes(v)) v = 'dispos'
-  if (v === 'materiel' && !etat.donnees?.materiel?.lignes?.length) v = 'maintenant'
+  if (!rien && v === 'vide') v = aDesJournees() ? 'jourj' : 'dispos'
+  if (!etat.donnees && VUES_JOURNEE.includes(v)) v = aDesJournees() ? 'jourj' : 'dispos'
+  if (v === 'jourj' && !aDesJournees()) v = 'dispos'
+  if (v === 'materiel' && !etat.donnees?.materiel?.lignes?.length) v = 'jourj'
   if (v !== 'prets') fermerCamera()
   vue = v
-  document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === v))
+  const onglet = VUES_JOURNEE.includes(v) ? 'jourj' : v
+  document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.vue === onglet))
+  if (v === 'jourj') afficherJourJ()
   for (const id of VUES) $('#vue-' + id).hidden = id !== v
   if (v === 'outils') window.afficherOutils?.()
   majTitre()
@@ -395,7 +406,10 @@ document.querySelectorAll('#onglets button').forEach((b) => b.addEventListener('
 
 function majTitre() {
   const d = etat.donnees
-  if (vue === 'projets') {
+  if (vue === 'jourj') {
+    $('#projet-nom').textContent = 'Jour J'
+    $('#jour-nom').textContent = d ? `${d.projet.nom} · ${d.titreJour}` : 'Choisissez une journée'
+  } else if (vue === 'projets') {
     $('#projet-nom').textContent = 'Projets'
     $('#jour-nom').textContent = 'Projets · to-do · notes'
   } else if (vue === 'outils') {
@@ -418,12 +432,12 @@ function majTitre() {
 function afficher() {
   const d = etat.donnees
   const dispos = !!(etat.dispos || etat.options.length || etat.disposOuvert)
-  const rien = !(d || dispos)
+  const rien = !(d || dispos || aDesJournees())
   // Barre d'onglets toujours là (Outils en permanence) ; sans rien de chargé : Accueil + Outils
   $('#onglets').hidden = false
   document.querySelectorAll('#onglets button').forEach((b) => {
     const v = b.dataset.vue
-    b.hidden = rien ? !['vide', 'projets', 'outils'].includes(v) : v === 'vide' || (!d && VUES_JOURNEE.includes(v)) || (v === 'materiel' && !d?.materiel?.lignes?.length)
+    b.hidden = rien ? !['vide', 'projets', 'outils'].includes(v) : v === 'vide' || (v === 'jourj' && !aDesJournees())
   })
   const nbOnglets = [...document.querySelectorAll('#onglets button')].filter((b) => !b.hidden).length
   $('#onglets').classList.toggle('serre', nbOnglets > 6)
@@ -1614,6 +1628,69 @@ $('#form-heure').addEventListener('submit', (ev) => {
   afficherDispos()
   toast('Heures enregistrées : envoyez au Mac (⋯ → Sync)')
 })
+
+// ---------- Journées disponibles : reçues de RG (prochaines journées), choix de la journée affichée ----------
+const cleJ = (x) => (x ? (x.projet?.id || x.projetId) + '|' + x.jour : '')
+const aujourdhui = () => isoMaintenant().slice(0, 10)
+const aDesJournees = () => !!etat.donnees || (etat.journees || []).length > 0
+function ajouterAuCatalogue(d) {
+  etat.journees = [...(etat.journees || []).filter((x) => cleJ(x) !== cleJ(d)), d].sort((a, b) => a.jour.localeCompare(b.jour))
+}
+// Fichier « journees » : les prochaines journées des projets en cours ou à venir
+function recevoirJournees(L) {
+  etat.journees = (L.journees || []).map((j) => ({ ...j, genere: L.genere }))
+  if (etat.choixJour && (etat.choixJour.jour < aujourdhui() || !etat.journees.some((x) => cleJ(x) === cleJ(etat.choixJour)))) etat.choixJour = null
+  const cible = etat.journees.find((x) => cleJ(x) === cleJ(etat.choixJour || L.defaut)) || etat.journees[0]
+  sauverSansEnvoi()
+  if (!cible) return rafraichir()
+  return appliquerJournee(cible, true)
+}
+// Fichier « jourj » : journée envoyée depuis Jour J sur l'ordinateur (choisie là-bas : affichée)
+function recevoirJourj(d) {
+  ajouterAuCatalogue(d)
+  if (cleJ(d) !== etat.dernierJourj) {
+    const ok = appliquerJournee(d, true)
+    if (ok === false) return false
+    etat.dernierJourj = cleJ(d)
+    etat.choixJour = { projetId: d.projet.id, jour: d.jour }
+    return sauverSansEnvoi()
+  }
+  if (cleJ(d) === cleJ(etat.donnees)) return appliquerJournee(d, true)
+  sauverSansEnvoi()
+}
+function choisirJournee(k) {
+  const d = (etat.journees || []).find((x) => cleJ(x) === k)
+  if (!d || k === cleJ(etat.donnees)) return
+  if (appliquerJournee(d) === false) return
+  etat.choixJour = { projetId: d.projet.id, jour: d.jour }
+  sauver()
+}
+const JOUR_J = [
+  { id: 'maintenant', ico: '⏱', label: 'Maintenant', sous: (d) => `${d.deroule.length} au déroulé` },
+  { id: 'main', ico: '📋', label: 'Main courante', sous: () => { const n = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte).length; return `${etat.messages.length} message(s)` + (n ? ` · ${n} à envoyer` : '') } },
+  { id: 'heures', ico: '🕘', label: 'Heures', sous: (d) => `${d.pointage?.equipe?.length || 0} personne(s)` + (etat.pointageAEnvoyer ? ' · à envoyer' : '') },
+  { id: 'materiel', ico: '📦', label: 'Matériel', sous: (d) => `${d.materiel.lignes.length} ligne(s)`, si: (d) => d.materiel?.lignes?.length },
+  { id: 'contacts', ico: '☎︎', label: 'Contacts', sous: (d) => `${d.presents.length} présent(s)` },
+]
+function afficherJourJ() {
+  const d = etat.donnees
+  const auj = aujourdhui()
+  const liste = [...(etat.journees || []).filter((x) => x.jour >= auj || cleJ(x) === cleJ(d))]
+  if (d && !liste.some((x) => cleJ(x) === cleJ(d))) liste.push(d)
+  liste.sort((a, b) => a.jour.localeCompare(b.jour) || a.projet.nom.localeCompare(b.projet.nom, 'fr'))
+  const jourCourt = (j) => {
+    if (j === auj) return "Aujourd'hui"
+    const s = new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+    return s[0].toUpperCase() + s.slice(1)
+  }
+  const choix = $('#jj-journees')
+  choix.replaceChildren(...liste.map((x) => el('button', { type: 'button', class: 'journee-choix' + (cleJ(x) === cleJ(d) ? ' actif' : '') + (x.jour < auj ? ' passee' : ''), onclick: () => choisirJournee(cleJ(x)) }, el('b', {}, jourCourt(x.jour)), el('span', {}, x.projet.nom))))
+  $('#jj-aucune').hidden = !!liste.length
+  const menu = $('#jj-menu')
+  menu.replaceChildren()
+  if (d) menu.append(...JOUR_J.filter((x) => !x.si || x.si(d)).map((x) => el('button', { type: 'button', onclick: () => changerVue(x.id) }, el('span', { class: 'ico' }, x.ico), el('b', {}, x.label), el('span', { class: 'petit' }, x.sous(d)))))
+}
+document.querySelectorAll('[data-retour-jourj]').forEach((b) => b.addEventListener('click', () => changerVue('jourj')))
 
 // ---------- Fermer la journée chargée ----------
 function fermerJournee() {

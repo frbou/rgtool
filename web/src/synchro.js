@@ -5,7 +5,8 @@ import { importerRetourIphone, resumeImport } from './iphone.js'
 
 // Boucle de synchronisation en ligne (lancée par App.vue) :
 // - toutes les 20 s : relève les envois de l'iPhone (« retour-… »), les importe puis les efface ;
-// - toutes les 10 min : republie « Mes dispos » (seulement si quelque chose a changé).
+// - toutes les 2 min : republie « Mes dispos » et la journée du téléphone (seulement si elles ont changé) :
+//   la prochaine journée des projets en cours ou à venir, ou celle choisie dans Jour J tant qu'elle n'est pas passée.
 let minuterie = null
 let dernierDispos = 0
 export function demarrerSynchro() {
@@ -24,6 +25,10 @@ export async function tour({ manuel = false } = {}) {
       dernierDispos = Date.now()
       const { publierDisposEnLigne } = await import('./dispos.js')
       await publierDisposEnLigne()
+      const { publierJourneeEnLigne } = await import('./journeeTelephone.js')
+      await publierJourneeEnLigne().catch((e) => {
+        if (manuel) toast('Journée du téléphone : ' + e.message, 'erreur')
+      })
     }
     // Réponses aux demandes de disponibilité : toutes les 2 min (une requête), tout de suite si manuel
     const { releverReponsesDispo } = await import('./disponibilites.js')

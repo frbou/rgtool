@@ -51,23 +51,44 @@ const champNombre = (label, valeur, fn, unite = '') =>
 const ligne = (a, b) => el('div', { class: 'ligne-outil' }, el('b', {}, a), el('span', {}, b))
 
 const OUTILS = [
-  { id: 'surete', label: 'Sûreté', sous: "Files, durée d'entrée" },
-  { id: 'ssiap', label: 'SSIAP', sous: 'Incendie · type L' },
-  { id: 'dps', label: 'DPS', sous: 'Secours · RNMSC' },
-  { id: 'degagements', label: 'Dégagements', sous: 'Unités de passage' },
-  { id: 'structures', label: 'Structures', sous: 'Ensembles démontables' },
+  { id: 'surete', label: 'Sûreté', sous: "Files, durée d'entrée", ico: '🛂' },
+  { id: 'ssiap', label: 'SSIAP', sous: 'Incendie · type L', ico: '🧯' },
+  { id: 'dps', label: 'DPS', sous: 'Secours · RNMSC', ico: '⛑️' },
+  { id: 'degagements', label: 'Dégagements', sous: 'Unités de passage', ico: '🚪' },
+  { id: 'structures', label: 'Structures', sous: 'Ensembles démontables', ico: '🏗️' },
 ]
+// Page d'accueil (un bouton par outil) ou page d'un outil ; l'onglet rouvre toujours l'accueil
+let ouvert = null
 
 let resultats = () => {}
 function afficher() {
   const v = $('#vue-outils')
   if (!v) return
-  remplir($('#outils-choix'), choix(OUTILS, st.outil, (id) => { st.outil = id; garder(); afficher() }, 2))
   const corps = $('#outils-corps')
+  const o = OUTILS.find((x) => x.id === ouvert)
+  const entete = v.querySelector('.entete-liste')
+  if (entete) entete.hidden = !!o
+  if (!o) {
+    resultats = () => {}
+    remplir($('#outils-choix'), el('div', { class: 'menu-outils' }, ...OUTILS.map((x) => el('button', { type: 'button', onclick: () => { ouvrirOutil(x.id) } }, el('span', { class: 'ico' }, x.ico), el('b', {}, x.label), el('span', { class: 'petit' }, x.sous)))))
+    remplir(corps)
+    return
+  }
+  remplir($('#outils-choix'),
+    el('button', { type: 'button', class: 'retour-outils', onclick: () => { ouvert = null; afficher(); window.scrollTo(0, 0) } }, '‹ Tous les outils'),
+    el('div', { class: 'titre-page-outil' }, `${o.ico} ${o.label}`),
+    el('p', { class: 'petit' }, o.sous))
   const res = el('div', { class: 'res-outil' })
-  const f = { surete, ssiap, dps, degagements, structures }[st.outil] || surete
+  const f = { surete, ssiap, dps, degagements, structures }[o.id]
   remplir(corps, ...f(res), res)
   resultats()
+}
+function ouvrirOutil(id) {
+  ouvert = id
+  st.outil = id
+  garder()
+  afficher()
+  window.scrollTo(0, 0)
 }
 
 // ---------- Sûreté
@@ -253,5 +274,5 @@ function structures(res) {
   ]
 }
 
-window.afficherOutils = afficher
+window.afficherOutils = () => { ouvert = null; afficher() }
 if (!$('#vue-outils')?.hidden) afficher()
