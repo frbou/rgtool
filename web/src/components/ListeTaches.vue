@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { taches, ajouterTache, grouper, GROUPES, PRIORITES } from '../taches.js'
 import { isoLocal, ajouterJours } from '../state.js'
 import TacheLigne from './TacheLigne.vue'
+import KanbanTaches from './KanbanTaches.vue'
 import { personnes, nomComplet } from '../annuaire.js'
 
 const props = defineProps({
@@ -14,6 +15,12 @@ const props = defineProps({
 })
 
 const g = computed(() => grouper(props.liste))
+// Affichage en liste (par échéance) ou en colonnes (kanban, par statut), mémorisé
+const vue = ref(localStorage.getItem('rg-taches-vue') === 'kanban' ? 'kanban' : 'liste')
+function choisirVue(v) {
+  vue.value = v
+  localStorage.setItem('rg-taches-vue', v)
+}
 const voirFaites = ref(false)
 const nbOuvertes = computed(() => props.liste.length - g.value.faites.length)
 
@@ -65,19 +72,26 @@ const responsables = computed(() =>
       <option v-for="r in responsables" :key="r" :value="r" />
     </datalist>
 
+    <div v-if="liste.length && !masquerFaites" class="choix-vue" role="group" aria-label="Affichage">
+      <button type="button" :class="{ actif: vue === 'liste' }" @click="choisirVue('liste')">☰ Liste</button>
+      <button type="button" :class="{ actif: vue === 'kanban' }" @click="choisirVue('kanban')">▥ Colonnes</button>
+      <span v-if="vue === 'kanban'" class="small muted">Glissez une carte d'une colonne à l'autre pour changer son statut.</span>
+    </div>
+
     <div v-if="!liste.length" class="panneau vide">Aucune tâche. Ajoutez la première ci-dessus.</div>
+    <KanbanTaches v-else-if="vue === 'kanban' && !masquerFaites" :liste="liste" :afficher-source="afficherSource" :responsables="responsables" />
     <div v-else-if="!nbOuvertes && !voirFaites" class="panneau vide">Tout est fait.</div>
 
-    <template v-for="gr in GROUPES" :key="gr.cle">
+    <template v-if="vue !== 'kanban' || masquerFaites"><template v-for="gr in GROUPES" :key="gr.cle">
       <section v-if="g[gr.cle].length" class="groupe">
         <h3 :class="gr.classe">{{ gr.label }} <span class="nb">{{ g[gr.cle].length }}</span></h3>
         <div class="panneau corps">
           <TacheLigne v-for="x in g[gr.cle]" :key="x.t.id" :x="x" :afficher-source="afficherSource" />
         </div>
       </section>
-    </template>
+    </template></template>
 
-    <section v-if="g.faites.length && !masquerFaites" class="groupe">
+    <section v-if="g.faites.length && !masquerFaites && vue !== 'kanban'" class="groupe">
       <button class="bascule" @click="voirFaites = !voirFaites">
         {{ voirFaites ? '▾' : '▸' }} Faites <span class="nb">{{ g.faites.length }}</span>
       </button>
@@ -105,4 +119,9 @@ const responsables = computed(() =>
 .nb { font-weight: 400; margin-left: 4px; }
 .bascule { background: none; border: 0; cursor: pointer; padding: 0; font-family: inherit; }
 .corps { padding: 4px 8px; }
+.choix-vue { display: flex; align-items: center; gap: 4px; margin: -6px 0 12px; }
+.choix-vue button { background: none; border: 1px solid var(--line); padding: 4px 10px; font: inherit; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.choix-vue button:first-child { border-radius: 6px 0 0 6px; }
+.choix-vue button:nth-child(2) { border-radius: 0 6px 6px 0; margin-left: -5px; margin-right: 8px; }
+.choix-vue button.actif { background: var(--soft); color: var(--ink); border-color: var(--muted); }
 </style>
