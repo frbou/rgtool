@@ -8,7 +8,7 @@ import { euros } from '../bureau.js'
 import { csv, telecharger } from '../exports.js'
 import { intermittence, projetsRG, ajouterMois } from '../intermittence.js'
 import {
-  revenus, reglagesRevenus, recetteVide, revenusMois, tauxHoraire, reglerTaux, supprimerTaux, employeursConnus, COEF_JNI, DIVISEUR_JNI,
+  revenus, reglagesRevenus, recetteVide, revenusMois, CALCULS_AE, tauxHoraire, reglerTaux, supprimerTaux, employeursConnus, COEF_JNI, DIVISEUR_JNI,
   ABATTEMENTS_AE, SMIC_HORAIRE_DEFAUT, JOURS_TRAVAIL_SANS_INDEMNISATION,
 } from '../revenus.js'
 
@@ -36,9 +36,10 @@ const r = computed(() => (pret.value ? revenusMois(mois.value) : null))
 const reg = computed(() => reglagesRevenus())
 function regler(champ, v) {
   // reglagesRevenus() reprend l'ancien tauxNet et le retire
-  revenus.etat.doc.reglages = { ...reglagesRevenus(), [champ]: v === '' ? '' : Number(v) }
+  revenus.etat.doc.reglages = { ...reglagesRevenus(), [champ]: champ === 'calculAE' ? v : v === '' ? '' : Number(v) }
   revenus.sauver()
 }
+const aLHeure = computed(() => reg.value.calculAE === 'heures')
 
 // Année du mois affiché, mois par mois
 const annee = computed(() => {
@@ -54,13 +55,13 @@ function ajouterRecette() {
   const x = n.value
   if (!x.date) return toast('Indiquez la date.', 'erreur')
   if (!(Number(x.montant) > 0)) return toast('Indiquez le montant encaissé.', 'erreur')
-  revenus.ajouter({ ...x, montant: Number(x.montant), client: x.client.trim(), libelle: x.libelle.trim() })
+  revenus.ajouter({ ...x, montant: Number(x.montant), heures: Number(x.heures) > 0 ? Number(x.heures) : '', client: x.client.trim(), libelle: x.libelle.trim() })
   mois.value = x.date.slice(0, 7)
   n.value = recetteVide({ date: x.date })
   toast('Recette ajoutée')
 }
 function modifierRecette(x, champ, v) {
-  revenus.modifier(x.id, { [champ]: champ === 'montant' ? (v === '' ? '' : Number(v)) : v })
+  revenus.modifier(x.id, { [champ]: champ === 'montant' || champ === 'heures' ? (v === '' ? '' : Number(v)) : v })
 }
 const supprimerRecette = (x) => revenus.supprimer(x.id, `Recette « ${x.libelle || x.client || euros(x.montant)} » supprimée`)
 const clients = computed(() => [...new Set((revenus.etat.doc.items || []).map((x) => x.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')))
@@ -143,7 +144,7 @@ function exporter() {
             </tbody>
             <tfoot><tr><th colspan="3">Total</th><th class="droite">{{ h1(r.heures) }}</th><th class="droite nowrap">{{ euros(r.brut) }}</th></tr></tfoot>
           </table>
-          <p class="small muted pad">Brut de l'AEM s'il est saisi, sinon heures × taux horaire (≈). Un contrat à cheval sur deux mois est réparti au prorata des jours. Jours non indemnisés = (heures salariées + heures de l'auto-entreprise) × {{ COEF_JNI }} ÷ {{ DIVISEUR_JNI }}, arrondi à l'entier inférieur ; à partir de {{ JOURS_TRAVAIL_SANS_INDEMNISATION }} jours de travail (heures ÷ 8), aucun jour indemnisable (annexe 8, art. 30). Heures de l'auto-entreprise = chiffre d'affaires après abattement ÷ SMIC horaire brut. Hors franchises, délai d'attente et plafond de cumul : à vérifier sur votre actualisation France Travail.</p>
+          <p class="small muted pad">Brut de l'AEM s'il est saisi, sinon heures × taux horaire (≈). Un contrat à cheval sur deux mois est réparti au prorata des jours. Jours non indemnisés = (heures salariées + heures de l'auto-entreprise) × {{ COEF_JNI }} ÷ {{ DIVISEUR_JNI }}, arrondi à l'entier inférieur ; à partir de {{ JOURS_TRAVAIL_SANS_INDEMNISATION }} jours de travail (heures ÷ 8), aucun jour indemnisable (annexe 8, art. 30). Heures de l'auto-entreprise = {{ aLHeure ? 'heures facturées (facturation à l\'heure), sinon chiffre d\'affaires après abattement ÷ SMIC' : 'chiffre d\'affaires après abattement ÷ SMIC horaire brut' }}. Hors franchises, délai d'attente et plafond de cumul : à vérifier sur votre actualisation France Travail.</p>
         </div>
 
         <h2>Sur l'année {{ mois.slice(0, 4) }}</h2>
@@ -169,22 +170,27 @@ function exporter() {
             <input v-model="n.client" list="rev-clients" placeholder="Client" aria-label="Client" />
             <input v-model="n.libelle" placeholder="Prestation" aria-label="Prestation" class="large" />
             <label class="unite"><input v-model="n.montant" type="number" min="0" step="0.01" placeholder="Montant" aria-label="Montant encaissé" class="nombre" /> €</label>
+            <label v-if="aLHeure" class="unite"><input v-model="n.heures" type="number" min="0" step="0.25" placeholder="Heures" aria-label="Heures facturées" class="nombre court" /> h</label>
             <button class="btn primaire">Ajouter</button>
           </form>
           <datalist id="rev-clients"><option v-for="c in clients" :key="c" :value="c" /></datalist>
           <p v-if="!r.recettes.length" class="small muted">Aucune recette encaissée en {{ libMois(mois).toLowerCase() }}.</p>
-          <table v-else class="liste">
-            <thead><tr><th>Date</th><th>Client</th><th>Prestation</th><th class="droite">Montant</th><th></th></tr></thead>
+          <table v-else class="liste recettes">
+            <thead><tr><th class="c-date">Date</th><th class="c-texte">Client</th><th class="c-texte">Prestation</th><th class="droite">{{ aLHeure ? 'Montant · heures' : 'Montant' }}</th><th></th></tr></thead>
             <tbody>
               <tr v-for="x in r.recettes" :key="x.id">
                 <td><input type="date" :value="x.date" aria-label="Date" @change="modifierRecette(x, 'date', $event.target.value)" /></td>
                 <td><input :value="x.client" list="rev-clients" aria-label="Client" @change="modifierRecette(x, 'client', $event.target.value)" /></td>
                 <td><input :value="x.libelle" aria-label="Prestation" @change="modifierRecette(x, 'libelle', $event.target.value)" /></td>
-                <td class="droite nowrap"><input class="nombre" type="number" min="0" step="0.01" :value="x.montant" aria-label="Montant" @change="modifierRecette(x, 'montant', $event.target.value)" /> €</td>
+                <td class="droite nowrap"><input class="nombre" type="number" min="0" step="0.01" :value="x.montant" aria-label="Montant" @change="modifierRecette(x, 'montant', $event.target.value)" /> €<div v-if="aLHeure" class="ligne-heures"><input class="nombre court" :class="{ manque: !(Number(x.heures) > 0) }" type="number" min="0" step="0.25" :value="x.heures" placeholder="—" aria-label="Heures facturées" @change="modifierRecette(x, 'heures', $event.target.value)" /> h</div></td>
                 <td class="actions"><button class="btn discret mini danger" title="Supprimer" @click="supprimerRecette(x)">✕</button></td>
               </tr>
             </tbody>
           </table>
+          <p v-if="r.recettes.length" class="small muted">
+            <template v-if="aLHeure">Facturation à l'heure : {{ h1(r.heuresAE) }} retenue(s) pour France Travail ce mois.<template v-if="r.recettesSansHeures"> {{ r.recettesSansHeures }} recette(s) sans heures indiquées, comptée(s) au chiffre d'affaires ÷ SMIC.</template></template>
+            <template v-else>Chiffre d'affaires après abattement ÷ SMIC : ≈ {{ h1(r.heuresAE) }} retenue(s) ce mois.</template>
+          </p>
         </div>
 
         <h2>Taux horaires bruts par employeur</h2>
@@ -214,6 +220,11 @@ function exporter() {
           <label class="champ"><span>Allocation journalière (€, ARE)</span><input class="nombre" type="number" min="0" step="0.01" :value="reg.aj" placeholder="—" @change="regler('aj', $event.target.value)" /></label>
           <label class="champ"><span>Cotisations salariales (%)</span><input class="nombre" type="number" min="0" max="100" step="0.1" :value="reg.cotisationsSalariales" placeholder="—" @change="regler('cotisationsSalariales', $event.target.value)" /></label>
           <label class="champ"><span>Cotisations auto-entreprise (%)</span><input class="nombre" type="number" min="0" max="100" step="0.1" :value="reg.tauxCotisations" placeholder="—" @change="regler('tauxCotisations', $event.target.value)" /></label>
+          <label class="champ"><span>Heures de l'auto-entreprise pour France Travail</span>
+            <select :value="reg.calculAE || 'ca'" @change="regler('calculAE', $event.target.value)">
+              <option v-for="c in CALCULS_AE" :key="c.v" :value="c.v">{{ c.label }}</option>
+            </select>
+          </label>
           <label class="champ"><span>Activité de l'auto-entreprise</span>
             <select :value="reg.abattementAE === undefined || reg.abattementAE === '' ? 34 : reg.abattementAE" @change="regler('abattementAE', $event.target.value)">
               <option v-for="a in ABATTEMENTS_AE" :key="a.v" :value="a.v">{{ a.label }}</option>
@@ -229,6 +240,7 @@ function exporter() {
 </template>
 
 <style scoped>
+.nombre.manque { border-color: var(--warn, #b7791f); }
 .barre { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .barre input[type='month'] { width: auto; }
 .titre-mois { font-size: 16px; margin-left: 6px; }
@@ -247,6 +259,16 @@ h3 { font-size: 13.5px; margin: 8px 0 4px; }
 .droite { text-align: right; }
 .nowrap { white-space: nowrap; }
 .nombre { width: 90px; text-align: right; }
+.nombre.court { width: 64px; }
+.ligne-heures { margin-top: 4px; }
+.recettes { table-layout: fixed; }
+.recettes th, .recettes td { padding: 6px 4px; }
+.recettes .c-date { width: 128px; }
+.recettes th:nth-child(4) { width: 112px; }
+.recettes th:last-child { width: 34px; }
+.recettes td input { width: 100%; min-width: 0; }
+.recettes td input.nombre { width: 78px; }
+.recettes td input.nombre.court { width: 60px; }
 .unite { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .saisie { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 .saisie input { width: auto; }

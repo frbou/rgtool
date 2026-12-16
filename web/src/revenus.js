@@ -9,7 +9,8 @@ import { employeurDuProjet, intermittence, reglages as reglagesInt, elementsComp
 // revenus.json : { items: [recette], reglages: { aj, cotisationsSalariales, tauxCotisations } }
 // (ancien réglage tauxNet = « net / brut en % », souvent saisi comme un taux de
 // cotisations : repris en cotisationsSalariales, voir reglagesRevenus)
-// recette : { id, date, client, libelle, montant (chiffre d'affaires encaissé), notes }
+// recette : { id, date, client, libelle, montant (chiffre d'affaires encaissé), heures (facturation à l'heure), notes }
+// reglages.calculAE : 'ca' (défaut : CA après abattement ÷ SMIC) | 'heures' (heures facturées, prises telles quelles)
 // Taux horaires bruts par employeur et par fonction : intermittence.json
 //   « tauxHoraires » { [employeur]: { [fonction]: € brut / h } }
 export const revenus = creerCollection({
@@ -25,7 +26,7 @@ export function reglagesRevenus() {
   delete r.tauxNet
   return r
 }
-export const recetteVide = (champs = {}) => ({ id: nouvelId('rec'), date: isoLocal(), client: '', libelle: '', montant: '', notes: '', ...champs })
+export const recetteVide = (champs = {}) => ({ id: nouvelId('rec'), date: isoLocal(), client: '', libelle: '', montant: '', heures: '', notes: '', ...champs })
 
 // --- Taux horaires bruts ---
 export const tauxHoraires = () => intermittence.etat.doc.tauxHoraires || {}
@@ -122,6 +123,30 @@ export function heuresAE(ca, r = reglagesRevenus()) {
   return ((Number(ca) || 0) * (1 - abatt / 100)) / smic
 }
 
+// Deux façons de compter les heures de l'auto-entreprise :
+// - 'ca' : chiffre d'affaires après abattement ÷ SMIC horaire (heuresAE) ;
+// - 'heures' : facturation à l'heure, France Travail retient directement les heures facturées.
+//   Une recette sans heures indiquées est comptée au chiffre d'affaires (et signalée).
+export const CALCULS_AE = [
+  { v: 'ca', label: "Sur le chiffre d'affaires (CA après abattement ÷ SMIC)" },
+  { v: 'heures', label: "Facturation à l'heure (heures facturées)" },
+]
+export function heuresAutoEntreprise(recettes, r = reglagesRevenus()) {
+  const ca = recettes.reduce((t, x) => t + (Number(x.montant) || 0), 0)
+  if (r.calculAE !== 'heures') return { heures: heuresAE(ca, r), mode: 'ca', sansHeures: 0 }
+  let h = 0
+  let caSans = 0
+  let sansHeures = 0
+  for (const x of recettes) {
+    if (Number(x.heures) > 0) h += Number(x.heures)
+    else if (Number(x.montant) > 0) {
+      caSans += Number(x.montant)
+      sansHeures++
+    }
+  }
+  return { heures: h + heuresAE(caSans, r), mode: 'heures', sansHeures }
+}
+
 const finDuMois = (m) => ajouterJours(ajouterMois(m + '-01', 1), -1)
 export const joursDuMois = (m) => Number(finDuMois(m).slice(8, 10))
 
@@ -169,7 +194,8 @@ export function revenusMois(m) {
   const tauxNet = cotisSal ? 1 - cotisSal : 0
   const recettes = (revenus.etat.doc.items || []).filter((x) => x.date?.startsWith(m)).sort((a, b) => a.date.localeCompare(b.date))
   const ca = recettes.reduce((t, x) => t + (Number(x.montant) || 0), 0)
-  const hAE = heuresAE(ca, r)
+  const hAEcalc = heuresAutoEntreprise(recettes, r)
+  const hAE = hAEcalc.heures
   const jni = joursNonIndemnises(heures + hAE, nbJours)
   const jniSalaires = joursNonIndemnises(heures, nbJours)
   const joursIndemnisables = nbJours - jni
@@ -182,7 +208,7 @@ export function revenusMois(m) {
     mois: m, du, au, nbJours, lignes: groupees, heures, brut,
     salairesNet: tauxNet ? brut * tauxNet : null,
     estime: groupees.some((l) => l.estime), sansTaux: groupees.some((l) => l.sansTaux),
-    jni, jniSalaires, heuresAE: hAE, joursIndemnisables, aj, allocations,
+    jni, jniSalaires, heuresAE: hAE, modeAE: hAEcalc.mode, recettesSansHeures: hAEcalc.sansHeures, joursIndemnisables, aj, allocations,
     recettes, ca, aeNet: tauxCotis ? ae : null,
     // Revenu global : salaires (net si le taux est réglé, sinon brut) + allocations + auto-entreprise (après cotisations si réglé)
     total: salaires + allocations + ae,
