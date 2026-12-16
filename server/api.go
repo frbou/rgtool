@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -150,6 +152,28 @@ func (a *API) routes(static fs.FS) http.Handler {
 		}
 		d["id"] = id
 		writeJSON(w, 200, d)
+	})
+	// Suppression définitive : sauvegarde automatique d'abord (sans les documents joints)
+	mux.HandleFunc("DELETE /api/projets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !a.store.projectExists(id) {
+			writeErr(w, ErrNotFound)
+			return
+		}
+		sauvegarde := ""
+		if a.backupFn != nil {
+			nom, err := a.backupFn()
+			if err != nil {
+				writeErr(w, fmt.Errorf("sauvegarde avant suppression impossible : %w", err))
+				return
+			}
+			sauvegarde = nom
+		}
+		if err := a.store.DeleteProject(id); err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, 200, Doc{"ok": true, "sauvegarde": filepath.Base(sauvegarde)})
 	})
 	mux.HandleFunc("POST /api/projets/{id}/dupliquer", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")

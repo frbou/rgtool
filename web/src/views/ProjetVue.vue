@@ -3,7 +3,8 @@ import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { api } from '../api.js'
 import { state, chargerProjets, toast, marquerEcriture, STATUT_CLASSES, formatPeriode } from '../state.js'
-import { taches, toutes, chargerTaches } from '../taches.js'
+import { taches, toutes, chargerTaches, ajouterTache } from '../taches.js'
+import { profilsDe, trouverProfil, tachesAAjouter, lieuConvient, pasUnErp } from '../profils.js'
 import ListeTaches from '../components/ListeTaches.vue'
 import EquipeProjet from '../components/EquipeProjet.vue'
 import PlanningProjet from '../components/PlanningProjet.vue'
@@ -105,13 +106,20 @@ async function enregistrer() {
   }
   enregistrement.value = true
   try {
+    // Type de manifestation : tâches à prévoir et demandes GN 6, une seule fois par projet
+    const nouvelles = tachesAAjouter(f.value, trouverProfil(state.config, f.value.profil), (f.value.lieux || []).map((id) => lieux.trouver(id)).filter(Boolean))
+    if (nouvelles.length) f.value.tachesAuto = [...(f.value.tachesAuto || []), ...nouvelles.map((x) => x.cle)]
     const p = await api.saveProjet(f.value)
+    if (nouvelles.length) {
+      if (!taches.sources[p.id]) await chargerTaches()
+      for (const x of nouvelles) await ajouterTache(p.id, { titre: x.titre, notes: x.notes, echeance: x.echeance, priorite: x.priorite })
+    }
     p.contacts ||= []
     projet.value = p
     f.value = JSON.parse(JSON.stringify(p))
     marquerEcriture()
     await chargerProjets()
-    toast('Projet enregistré')
+    toast(nouvelles.length ? `Projet enregistré · ${nouvelles.length} tâche(s) ajoutée(s) à la to-do : ${nouvelles.map((x) => x.titre).join(' ; ')}` : 'Projet enregistré')
   } catch (e) {
     if (e.status === 409) {
       toast('Le projet a été modifié ailleurs (autre onglet ?). Rechargez avant de réenregistrer.', 'erreur')
@@ -152,6 +160,28 @@ async function dupliquer() {
   }
 }
 
+// Suppression définitive (sauvegarde automatique faite par le serveur juste avant, sans les documents joints)
+const suppression = ref(null) // { saisie, envoi }
+const nomConfirme = computed(() => suppression.value && suppression.value.saisie.trim() === projet.value.nom.trim())
+async function supprimerDefinitivement() {
+  if (!nomConfirme.value) return
+  suppression.value.envoi = true
+  try {
+    const r = await api.supprimerProjet(props.id)
+    f.value = JSON.parse(JSON.stringify(projet.value)) // plus de modification en attente : quitter sans question
+    const nom = projet.value.nom
+    suppression.value = null
+    marquerEcriture()
+    await chargerProjets()
+    await chargerTaches()
+    toast(`« ${nom} » supprimé définitivement${r.sauvegarde ? ` (sauvegarde ${r.sauvegarde} faite juste avant)` : ''}`)
+    router.push('/')
+  } catch (e) {
+    suppression.value.envoi = false
+    toast(e.message, 'erreur')
+  }
+}
+
 async function archiver(val) {
   f.value.statut = val ? 'Archivé' : 'Terminé'
   await enregistrer()
@@ -165,6 +195,23 @@ const conventionLieu = computed(() => {
   const r = f.value && conventionDuProjet({ lieux: f.value.lieux })
   return r?.convention ? r : null
 })
+
+// Lieux sans jauge (ni jauge, ni effectif ERP dans leur fiche) : jauge attendue demandée dans le projet (`projet.jauges` {lieuId: n})
+const lieuxSansJauge = computed(() => (f.value?.lieux || []).map((id) => lieux.trouver(id)).filter((l) => l && !(Number(l.jauge) > 0) && !(Number(l.erp?.effectif) > 0)))
+function poserJauge(id, v) {
+  f.value.jauges ||= {}
+  const n = Number(v)
+  if (v === '' || !(n >= 0)) delete f.value.jauges[id]
+  else f.value.jauges[id] = n
+}
+// Démarches pas encore dans la to-do (ajoutées à l'enregistrement, ou tout de suite par le bouton)
+const demarchesAAjouter = computed(() => (f.value ? tachesAAjouter(f.value, profilChoisi.value, (f.value.lieux || []).map((id) => lieux.trouver(id)).filter(Boolean)) : []))
+const jaugeTotale = computed(() => lieuxSansJauge.value.reduce((s, l) => s + (Number(f.value.jauges?.[l.id]) || 0), 0))
+
+// Type de manifestation : lieux dont le type d'ERP ne convient pas (→ GN 6)
+const profilChoisi = computed(() => trouverProfil(state.config, f.value?.profil))
+const lieuxGN6 = computed(() => (f.value?.lieux || []).map((id) => lieux.trouver(id)).filter((l) => l && lieuConvient(profilChoisi.value, l) === false))
+const lieuxPublics = computed(() => (f.value?.lieux || []).map((id) => lieux.trouver(id)).filter((l) => l?.pleinAir && l.domainePublic))
 
 // Compagnies / groupes du projet (références vers le répertoire)
 if (!structures.etat.charge) structures.charger()
@@ -267,6 +314,7 @@ onUnmounted(() => {
           <button class="item" title="Réutiliser ce projet comme modèle pour de futurs projets" @click="enregistrerModele = true">Enregistrer comme modèle…</button>
           <button v-if="projet.statut !== 'Archivé'" class="item" @click="archiver(true)">Archiver</button>
           <button v-else class="item" @click="archiver(false)">Désarchiver</button>
+          <button class="item danger" @click="suppression = { saisie: '', envoi: false }">Supprimer définitivement…</button>
         </div>
       </details>
     </div>
@@ -309,6 +357,21 @@ onUnmounted(() => {
             </select>
           </label>
           <label class="champ"><span>Couleur</span><input type="color" v-model="f.couleur" /></label>
+          <label class="champ large" title="Ajoute à la to-do les démarches propres à ce type de manifestation, et une demande GN 6 si le type d'ERP d'un lieu ne convient pas (Paramètres → Types de manifestation)">
+            <span>Type de manifestation</span>
+            <select :value="f.profil || ''" @change="f.profil = $event.target.value">
+              <option value="">— Non précisé —</option>
+              <option v-for="pr in profilsDe(state.config)" :key="pr.id" :value="pr.id">{{ pr.nom }}</option>
+            </select>
+          </label>
+          <div v-if="demarchesAAjouter.length" class="large demarches">
+            <b>{{ demarchesAAjouter.length }} démarche(s) à ajouter à la to-do :</b>
+            <ul><li v-for="d in demarchesAAjouter" :key="d.cle">{{ d.titre }}<span v-if="d.echeance" class="muted"> · avant le {{ new Date(d.echeance + 'T12:00').toLocaleDateString('fr-FR') }}</span></li></ul>
+            <button type="button" class="btn primaire" :disabled="enregistrement" @click="enregistrer">Ajouter à la to-do</button>
+            <span v-if="!f.debut" class="small muted"> Sans date de début, les tâches n'ont pas d'échéance.</span>
+          </div>
+          <p v-for="l in lieuxGN6" :key="l.id" class="large alerte small">⚠ {{ l.nom }} : {{ pasUnErp(l) ? 'pas un ERP' : `type d'ERP ${l.erp.type} différent de « ${profilChoisi.nom} »` }} → demande d'utilisation exceptionnelle des locaux (GN 6) au maire, au moins 2 mois avant. {{ (f.tachesAuto || []).some((c) => c === `gn6:${l.id}` || c === `gn6:${profilChoisi?.id}:${l.id}`) ? 'Déjà dans la to-do.' : 'Ajoutée à la to-do à l\'enregistrement.' }}</p>
+          <p v-if="lieuxPublics.length" class="large muted small">{{ lieuxPublics.map((l) => l.nom).join(', ') }} : plein air sur le domaine public → demande d'occupation de l'espace public dans la to-do.</p>
           <label class="champ large" title="Seuils de durée, repos, amplitude et pauses pour les contrôles de ce projet. Juridiquement : la convention de l'employeur.">
             <span>Convention collective</span>
             <select :value="f.convention || ''" @change="f.convention = $event.target.value">
@@ -353,6 +416,13 @@ onUnmounted(() => {
             <option value="">{{ lieux.etat.doc.items.length ? '+ Ajouter un lieu du répertoire…' : 'Répertoire vide : créez un lieu' }}</option>
             <option v-for="l in lieuxDispo" :key="l.id" :value="l.id">{{ l.nom }}{{ l.ville ? ' — ' + l.ville : '' }}</option>
           </select>
+        </div>
+        <div v-if="lieuxSansJauge.length" class="jauges">
+          <label v-for="l in lieuxSansJauge" :key="l.id" class="champ">
+            <span>Jauge attendue — {{ l.nom }}</span>
+            <input type="number" min="0" :value="f.jauges?.[l.id] ?? ''" placeholder="Nombre de personnes" @input="poserJauge(l.id, $event.target.value)" />
+          </label>
+          <p class="small muted">Ces lieux n'ont pas de jauge dans leur fiche : indiquez le public attendu pour ce projet.<template v-if="jaugeTotale > 1500"> Plus de 1 500 personnes : la déclaration de la manifestation (au maire au moins 1 mois avant, ou en préfecture pour un rassemblement festif) est ajoutée à la to-do à l'enregistrement.</template></p>
         </div>
       </section>
 
@@ -425,6 +495,18 @@ onUnmounted(() => {
       <p>Ce module arrive en phase {{ ongletActif.phase }}.</p>
     </div>
 
+    <div v-if="suppression" class="voile" @mousedown.self="suppression = null" @keydown.esc="suppression = null">
+      <form class="modale" @submit.prevent="supprimerDefinitivement">
+        <h2>Supprimer définitivement « {{ projet.nom }} » ?</h2>
+        <p>Tout le projet est effacé : planning, équipe, to-do, notes, main courante, pointage, VHR, matériel, feuilles de route <b>et les documents joints</b>. Cela ne s'annule pas.</p>
+        <p class="small muted">Une sauvegarde automatique est faite juste avant (Paramètres → Sauvegardes) ; elle ne contient pas les documents joints. Pour seulement retirer le projet des listes, utilisez plutôt <b>Archiver</b>.</p>
+        <label class="champ"><span>Pour confirmer, tapez le nom du projet</span><input v-model="suppression.saisie" :placeholder="projet.nom" autofocus /></label>
+        <div class="actions-suppr">
+          <button type="button" class="btn" @click="suppression = null">Annuler</button>
+          <button class="btn primaire danger-plein" :disabled="!nomConfirme || suppression.envoi">Supprimer définitivement</button>
+        </div>
+      </form>
+    </div>
     <EnregistrerModeleProjet v-if="enregistrerModele" :projet="projet" @fermer="enregistrerModele = false" />
   </template>
 </template>
@@ -440,6 +522,13 @@ onUnmounted(() => {
 .menu-plus .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; padding: 6px; min-width: 240px; display: flex; flex-direction: column; }
 .menu-plus .item { background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 6px; font: inherit; color: var(--ink); cursor: pointer; }
 .menu-plus .item:hover { background: var(--soft); }
+.menu-plus .item.danger { color: var(--err); border-top: 1px solid var(--line); border-radius: 0; margin-top: 4px; }
+.demarches { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 14px; }
+.demarches ul { margin: 6px 0 10px 18px; padding: 0; }
+.jauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; margin-top: 14px; }
+.jauges p { grid-column: 1 / -1; margin: 0; }
+.actions-suppr { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.danger-plein { background: var(--err); border-color: var(--err); }
 .onglets { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
 .groupe { display: flex; align-items: center; flex-wrap: wrap; gap: 0 2px; }
 .groupe.ouvert { background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 8px 8px 0 0; padding: 0 4px; }

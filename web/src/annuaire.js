@@ -85,6 +85,8 @@ export function lieuVide() {
     acces: '',
     quai: '',
     erp: { type: '', typesAnnexes: [], categorie: '', effectif: null },
+    pleinAir: false, // lieu en plein air
+    domainePublic: false, // en plein air, sur le domaine public (rue, place, parc municipal) → occupation de l'espace public
     contacts: [],
     materiel: [], // inventaire : [{ refId, qte, note }] (materiel.js)
     notes: '',
@@ -123,6 +125,8 @@ export const CATEGORIES_ERP = [
   { v: '4', label: '4e catégorie', detail: '≤ 300' },
   { v: '5', label: '5e catégorie', detail: 'sous le seuil du type' },
 ]
+// Lieu qui n'est pas un ERP (local, entrepôt, terrain…) : y accueillir du public demande une autorisation (GN 6)
+export const NON_ERP = 'aucun'
 export const libelleTypeErp = (code) => TYPES_ERP.find((t) => t.code === code)?.libelle || ''
 // Catégorie indiquée par l'effectif total admissible (public + personnel).
 // En dessous de 301 personnes, 4e ou 5e selon le seuil propre au type : RG ne tranche pas.
@@ -136,6 +140,7 @@ export function categorieSelonEffectif(n) {
 }
 // « ERP type L (+ N), 3e catégorie »
 export function resumeErp(erp) {
+  if (erp?.type === NON_ERP) return 'Pas un ERP'
   if (!erp?.type && !erp?.categorie) return ''
   const types = erp.type ? `type ${erp.type}${erp.typesAnnexes?.length ? ' (+ ' + erp.typesAnnexes.join(', ') + ')' : ''}` : ''
   const cat = CATEGORIES_ERP.find((c) => c.v === erp.categorie)?.label || ''

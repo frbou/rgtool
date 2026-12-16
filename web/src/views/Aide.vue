@@ -51,6 +51,8 @@ const sections = [
         <li><b>+ Nouveau projet</b> depuis le tableau de bord. Chaque projet a ses onglets : Infos, To-do, Équipe, Programmation, Planning, Pointage, VHR, Feuilles de route.</li>
         <li>Infos : structure, dates, statut, couleur, lieux (choisis dans le répertoire), contacts de production et documents joints.</li>
         <li><b>Dupliquer</b> copie un projet (planning, équipe, tâches, VHR) : pratique pour une reprise ou une nouvelle date de tournée.</li>
+        <li><b>Jauge attendue</b> : demandée dans l'onglet Infos pour les lieux du projet qui n'ont pas de jauge dans leur fiche. <b>Supprimer définitivement</b> un projet : menu ⋯ (sauvegarde automatique juste avant, sans les documents joints).</li>
+        <li><b>Type de manifestation</b> (Nouveau projet ou Infos) : ses démarches (buvette) vont dans la to-do du projet ; au-delà de 1 500 personnes attendues, la déclaration de la manifestation aussi. Les lieux ajoutent une <b>demande GN 6</b> s'ils ne sont pas un ERP ou si leur type d'ERP ne convient pas, et la demande d'occupation de l'espace public s'ils sont en plein air sur le domaine public (fiche du lieu). Réglages : Paramètres → Types de manifestation.</li>
         <li><b>Modèles</b> : « Enregistrer comme modèle » (projet) puis « Nouveau projet → Partir d'un projet type » (dates recalées sur le début) ; « Journées types… » dans le Planning pour enregistrer une journée et l'appliquer à une autre date. Sans les personnes, chaque technicien devient un poste à pourvoir (onglet Affectations). Gestion dans Paramètres → Modèles.</li>
         <li><b>Archiver</b> retire un projet des listes et des contrôles sans rien effacer.</li>
       </ul>

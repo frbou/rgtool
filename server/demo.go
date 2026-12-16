@@ -99,8 +99,8 @@ func seedDemo(s *Store, auj time.Time) error {
 				"vp": 1, "ecran": 1, "palan-500": 4, "pont-tri": 6, "distrib": 2})},
 		M{"id": "lieu_parc", "nom": "Parc des Tilleuls — scène extérieure", "adresse": "Allée du Parc", "codePostal": "69100", "ville": "Villeurbanne",
 			"gps": "45.7672, 4.8815", "jauge": 1500, "acces": "Accès véhicules par le portail nord (clé à l'accueil de l'Espace culturel).",
-			"quai":     "Pas de quai : déchargement au pied de la scène. Alimentation 63 A tétra.",
-			"erp":      M{"type": "PA", "typesAnnexes": L{}, "categorie": "2", "effectif": 1500},
+			"quai": "Pas de quai : déchargement au pied de la scène. Alimentation 63 A tétra.",
+			"erp":  M{"type": "PA", "typesAnnexes": L{}, "categorie": "2", "effectif": 1500}, "pleinAir": true, "domainePublic": true,
 			"contacts": L{M{"personneId": "per_anne", "fonction": "Direction technique"}},
 			"notes":    "Scène couverte 10 × 8 m. Repli en grande salle si orage (décision à 16 h)."},
 	}

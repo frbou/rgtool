@@ -261,13 +261,23 @@
 <ol class="etapes">
   <li>Tableau de bord → <span class="ui">+ Nouveau projet</span> : nom, structure, dates.</li>
   <li>Onglet <span class="ui">Infos</span> : structure porteuse (qui vous emploie), dates de début et de fin, statut (Option, Confirmé, En cours, Terminé), couleur (utilisée dans les plannings).</li>
-  <li>Ajoutez les <b>compagnies</b> concernées et les <b>lieux</b> depuis les répertoires, puis les <b>contacts de production</b>.</li>
+  <li>Ajoutez les <b>compagnies</b> concernées et les <b>lieux</b> depuis les répertoires, puis les <b>contacts de production</b>. Pour un lieu sans jauge dans sa fiche (ni jauge, ni effectif ERP : terrain, grange, place…), indiquez la <b>jauge attendue</b> pour ce projet ; au-delà de 1 500 personnes, RG rappelle la déclaration de la manifestation.</li>
   <li>Joignez les <b>documents</b> du projet (conventions, plans, devis…).</li>
 </ol>
 <div class="deux">
   <div class="carte"><h4>Dupliquer</h4>Copie le planning, l'équipe, la to-do et le VHR sous un nouveau nom : idéal pour une reprise ou une nouvelle date de tournée. Les documents joints et le pointage ne sont pas copiés.</div>
   <div class="carte"><h4>Archiver</h4>Retire le projet des listes et des contrôles, sans rien effacer. <span class="ui">Désarchiver</span> le fait revenir.</div>
+  <div class="carte"><h4>Supprimer définitivement</h4>Menu <span class="ui">⋯</span> → <span class="ui">Supprimer définitivement…</span>, puis tapez le nom du projet pour confirmer. Tout est effacé, documents joints compris. Une sauvegarde automatique est faite juste avant (sans les documents joints).</div>
 </div>
+<h4>Type de manifestation et démarches</h4>
+<p>À la création ou dans l'onglet <span class="ui">Infos</span>, choisissez le <b>type de manifestation</b> (Spectacle / concert, Salon / exposition, Repas / banquet, Bal / soirée dansante, Festival / fête). RG ajoute à la to-do du projet les démarches du type, avec une échéance comptée avant le début : demande d'autorisation de <b>buvette</b> (débit de boissons temporaire, mairie, 15 jours avant). Un encadré de l'onglet Infos liste les démarches pas encore dans la to-do, avec le bouton <span class="ui">Ajouter à la to-do</span>.</p>
+<p><b>Déclaration de la manifestation</b> (1 mois avant) : ajoutée dès que le public attendu dépasse <b>1 500 personnes</b>, quel que soit le type — jauge attendue saisie dans le projet, ou jauge de la fiche d'un lieu hors ERP ou en plein air (la jauge d'une salle ERP ne compte pas).</p>
+<p>Les lieux du projet ajoutent aussi leurs démarches, d'après leur fiche (Répertoire → Lieux) :</p>
+<ul>
+  <li><b>Demande d'utilisation exceptionnelle des locaux (GN 6)</b>, au maire, au moins <b>2 mois avant</b> : si le lieu n'est <b>pas un ERP</b> (type « Pas un ERP » : local, entrepôt, terrain privé…), ou si son type d'ERP — ni ses types annexes — ne convient pas à la manifestation (un repas dans une salle de type L sans type annexe N, un salon dans un gymnase de type X).</li>
+  <li><b>Demande d'occupation de l'espace public</b>, 30 jours avant : si le lieu est coché <b>« Lieu en plein air »</b> et <b>« Sur le domaine public »</b> (rue, place, parc municipal). En plein air sur un terrain privé, pas de demande.</li>
+</ul>
+<p>Chaque tâche n'est ajoutée qu'une fois : supprimée, elle ne revient pas. Types, types d'ERP et démarches se règlent dans <span class="ui">Paramètres → Types de manifestation</span> (une ligne par démarche : « jours avant ; tâche »). Les délais sont indicatifs : vérifiez-les auprès de la mairie ou de la préfecture.</p>
 <h4>Projets types (modèles)</h4>
 <ol class="etapes">
   <li>Sur un projet bien préparé : <span class="ui">Enregistrer comme modèle</span> (en haut). Donnez un nom (« Ouverture de saison », « Accueil d'un spectacle en tournée »…).</li>

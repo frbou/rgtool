@@ -3,7 +3,9 @@ import { computed, reactive, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { state, chargerProjets, toast, marquerEcriture } from '../state.js'
-import { chargerTaches } from '../taches.js'
+import { chargerTaches, ajouterTache } from '../taches.js'
+import { lieux } from '../annuaire.js'
+import { profilsDe, trouverProfil, tachesAAjouter } from '../profils.js'
 import { modeles, depuisModeleProjet, resumeModele } from '../modeles.js'
 
 const props = defineProps({ initial: Object }) // champs pré-remplis (ex. piste du Bureau)
@@ -14,6 +16,7 @@ const f = reactive({
   nom: '',
   structure: '',
   statut: 'Option',
+  profil: '',
   debut: '',
   fin: '',
   couleur: couleurs[state.projets.length % couleurs.length],
@@ -24,6 +27,7 @@ const champNom = ref(null)
 onMounted(() => {
   champNom.value?.focus()
   if (!modeles.etat.charge) modeles.charger()
+  if (!lieux.etat.charge) lieux.charger()
 })
 
 // Projet type (facultatif) : planning, tâches, équipe et infos recalés sur la date de début
@@ -59,12 +63,20 @@ async function creer() {
       if (!champs.fin) champs.fin = docs.fin
       Object.assign(champs, JSON.parse(JSON.stringify({ lieux: lieux || [], contacts: contacts || [], ...(feuilleRoute ? { feuilleRoute } : {}) })))
     }
+    // Type de manifestation : démarches à prévoir (et GN 6 si un lieu du modèle ne convient pas)
+    const nouvelles = tachesAAjouter(champs, trouverProfil(state.config, champs.profil), (champs.lieux || []).map((id) => lieux.trouver(id)).filter(Boolean))
+    if (nouvelles.length) champs.tachesAuto = nouvelles.map((x) => x.cle)
     const p = await api.creerProjet(champs)
     if (docs) {
       await ecrire(p.id, 'planning', docs.evenements)
       await ecrire(p.id, 'taches', docs.taches)
       await ecrire(p.id, 'equipe', docs.equipe)
       await chargerTaches()
+    }
+    if (nouvelles.length) {
+      await chargerTaches()
+      for (const x of nouvelles) await ajouterTache(p.id, { titre: x.titre, notes: x.notes, echeance: x.echeance, priorite: x.priorite })
+      toast(`${nouvelles.length} démarche(s) ajoutée(s) à la to-do du projet`)
     }
     marquerEcriture()
     await chargerProjets()
@@ -104,6 +116,15 @@ async function creer() {
           Les dates sont recalées sur le début ; la fin est proposée d'après la durée du modèle ({{ modele.contenu.jours }} jour(s)).
           <label v-if="modele.avecPersonnes" class="case"><input v-model="garderPersonnes" type="checkbox" /> Garder les personnes du modèle (sinon : postes à pourvoir)</label>
         </p>
+        <label class="champ large">
+          <span>Type de manifestation</span>
+          <select v-model="f.profil">
+            <option value="">— Non précisé —</option>
+            <option v-for="pr in profilsDe(state.config)" :key="pr.id" :value="pr.id">{{ pr.nom }}</option>
+          </select>
+          <small v-if="trouverProfil(state.config, f.profil)?.taches?.length" class="muted">À la to-do : {{ trouverProfil(state.config, f.profil).taches.map((t) => t.titre).join(' ; ') }}. Une demande GN 6 sera ajoutée si le lieu choisi ensuite n'est pas du bon type.</small>
+          <small v-else-if="f.profil" class="muted">Une demande GN 6 sera ajoutée à la to-do si le lieu choisi ensuite n'est pas du bon type.</small>
+        </label>
         <label class="champ">
           <span>Début</span>
           <input type="date" v-model="f.debut" />

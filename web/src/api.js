@@ -45,6 +45,7 @@ export const api = {
   creerProjet: (d) => call('POST', '/projets', d),
   saveProjet: (d) => call('PUT', `/projets/${d.id}`, d),
   dupliquerProjet: (id, nom) => call('POST', `/projets/${id}/dupliquer`, { nom }),
+  supprimerProjet: (id) => call('DELETE', `/projets/${id}`),
 
   fichier: (id, nom) => call('GET', `/projets/${id}/fichiers/${nom}`),
   saveFichier: (id, nom, d) => call('PUT', `/projets/${id}/fichiers/${nom}`, d),

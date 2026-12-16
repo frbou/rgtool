@@ -177,3 +177,20 @@ func (s *Store) projectExists(id string) bool {
 	_, err := os.Stat(filepath.Join(s.projectsDir(), id, "projet.json"))
 	return err == nil
 }
+
+// DeleteProject efface définitivement le dossier du projet (fichiers et documents joints).
+// Le dossier est d'abord renommé (effacement atomique vu des autres requêtes), puis supprimé.
+func (s *Store) DeleteProject(id string) error {
+	if !s.projectExists(id) {
+		return ErrNotFound
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dir := filepath.Join(s.projectsDir(), id)
+	tmp := filepath.Join(s.projectsDir(), ".tmp-suppr-"+id)
+	if err := os.Rename(dir, tmp); err != nil {
+		return err
+	}
+	s.dirty = true
+	return os.RemoveAll(tmp)
+}

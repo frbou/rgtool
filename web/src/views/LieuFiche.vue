@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { state, toast, formatPeriode } from '../state.js'
-import { lieux, lieuVide, personnes, personneVide, nomComplet, TYPES_ERP, CATEGORIES_ERP, categorieSelonEffectif, libelleTypeErp } from '../annuaire.js'
+import { lieux, lieuVide, personnes, personneVide, nomComplet, TYPES_ERP, CATEGORIES_ERP, categorieSelonEffectif, libelleTypeErp, NON_ERP } from '../annuaire.js'
 import ChoixPersonne from '../components/ChoixPersonne.vue'
 import Documents from '../components/Documents.vue'
 import InventaireMateriel from '../components/InventaireMateriel.vue'
@@ -148,14 +148,19 @@ async function supprimer() {
           <span>Type principal</span>
           <select v-model="f.erp.type">
             <option value="">— Non renseigné —</option>
+            <option :value="NON_ERP">Pas un ERP (local, entrepôt, terrain privé…) → demande GN 6 pour accueillir du public</option>
             <option v-for="t in TYPES_ERP" :key="t.code" :value="t.code">{{ t.code }} — {{ t.libelle }}</option>
           </select>
         </label>
-        <label class="champ">
+        <div class="champ large plein-air">
+          <label class="case"><input type="checkbox" v-model="f.pleinAir" /> Lieu en plein air</label>
+          <label v-if="f.pleinAir" class="case"><input type="checkbox" v-model="f.domainePublic" /> Sur le domaine public (rue, place, parc municipal…) → demande d'occupation de l'espace public pour chaque projet</label>
+        </div>
+        <label v-if="f.erp.type !== NON_ERP" class="champ">
           <span>Effectif admissible (public + personnel)</span>
           <input v-model.number="f.erp.effectif" type="number" min="0" placeholder="Ex. 450" />
         </label>
-        <label class="champ">
+        <label v-if="f.erp.type !== NON_ERP" class="champ">
           <span>Catégorie</span>
           <select v-model="f.erp.categorie">
             <option value="">— Non renseignée —</option>
@@ -168,7 +173,8 @@ async function supprimer() {
         <template v-else>D'après l'effectif : {{ CATEGORIES_ERP.find((c) => c.v === categorieIndiquee).label }}.</template>
         <template v-if="incoherence"> La catégorie choisie ne correspond pas : vérifiez le procès-verbal de la commission de sécurité.</template>
       </p>
-      <div class="annexes">
+      <p v-if="f.erp.type === NON_ERP" class="small indication attention">Pour y accueillir du public, une demande d'utilisation exceptionnelle des locaux (GN 6) est à faire au maire au moins 2 mois avant : RG l'ajoute à la to-do des projets qui utilisent ce lieu.</p>
+      <div v-if="f.erp.type !== NON_ERP" class="annexes">
         <span class="small muted">Activités annexes (types secondaires) :</span>
         <button v-for="t in TYPES_ERP.filter((t) => t.code !== f.erp.type)" :key="t.code" type="button" class="puce" :class="{ actif: f.erp.typesAnnexes.includes(t.code) }" :title="t.libelle" @click="basculerAnnexe(t.code)">{{ t.code }}</button>
       </div>
@@ -242,6 +248,9 @@ async function supprimer() {
 </template>
 
 <style scoped>
+.plein-air { display: flex; flex-direction: column; gap: 4px; }
+.case { display: flex; gap: 8px; align-items: center; font-weight: normal; }
+.case input { width: auto; }
 .indication { margin: 10px 0 0; color: var(--muted); }
 .indication.attention { color: var(--warn); font-weight: 600; }
 .annexes { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 12px; }
