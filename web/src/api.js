@@ -131,5 +131,20 @@ export const api = {
 
   sauvegardes: () => call('GET', '/sauvegardes'),
   sauvegarder: () => call('POST', '/sauvegardes'),
+  emplacementSauvegardes: () => call('GET', '/sauvegardes/emplacement'),
+  ouvrirEmplacementSauvegardes: () => call('POST', '/sauvegardes/emplacement/ouvrir'),
+  restaurerSauvegarde: (nom) => call('POST', `/sauvegardes/restaurer?nom=${encodeURIComponent(nom)}`),
+  // Zip choisi sur le disque (sauvegarde téléchargée auparavant)
+  restaurerFichierSauvegarde: async (fichier) => {
+    let res
+    try {
+      res = await fetch('/api/sauvegardes/restaurer', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: fichier })
+    } catch {
+      throw new ApiError(0, "Le serveur RG ne répond pas. Relancez l'application depuis la clé.")
+    }
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new ApiError(res.status, data.erreur || `Erreur ${res.status}`)
+    return data
+  },
   quitter: () => call('POST', '/quitter'),
 }

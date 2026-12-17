@@ -708,16 +708,16 @@
 <div class="encadre attention"><span class="t">Ne perdez pas la phrase de passe</span>Sans elle, le répertoire chiffré est irrécupérable, même pour un informaticien. Notez-la en lieu sûr.</div>
 <h3>Sauvegardes</h3>
 <ul>
-  <li><b>Automatiques</b> : au lancement, toutes les 30 minutes en cas de modification et à la fermeture, dans <code>data/_backups</code> (fichiers zip datés). Bouton <span class="ui">Sauvegarder</span> pour en faire une tout de suite.</li>
+  <li><b>Automatiques</b> : au lancement, toutes les 30 minutes en cas de modification et à la fermeture, dans <code>data/_backups</code> (fichiers zip datés). L'icône <span class="ui">Sauvegardes</span> (disquette, en bas du menu) ouvre un menu : <span class="ui">Sauvegarder maintenant</span>, <span class="ui">Emplacement des sauvegardes</span> (ouvre le dossier dans le Finder ou l'Explorateur), <span class="ui">Télécharger une sauvegarde…</span> (copie le zip choisi dans vos Téléchargements) et <span class="ui">Restaurer une sauvegarde…</span>.</li>
   <li>Les documents joints ne sont pas dans ces zips : <b>copiez régulièrement le dossier <code>data</code> entier</b> sur votre Mac ou un disque, RG fermé. Une clé USB se perd ou se casse.</li>
 </ul>
 <h3>Restaurer une sauvegarde</h3>
 <ol class="etapes">
-  <li>Quittez RG.</li>
-  <li>Renommez le dossier <code>data</code> en <code>data-ancien</code>.</li>
-  <li>Dézippez la sauvegarde choisie (dans <code>data-ancien/_backups</code>) dans un nouveau dossier <code>data</code>.</li>
-  <li>Recopiez-y les dossiers <code>documents</code> depuis <code>data-ancien</code>, puis relancez RG.</li>
+  <li>Icône <span class="ui">Sauvegardes</span> en bas du menu → <span class="ui">Restaurer une sauvegarde…</span>.</li>
+  <li>Choisissez une sauvegarde de la liste (date et heure), ou <span class="ui">Depuis un fichier .zip…</span> pour une sauvegarde téléchargée auparavant ou venue d'un autre ordinateur.</li>
+  <li>Confirmez : toutes les données (projets, répertoire, réglages…) sont remplacées par celles de la sauvegarde, puis RG se recharge. L'état d'avant est d'abord sauvegardé : vous pouvez y revenir de la même façon.</li>
 </ol>
+<div class="encadre info"><span class="t">Documents joints et phrase de passe</span>Les documents joints ne sont pas touchés par la restauration. Si le répertoire de la sauvegarde était chiffré avec une autre phrase de passe, c'est celle-là qui est demandée.</div>
 
 <!-- ============================================================ -->
 <h2 id="depannage"><span class="num">17</span>Dépannage</h2>

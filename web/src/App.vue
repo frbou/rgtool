@@ -12,6 +12,7 @@ import { opportunites, echeances, estOuverte } from './bureau.js'
 import { chargerRelais, relais, versionPlusRecente, mettreAJour } from './relais.js'
 import { soutien, chargerSoutien, rappelSoutienVu, doitRappeler } from './soutien.js'
 import SoutienRappel from './components/SoutienRappel.vue'
+import SauvegardesModale from './components/SauvegardesModale.vue'
 import { demarrerSynchro } from './synchro.js'
 import { nbReponsesNonVues } from './disponibilites.js'
 
@@ -116,6 +117,34 @@ onMounted(async () => {
   timer = setInterval(verifier, 15000)
 })
 onUnmounted(() => clearInterval(timer))
+
+// Menu Sauvegardes (icône du bas) : sauvegarder, emplacement, télécharger, restaurer
+const menuSauvegardes = ref(false)
+const modaleSauvegardes = ref('') // '' | 'telecharger' | 'restaurer'
+function fermerMenuSauvegardes(e) {
+  if (!e.target.closest?.('.menu-sauvegardes-zone')) menuSauvegardes.value = false
+}
+watch(menuSauvegardes, (v) => (v ? document.addEventListener('mousedown', fermerMenuSauvegardes) : document.removeEventListener('mousedown', fermerMenuSauvegardes)))
+function choixSauvegardes(action) {
+  menuSauvegardes.value = false
+  if (action === 'sauver') sauvegarder()
+  else if (action === 'emplacement') ouvrirEmplacement()
+  else modaleSauvegardes.value = action
+}
+async function ouvrirEmplacement() {
+  try {
+    const r = await api.ouvrirEmplacementSauvegardes()
+    toast(`Sauvegardes : ${r.chemin}`)
+  } catch (e) {
+    toast(e.message, 'erreur')
+  }
+}
+// Après une restauration, la page est rechargée : on le signale
+const restauree = sessionStorage.getItem('rg-restauration')
+if (restauree) {
+  sessionStorage.removeItem('rg-restauration')
+  toast(`Sauvegarde restaurée. L'état d'avant est gardé dans la sauvegarde ${restauree}.`)
+}
 
 async function sauvegarder() {
   try {
@@ -290,7 +319,15 @@ async function lancerMaj() {
         <div class="icones-bas">
           <router-link to="/parametres" class="ico" active-class="actif" title="Paramètres" aria-label="Paramètres"><Icone nom="parametres" /></router-link>
           <router-link to="/aide" class="ico" active-class="actif" title="Aide" aria-label="Aide"><Icone nom="aide" /></router-link>
-          <button class="ico" title="Sauvegarder : copie horodatée des données" aria-label="Sauvegarder" @click="sauvegarder"><Icone nom="sauver" /></button>
+          <div class="menu-sauvegardes-zone">
+            <button class="ico" :class="{ actif: menuSauvegardes }" title="Sauvegardes" aria-label="Sauvegardes" aria-haspopup="menu" :aria-expanded="menuSauvegardes" @click="menuSauvegardes = !menuSauvegardes"><Icone nom="sauver" /></button>
+            <div v-if="menuSauvegardes" class="menu-sauvegardes" role="menu" @keydown.esc="menuSauvegardes = false">
+              <button role="menuitem" @click="choixSauvegardes('sauver')">Sauvegarder maintenant</button>
+              <button role="menuitem" @click="choixSauvegardes('emplacement')">Emplacement des sauvegardes</button>
+              <button role="menuitem" @click="choixSauvegardes('telecharger')">Télécharger une sauvegarde…</button>
+              <button role="menuitem" @click="choixSauvegardes('restaurer')">Restaurer une sauvegarde…</button>
+            </div>
+          </div>
         </div>
       </div>
     </aside>
@@ -304,6 +341,7 @@ async function lancerMaj() {
     </main>
 
     <NouveauProjet v-if="creationProjet" @fermer="creationProjet = false" />
+    <SauvegardesModale v-if="modaleSauvegardes" :mode="modaleSauvegardes" @fermer="modaleSauvegardes = ''" />
     <SoutienRappel v-if="rappelSoutien" @fermer="fermerRappelSoutien(false)" @cle="fermerRappelSoutien(true)" />
     <div class="toasts">
       <div v-for="t in state.toasts" :key="t.id" class="toast" :class="t.type" role="status">
@@ -353,6 +391,10 @@ button.lien { background: none; border: 0; font: inherit; text-align: left; curs
 .ico { flex: 1; display: grid; place-items: center; height: 34px; border-radius: 6px; border: 0; background: none; color: var(--side-ink); opacity: 0.8; cursor: pointer; text-decoration: none; }
 .ico:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
 .ico.actif { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+.menu-sauvegardes-zone { flex: 1; display: flex; position: relative; }
+.menu-sauvegardes { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 60; width: 214px; display: flex; flex-direction: column; padding: 4px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+.menu-sauvegardes button { background: none; border: 0; font: inherit; font-size: 13.5px; color: inherit; text-align: left; padding: 7px 10px; border-radius: 5px; cursor: pointer; }
+.menu-sauvegardes button:hover { background: var(--line); }
 .lien:hover { background: rgba(255, 255, 255, 0.06); }
 .lien.actif { background: rgba(255, 255, 255, 0.12); }
 .lien.discret { color: var(--side-muted); font-size: 12.5px; }

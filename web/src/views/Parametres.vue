@@ -548,7 +548,7 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
     </div>
     <p class="muted small">
       Copie automatique au lancement, toutes les {{ f.sauvegardes.intervalleMinutes }} min en cas de modification, et à la fermeture.
-      Les {{ f.sauvegardes.nombreConserve }} plus récentes sont conservées dans <code>data/_backups/</code>. Pour restaurer : dézipper une archive à la place du dossier <code>data/</code>, application fermée. Les pièces jointes (dossiers <code>documents/</code>) ne sont pas incluses : copiez régulièrement le dossier <code>data/</code> entier sur un autre support.
+      Les {{ f.sauvegardes.nombreConserve }} plus récentes sont conservées dans <code>data/_backups/</code>. Pour restaurer, télécharger ou ouvrir le dossier : icône Sauvegardes en bas du menu. Les pièces jointes (dossiers <code>documents/</code>) ne sont pas incluses : copiez régulièrement le dossier <code>data/</code> entier sur un autre support.
     </p>
     <div class="grille">
       <label class="champ"><span>Intervalle (minutes)</span><input type="number" min="1" v-model.number="f.sauvegardes.intervalleMinutes" /></label>

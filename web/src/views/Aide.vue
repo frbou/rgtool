@@ -232,7 +232,7 @@ const sections = [
         <li><b>Chiffrement du répertoire</b> (Paramètres → Sécurité) : la phrase de passe est demandée à chaque lancement. Sans elle, les données RH sont <b>irrécupérables</b>.</li>
         <li>Sauvegardes automatiques (zip dans <code>data/_backups</code>) : au lancement, toutes les 30 minutes en cas de modification et à la fermeture.</li>
         <li>Les documents joints ne sont pas dans ces sauvegardes : copiez régulièrement le dossier <code>data</code> entier sur votre Mac ou un disque.</li>
-        <li>Restaurer : quittez RG, renommez <code>data</code> en <code>data-ancien</code>, dézippez la sauvegarde dans un nouveau dossier <code>data</code> et recopiez-y les dossiers <code>documents</code> depuis <code>data-ancien</code>.</li>
+        <li>Icône <b>Sauvegardes</b> en bas du menu : sauvegarder maintenant, ouvrir l'emplacement des sauvegardes, télécharger une sauvegarde (zip), <b>restaurer</b> une sauvegarde de la liste ou un zip téléchargé auparavant (l'état actuel est sauvegardé juste avant ; les documents joints ne sont pas touchés).</li>
       </ul>
     </section>
 

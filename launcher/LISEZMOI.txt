@@ -44,9 +44,9 @@ Tout est dans le dossier data/ (créé au premier lancement) :
 
 Sauvegarde complète : application fermée, copiez le dossier data/ entier
 sur votre ordinateur ou un disque.
-Restaurer une sauvegarde automatique : application fermée, renommez data/
-en data-ancien/, dézippez l'archive dans un nouveau dossier data/, puis
-recopiez les dossiers documents/ depuis data-ancien/.
+Restaurer, télécharger une sauvegarde ou ouvrir leur dossier : icône
+Sauvegardes en bas du menu de RG (l'état actuel est sauvegardé avant toute
+restauration ; les documents joints ne sont pas touchés).
 
 Chiffrement : si l'annuaire est chiffré, la phrase de passe est demandée à
 chaque lancement. Sans elle, les données RH sont irrécupérables.

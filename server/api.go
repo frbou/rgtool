@@ -387,6 +387,7 @@ func (a *API) routes(static fs.FS) http.Handler {
 		}
 		writeJSON(w, 201, map[string]string{"nom": name})
 	})
+	a.routesSauvegardes(mux)
 
 	mux.HandleFunc("POST /api/quitter", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
