@@ -217,11 +217,13 @@ func (a *API) routesMiseAJour(mux *http.ServeMux) {
 // relancer : démarre la nouvelle version sur le même port et attend qu'elle
 // réponde avec la version attendue. En cas d'échec, l'arrête et renvoie l'erreur.
 func relancer(args []string, port int, version string) (chan error, error) {
-	exe, err := os.Executable()
+	// Programme installé (et non la copie locale) : la nouvelle version se copie à son tour.
+	exe, err := programmeOrigine()
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(exe, args...)
+	cmd.Env = sansVariable(os.Environ(), envProgramme)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Start(); err != nil {
 		return nil, err

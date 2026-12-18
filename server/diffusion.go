@@ -23,12 +23,9 @@ var fichiersDiffusion = map[string][]string{
 
 // dossierInstallation : dossier qui contient app/ (le programme est dans app/).
 func dossierInstallation() (string, error) {
-	exe, err := os.Executable()
+	exe, err := programmeOrigine()
 	if err != nil {
 		return "", err
-	}
-	if r, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = r
 	}
 	return filepath.Dir(filepath.Dir(exe)), nil
 }

@@ -30,12 +30,9 @@ var version = "1.4.1-dev"
 var webFS embed.FS
 
 func defaultDataDir() string {
-	exe, err := os.Executable()
+	exe, err := programmeOrigine()
 	if err != nil {
 		return "data"
-	}
-	if real, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = real
 	}
 	return filepath.Join(filepath.Dir(exe), "data")
 }
@@ -65,6 +62,7 @@ func listen(port int) (net.Listener, error) {
 }
 
 func main() {
+	lancerDepuisCopieLocale()
 	dataDir := flag.String("data", defaultDataDir(), "dossier des données")
 	port := flag.Int("port", 8765, "port local préféré")
 	noBrowser := flag.Bool("no-browser", false, "ne pas ouvrir le navigateur")
