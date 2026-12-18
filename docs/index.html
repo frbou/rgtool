@@ -45,6 +45,15 @@ nav .bouton { padding: 8px 16px; font-size: 14px; }
 .hero .actions .bouton.second:hover { background: #fff; color: var(--encre) !important; }
 .hero .petit { font-size: 13.5px; color: #9a9ca4; margin-top: 14px; }
 .hero .vitrine { margin-top: 56px; position: relative; }
+.video-tour { max-width: 880px; margin: 0 auto; }
+.video-tour .duree { text-align: center; font-size: 14.5px; color: var(--doux); margin: 14px 0 0; }
+.video-facade, .video-tour iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.18); }
+.video-facade { position: relative; padding: 0; cursor: pointer; background: #000; overflow: hidden; }
+.video-facade img { width: 100%; height: 100%; object-fit: cover; opacity: .9; transition: opacity .15s; }
+.video-facade:hover img, .video-facade:focus-visible img { opacity: 1; }
+.video-facade .lire { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 12px rgba(0,0,0,.4)); transition: transform .15s; }
+.video-facade:hover .lire { transform: translate(-50%, -50%) scale(1.08); }
+.video-note { text-align: center; font-size: 13.5px; color: var(--doux); margin-top: 12px; }
 .hero .vitrine img.ecran { border-radius: 12px 12px 0 0; box-shadow: 0 -10px 60px rgba(0,0,0,.45); border: 1px solid #33363d; border-bottom: 0; }
 .hero .vitrine img.tel { position: absolute; right: 3%; bottom: -60px; width: 22%; max-width: 250px; border-radius: 30px; border: 8px solid #111; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
 
@@ -185,6 +194,7 @@ footer a { color: #d6d6d9; }
     <a class="marque" href="#"><img src="logo.svg" alt=""><span><b>RG</b>tool</span></a>
     <nav>
       <a href="#pour-qui">Pour qui</a>
+      <a href="#video">Vidéo</a>
       <a href="#fonctions">Fonctions</a>
       <a href="#telephone">Téléphone</a>
       <a href="#architecture">Fonctionnement</a>
@@ -220,6 +230,24 @@ footer a { color: #d6d6d9; }
     <div class="atout"><span class="ico">💸</span><b>Libre et gratuit</b><span>Licence GPL v3, code source ouvert, aucun abonnement.</span></div>
   </div>
 </div>
+
+<section class="bloc clair" id="video">
+  <div class="largeur">
+    <div class="titre-section">
+      <div class="sur">En vidéo</div>
+      <h2>Le tour de RGtool en quatre minutes</h2>
+      <p>Un projet suivi dans ses quatre phases (étude, préparation, production, bilan), puis tout le reste du logiciel, sur les données de démonstration.</p>
+    </div>
+    <div class="video-tour" id="lecteur">
+      <button type="button" class="video-facade" data-id="O5gcDoDG9Lg" data-titre="RGtool — Le tour complet" data-goatcounter-click="video-tour" aria-label="Lire la vidéo « Le tour de RGtool » (YouTube)">
+        <img src="img/video-tour.jpg" alt="Le tour complet de RGtool en 4 minutes" loading="lazy">
+        <span class="lire" aria-hidden="true"><svg viewBox="0 0 68 48" width="68" height="48"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3s-21.2 0-26.5 1.4a8.5 8.5 0 0 0-6 6C.1 13 .1 24 .1 24s0 11 1.4 16.3a8.5 8.5 0 0 0 6 6c5.3 1.4 26.5 1.4 26.5 1.4s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z" fill="#b8452f"/><path d="M45 24 27 14v20z" fill="#fff"/></svg></span>
+      </button>
+      <p class="duree">4 min · étude, préparation, production, bilan, puis RH, répertoire, bureau, outils et paramètres</p>
+    </div>
+    <p class="video-note">En cliquant, la vidéo est chargée depuis YouTube (Google), en mode de confidentialité renforcée. <a href="https://youtu.be/O5gcDoDG9Lg">Voir sur YouTube</a> · <a href="mentions-legales.html#cookies">en savoir plus</a></p>
+  </div>
+</section>
 
 <section class="bloc pour-qui" id="pour-qui">
   <div class="largeur">
@@ -400,7 +428,7 @@ footer a { color: #d6d6d9; }
         <ul>
           <li>Un Gantt de toutes les tâches, par phase : glissez une barre pour la déplacer, tirez un bord pour changer sa durée</li>
           <li>Jalons en losange, semaines et week-ends marqués, retards entourés de rouge</li>
-          <li>Le planning détaillé des journées, la main courante et le pointage pendant l'exploitation</li>
+          <li>Le planning détaillé des journées dès la préparation, puis la main courante et le pointage pendant l'exploitation</li>
           <li>Un bilan tout prêt : heures prévues et pointées, incidents, matériel manquant ou abîmé, tâches en retard, et une note de bilan à compléter</li>
           <li>Noms des phases réglables dans les paramètres</li>
         </ul>
@@ -595,6 +623,15 @@ document.querySelectorAll('[data-zoom]').forEach((c) => c.addEventListener('clic
 document.querySelectorAll('[data-zoom-img]').forEach((i) => i.addEventListener('click', () => ouvrir(i)))
 v.addEventListener('click', () => v.classList.remove('ouvert'))
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') v.classList.remove('ouvert') })
+// Vidéo : rien n'est chargé depuis YouTube avant le clic
+document.querySelectorAll('.video-facade').forEach((b) => b.addEventListener('click', (e) => {
+  const f = document.createElement('iframe')
+  f.src = 'https://www.youtube-nocookie.com/embed/' + b.dataset.id + '?autoplay=1&rel=0&cc_load_policy=0'
+  f.title = b.dataset.titre
+  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+  f.allowFullscreen = true
+  e.currentTarget.replaceWith(f)
+}))
 </script>
 </body>
 </html>
