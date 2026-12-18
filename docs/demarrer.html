@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démarrer avec RGtool en 5 minutes</title>
+<meta name="description" content="Télécharger RGtool, le copier sur une clé USB, le lancer sur Mac, Windows ou Linux, essayer la démo puis créer votre premier projet : le pas à pas.">
+<meta property="og:title" content="Démarrer avec RGtool en 5 minutes">
+<meta property="og:description" content="Télécharger, copier, lancer, essayer la démo, créer votre premier projet.">
+<meta property="og:image" content="https://rgtool.bourset.fr/img/tableau.jpg">
+<meta property="og:url" content="https://rgtool.bourset.fr/demarrer.html">
+<link rel="canonical" href="https://rgtool.bourset.fr/demarrer.html">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root { --encre: #1b1d21; --texte: #3a3d44; --doux: #6b6f78; --fond: #f6f4f1; --carte: #fff; --ligne: #e4e1dc; --accent: #b8452f; --accent-fonce: #9a3824; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--texte); background: var(--fond); line-height: 1.65; }
+a { color: var(--accent); }
+img { max-width: 100%; display: block; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; background: #efece7; padding: 1px 5px; border-radius: 4px; }
+.ui { font-weight: 600; color: var(--encre); white-space: nowrap; }
+.largeur { max-width: 900px; margin: 0 auto; padding: 0 24px; }
+
+header { position: sticky; top: 0; z-index: 10; background: rgba(27, 29, 33, 0.96); }
+header .largeur { display: flex; align-items: center; gap: 20px; height: 60px; max-width: 1160px; }
+.marque { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-size: 20px; }
+.marque img { width: 32px; height: 32px; }
+.marque b { font-weight: 800; }
+header nav { margin-left: auto; display: flex; gap: 20px; align-items: center; }
+header nav a { color: #d6d6d9; text-decoration: none; font-size: 14.5px; }
+.bouton { display: inline-block; background: var(--accent); color: #fff !important; text-decoration: none; font-weight: 600; padding: 12px 22px; border-radius: 8px; }
+.bouton:hover { background: var(--accent-fonce); }
+header .bouton { padding: 8px 16px; font-size: 14px; }
+
+.tete { padding: 56px 0 28px; }
+.tete .sur { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; }
+h1 { color: var(--encre); font-size: clamp(30px, 4.4vw, 44px); line-height: 1.12; letter-spacing: -0.5px; margin: 8px 0 14px; }
+.chapeau { font-size: 18px; margin: 0 0 18px; max-width: 720px; }
+.sommaire { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: s; }
+.sommaire li { counter-increment: s; }
+.sommaire a { display: inline-flex; align-items: center; gap: 8px; background: var(--carte); border: 1px solid var(--ligne); border-radius: 999px; padding: 6px 14px 6px 6px; text-decoration: none; color: var(--encre); font-size: 14.5px; }
+.sommaire a::before { content: counter(s); display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--encre); color: #fff; font-size: 12px; font-weight: 700; align-items: center; justify-content: center; }
+
+main { padding-bottom: 64px; }
+.etape { background: var(--carte); border: 1px solid var(--ligne); border-radius: 14px; padding: 28px 30px; margin: 22px 0; scroll-margin-top: 76px; }
+.etape > header { position: static; background: none; display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+.etape .n { flex: none; display: inline-flex; width: 36px; height: 36px; border-radius: 50%; background: var(--encre); color: #fff; font-weight: 700; font-size: 17px; align-items: center; justify-content: center; }
+.etape h2 { color: var(--encre); font-size: 23px; margin: 0; line-height: 1.2; }
+.etape .duree { margin-left: auto; flex: none; font-size: 13px; color: var(--doux); border: 1px solid var(--ligne); border-radius: 999px; padding: 2px 10px; }
+.etape p, .etape li { font-size: 16px; }
+.etape ol, .etape ul { padding-left: 22px; margin: 8px 0; }
+.etape li { margin: 4px 0; }
+h3 { color: var(--encre); font-size: 17px; margin: 18px 0 6px; }
+
+.systemes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 14px 0 4px; }
+.systeme { background: var(--fond); border-radius: 12px; padding: 18px 18px 14px; }
+.systeme h3 { margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.systeme ol { padding-left: 20px; margin: 0; }
+.systeme li { font-size: 15px; }
+.systeme p { font-size: 15px; margin: 8px 0 0; }
+.systeme code { overflow-wrap: anywhere; }
+.systeme code.cmd { display: block; margin-top: 4px; white-space: pre-wrap; }
+
+.note { display: flex; gap: 12px; align-items: flex-start; background: #fff8e1; border: 1px solid #e8cf6a; border-radius: 10px; padding: 12px 16px; margin: 14px 0 4px; font-size: 15px; }
+.note.info { background: #eef6f0; border-color: #b9dcc4; }
+.note .ico { font-size: 20px; line-height: 1.3; }
+.note p { margin: 0; font-size: 15px; }
+
+.capture { margin: 16px 0 4px; border: 1px solid var(--ligne); border-radius: 10px; overflow: hidden; }
+.capture figcaption { font-size: 13.5px; color: var(--doux); padding: 8px 12px; background: var(--fond); border-top: 1px solid var(--ligne); }
+figure { margin: 0; }
+
+.depannage { width: 100%; border-collapse: collapse; margin: 10px 0 0; font-size: 15px; }
+.depannage th, .depannage td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--ligne); }
+.depannage th { width: 38%; color: var(--encre); font-weight: 600; }
+
+.suite { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 14px 0 0; }
+.suite a { display: block; background: var(--fond); border-radius: 12px; padding: 16px 18px; text-decoration: none; color: var(--texte); font-size: 15px; }
+.suite a b { display: block; color: var(--encre); font-size: 16px; margin-bottom: 4px; }
+.suite a:hover { background: #efece7; }
+
+footer { background: var(--encre); color: #9a9ca4; font-size: 14px; padding: 28px 0; }
+footer a { color: #d6d6d9; }
+
+@media (max-width: 820px) {
+  header nav a:not(.bouton) { display: none; }
+  .systemes, .suite { grid-template-columns: 1fr; }
+  .etape { padding: 22px 20px; }
+  .etape > header { flex-wrap: wrap; }
+  .depannage th { width: auto; }
+  .depannage, .depannage tbody, .depannage tr, .depannage th, .depannage td { display: block; }
+  .depannage td { border-top: 0; padding-top: 0; }
+}
+</style>
+  <script data-goatcounter="https://rgtool.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<header>
+  <div class="largeur">
+    <a class="marque" href="./"><img src="logo.svg" alt=""><span><b>RG</b>tool</span></a>
+    <nav>
+      <a href="./#fonctions">Fonctions</a>
+      <a href="./#video">Vidéo</a>
+      <a href="#depannage">Dépannage</a>
+      <a class="bouton" href="https://github.com/frbou/rgtool/releases/latest" data-goatcounter-click="telecharger-demarrer-haut">Télécharger</a>
+    </nav>
+  </div>
+</header>
+
+<div class="tete">
+  <div class="largeur">
+    <div class="sur">Démarrer</div>
+    <h1>RGtool en 5 minutes</h1>
+    <p class="chapeau">Rien à installer, aucun compte à créer : RGtool est un dossier que vous copiez sur une clé USB ou sur votre ordinateur. Voici comment l'ouvrir la première fois, l'essayer avec la démo, puis passer à vos vrais projets.</p>
+    <ol class="sommaire">
+      <li><a href="#telecharger">Télécharger</a></li>
+      <li><a href="#copier">Copier le dossier</a></li>
+      <li><a href="#lancer">Premier lancement</a></li>
+      <li><a href="#demo">Essayer la démo</a></li>
+      <li><a href="#projet">Votre premier projet</a></li>
+    </ol>
+  </div>
+</div>
+
+<main>
+  <div class="largeur">
+
+    <section class="etape" id="telecharger">
+      <header><span class="n">1</span><h2>Télécharger</h2><span class="duree">1 min</span></header>
+      <p>Sur la page de la dernière version, dans la rubrique <b>Assets</b>, cliquez sur le fichier <code>RG-x.y.z-cle-usb.zip</code>. Un seul zip contient les versions Mac (Apple et Intel), Windows et Linux.</p>
+      <p><a class="bouton" href="https://github.com/frbou/rgtool/releases/latest" data-goatcounter-click="telecharger-demarrer" data-goatcounter-title="Télécharger (page Démarrer)">Ouvrir la page de téléchargement</a></p>
+      <div class="note"><span class="ico">⚠️</span><p><b>Chrome ou Edge bloque le fichier comme « suspect » ?</b> C'est parce que RGtool n'est pas encore signé par un éditeur payant, pas parce qu'il est dangereux : son code est public. Ouvrez les téléchargements du navigateur et choisissez <span class="ui">Conserver</span> (Edge : <span class="ui">⋯ → Conserver → Conserver quand même</span>). Safari ne bloque pas.</p></div>
+    </section>
+
+    <section class="etape" id="copier">
+      <header><span class="n">2</span><h2>Copier le dossier RG</h2><span class="duree">1 min</span></header>
+      <ol>
+        <li><b>Dézippez</b> le fichier (double-clic sur Mac ; sur Windows : clic droit → <span class="ui">Extraire tout…</span>). Safari le dézippe parfois tout seul. Vous obtenez un dossier <code>RG</code>.</li>
+        <li><b>Copiez ce dossier où vous voulez</b> : sur une clé USB pour l'emmener partout, ou dans vos Documents. Vos données seront créées à côté, dans un dossier <code>data</code>.</li>
+      </ol>
+      <div class="note info"><span class="ico">💡</span><p><b>Clé USB utilisée sur Mac et sur PC</b> : elle doit être formatée en <b>exFAT</b>. C'est le cas de la plupart des clés neuves.</p></div>
+      <div class="note info"><span class="ico">💡</span><p><b>Windows, l'astuce qui évite les avertissements</b> : avant de dézipper, clic droit sur le zip → <span class="ui">Propriétés</span> → cochez <span class="ui">Débloquer</span> en bas → <span class="ui">OK</span>.</p></div>
+    </section>
+
+    <section class="etape" id="lancer">
+      <header><span class="n">3</span><h2>Premier lancement</h2><span class="duree">1 min</span></header>
+      <p>RGtool est un petit serveur qui tourne sur votre ordinateur et s'affiche dans votre navigateur. Rien ne sort de votre machine. La première fois seulement, le système demande de confirmer l'ouverture d'un programme qu'il ne connaît pas.</p>
+      <div class="systemes">
+        <div class="systeme">
+          <h3>🍎 Mac</h3>
+          <ol>
+            <li>Double-cliquez sur <code>Lancer RG (démo).command</code>.</li>
+            <li>Si macOS refuse : clic droit sur le fichier → <span class="ui">Ouvrir</span> → <span class="ui">Ouvrir</span>.</li>
+            <li>Toujours refusé (macOS récents) : <span class="ui">Réglages Système → Confidentialité et sécurité</span>, en bas : <span class="ui">Ouvrir quand même</span>.</li>
+          </ol>
+          <p>Une fenêtre Terminal s'ouvre : c'est RGtool qui tourne, laissez-la ouverte. Puis le navigateur affiche l'application.</p>
+        </div>
+        <div class="systeme">
+          <h3>🪟 Windows</h3>
+          <ol>
+            <li>Double-cliquez sur <code>Lancer RG démo (Windows).bat</code>.</li>
+            <li>« Windows a protégé votre ordinateur » : <span class="ui">Informations complémentaires</span> → <span class="ui">Exécuter quand même</span>.</li>
+          </ol>
+          <p>Une fenêtre noire s'ouvre : c'est RGtool qui tourne, laissez-la ouverte. Puis le navigateur affiche l'application.</p>
+        </div>
+        <div class="systeme">
+          <h3>🐧 Linux</h3>
+          <ol>
+            <li>Ouvrez un terminal dans le dossier <code>RG</code>.</li>
+            <li><code class="cmd">chmod +x app/RG-linux</code> (une fois).</li>
+            <li><code class="cmd">./app/RG-linux -data ./data-demo -demo</code></li>
+          </ol>
+          <p>Pour vos vraies données : <code class="cmd">./app/RG-linux -data ./data</code>.</p>
+        </div>
+      </div>
+      <div class="note info"><span class="ico">⏻</span><p><b>Pour quitter</b> : le bouton <span class="ui">⏻</span> en haut du menu de RGtool, à droite de votre nom. Attendez que la fenêtre se ferme (ou le message « RG fermé ») <b>avant de retirer la clé</b>. RGtool fait une sauvegarde à chaque fermeture.</p></div>
+    </section>
+
+    <section class="etape" id="demo">
+      <header><span class="n">4</span><h2>Essayer la démo</h2><span class="duree">2 min</span></header>
+      <p>Le lanceur <b>(démo)</b> ouvre RGtool sur des données fictives : une ouverture de saison avec une pièce de théâtre et un concert, six technicien·nes, deux compagnies. Tout est rempli : vous pouvez cliquer partout, modifier, supprimer. Vos vraies données ne sont jamais touchées : la démo vit dans son propre dossier, <code>data-demo</code>.</p>
+      <h3>Trois choses à regarder</h3>
+      <ol>
+        <li><b>Le tableau de bord</b> : ce qui est à traiter maintenant (contrats, DPAE, postes à pourvoir, relances), les prochains jours, la to-do.</li>
+        <li><b>Le projet de la démo</b> (menu Projets) : ses phases Étude → Préparation → Production → Bilan, le planning avec les contrôles du temps de travail, l'équipe, les feuilles de route.</li>
+        <li><b>Jour J</b> (menu de gauche) : la journée en cours, avec qui est là et les téléphones. C'est ce que vous aurez aussi dans la poche avec l'app mobile.</li>
+      </ol>
+      <figure class="capture"><img src="img/tableau.jpg" alt="Tableau de bord de RGtool avec les alertes, l'agenda et la to-do" loading="lazy"><figcaption>Le tableau de bord de la démo.</figcaption></figure>
+      <p>Pour repartir d'une démo neuve : RGtool fermé, supprimez le dossier <code>data-demo</code>. Vous préférez regarder ? <a href="./#video">Le tour de RGtool en vidéo</a> (4 minutes).</p>
+    </section>
+
+    <section class="etape" id="projet">
+      <header><span class="n">5</span><h2>Votre premier projet</h2><span class="duree">quand vous voulez</span></header>
+      <p>Quittez la démo (<span class="ui">⏻</span>), puis lancez <code>Lancer RG.command</code> (Mac) ou <code>Lancer RG (Windows).bat</code>. RGtool démarre vide, avec vos données dans le dossier <code>data</code>.</p>
+      <ol>
+        <li><b>Votre identité</b> : nom, fonction, téléphone, e-mail. Ils apparaissent en tête des feuilles de route.</li>
+        <li><span class="ui">+ Nouveau projet</span> (menu Projets) : nom, dates, type de manifestation. RGtool ajoute tout seul les démarches à la to-do (buvette, déclaration…).</li>
+        <li>Dans l'onglet <span class="ui">Infos</span> du projet, ajoutez le <b>lieu</b> et les <b>compagnies</b> : vous pouvez les créer depuis là.</li>
+        <li>Passez à la phase <b>Préparation</b> : l'équipe, puis le planning des journées. Les contrôles (durée, amplitude, repos, pauses) s'affichent au fur et à mesure.</li>
+      </ol>
+      <div class="note info"><span class="ico">📱</span><p><b>Le téléphone, plus tard</b> : l'app RGtool Jour J s'installe depuis le navigateur du téléphone, sans store. Le plus simple : <span class="ui">Jour J → Préparer le téléphone</span> pour envoyer la journée par AirDrop ou par fichier. La synchronisation automatique demande un petit hébergement web : voir le <a href="./#architecture">fonctionnement</a>.</p></div>
+      <div class="note info"><span class="ico">🔒</span><p><b>Données RH</b> : dans <span class="ui">Paramètres → Sécurité des données RH</span>, vous pouvez chiffrer le répertoire des personnes par une phrase de passe. Notez-la bien : sans elle, ces données sont irrécupérables.</p></div>
+    </section>
+
+    <section class="etape" id="depannage">
+      <header><span class="n">?</span><h2>Si ça coince</h2></header>
+      <table class="depannage">
+        <tbody>
+          <tr><th>macOS refuse d'ouvrir le lanceur</th><td>Clic droit → Ouvrir → Ouvrir, ou Réglages Système → Confidentialité et sécurité → Ouvrir quand même. Une seule fois.</td></tr>
+          <tr><th>Le navigateur ne s'ouvre pas</th><td>Lisez l'adresse affichée dans la fenêtre Terminal (du type <code>http://127.0.0.1:8765</code>) et ouvrez-la dans votre navigateur.</td></tr>
+          <tr><th>« Serveur injoignable » en bas du menu</th><td>La fenêtre Terminal (ou la fenêtre noire sous Windows) a été fermée : relancez RGtool.</td></tr>
+          <tr><th>La clé ne fonctionne pas sur un PC</th><td>Elle n'est pas en exFAT. Copiez d'abord le dossier <code>data</code> ailleurs, formatez la clé en exFAT, puis remettez le dossier RG.</td></tr>
+          <tr><th>Mettre à jour vers une nouvelle version</th><td>RGtool fermé, dézippez la nouvelle version et copiez le contenu du dossier RG par-dessus l'ancien, en remplaçant les fichiers. Le dossier <code>data</code> n'est jamais touché.</td></tr>
+          <tr><th>Autre chose ?</th><td>Le <b>Guide d'utilisation</b> complet est dans le dossier RG (et dans le menu Aide de RGtool). Sinon, demandez !</td></tr>
+        </tbody>
+      </table>
+      <div class="suite">
+        <a href="https://github.com/frbou/rgtool/discussions" data-goatcounter-click="discussions"><b>💬 Poser une question</b>Les discussions sur GitHub : questions, idées, retours d'expérience.</a>
+        <a href="mailto:rgtool@bourset.fr?subject=RGtool%20%E2%80%94%20d%C3%A9marrage"><b>✉️ M'écrire</b>rgtool@bourset.fr, je réponds entre deux montages.</a>
+        <a href="https://github.com/frbou/rgtool/issues" data-goatcounter-click="signaler"><b>🐞 Signaler un bug</b>Un calcul faux, un écran qui plante : dites-le, c'est corrigé vite.</a>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="largeur">
+    <a href="./">RGtool</a> — logiciel libre de régie générale · GNU GPL v3 · <a href="mailto:rgtool@bourset.fr">rgtool@bourset.fr</a> · <a href="https://www.facebook.com/rgtool">Facebook</a> · <a href="mentions-legales.html">Mentions légales</a>
+  </div>
+</footer>
+</body>
+</html>
