@@ -17,9 +17,13 @@ import (
 // sur le serveur d'échange (index.php).
 
 var fichiersDiffusion = map[string][]string{
-	"mac":     {"app/RG-mac-arm64", "app/RG-mac-intel", "Lancer RG.command", "Lancer RG (démo).command", "Guide d'utilisation.html", "LISEZMOI.txt"},
-	"windows": {"app/RG-windows.exe", "Lancer RG (Windows).bat", "Lancer RG démo (Windows).bat", "Guide d'utilisation.html", "LISEZMOI.txt"},
+	"mac":     {"app/RG-mac-arm64", "app/RG-mac-intel", "Lancer RG.command", "Lancer RG (démo).command", "Guide d'utilisation.html", "LISEZMOI.txt", "LICENSE.txt", "LICENCES-TIERCES.txt"},
+	"windows": {"app/RG-windows.exe", "Lancer RG (Windows).bat", "Lancer RG démo (Windows).bat", "Guide d'utilisation.html", "LISEZMOI.txt", "LICENSE.txt", "LICENCES-TIERCES.txt"},
 }
+
+// Fichiers de licence : absents d'une installation antérieure à la 1.78.2, ils
+// ne bloquent pas le paquet (ils arrivent avec la mise à jour suivante).
+var facultatifsDiffusion = map[string]bool{"LICENSE.txt": true, "LICENCES-TIERCES.txt": true}
 
 // dossierInstallation : dossier qui contient app/ (le programme est dans app/).
 func dossierInstallation() (string, error) {
@@ -40,6 +44,9 @@ func zipDiffusion(racine, systeme string, w io.Writer) error {
 		src := filepath.Join(racine, filepath.FromSlash(rel))
 		st, err := os.Stat(src)
 		if err != nil {
+			if facultatifsDiffusion[rel] {
+				continue
+			}
 			return fmt.Errorf("fichier manquant pour le zip %s : %s", systeme, rel)
 		}
 		hd, _ := zip.FileInfoHeader(st)

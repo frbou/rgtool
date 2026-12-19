@@ -238,7 +238,7 @@ const sections = [
     <section id="soutien-aide" class="panneau">
       <h2>Logiciel libre, soutien</h2>
       <ul>
-        <li>RGtool est un logiciel libre (GNU GPL v3) et gratuit. Un rappel « Soutenir RGtool » s'affiche au plus une fois par mois.</li>
+        <li>RGtool est un logiciel libre (GNU GPL v3) et gratuit — Copyright (C) 2026 Frédéric Bourset. Code source : github.com/frbou/rgtool ; licence et logiciels tiers inclus : fichiers LICENSE.txt et LICENCES-TIERCES.txt sur la clé. Un rappel « Soutenir RGtool » s'affiche au plus une fois par mois.</li>
         <li><b>Clé Soutien</b> (20 € par an) : Paramètres → Soutenir RGtool → coller la clé → Activer. Elle retire le rappel et la mention « Réalisé avec RGtool » des plannings et feuilles de route imprimés ; vérifiée sans connexion.</li>
       </ul>
     </section>

@@ -169,9 +169,27 @@ func TestZipDiffusion(t *testing.T) {
 			t.Errorf("fichier en trop : %s", f.Name)
 		}
 	}
-	if len(vus) != 6 || vus["RG/app/RG-mac-arm64"]&0o111 == 0 || vus["RG/Lancer RG.command"]&0o111 == 0 {
+	if len(vus) != 8 || vus["RG/app/RG-mac-arm64"]&0o111 == 0 || vus["RG/Lancer RG.command"]&0o111 == 0 || vus["RG/LICENSE.txt"] == 0 {
 		t.Fatalf("contenu : %v", vus)
 	}
+	// Installation antérieure à la 1.78.2 : sans les fichiers de licence, le paquet se fait quand même
+	os.Remove(filepath.Join(racine, "LICENSE.txt"))
+	os.Remove(filepath.Join(racine, "LICENCES-TIERCES.txt"))
+	buf.Reset()
+	if err := zipDiffusion(racine, "mac", &buf); err != nil {
+		t.Fatalf("paquet sans licence : %v", err)
+	}
+	ancien, _ := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if len(ancien.File) != 6 {
+		t.Fatalf("paquet sans licence : %d fichiers", len(ancien.File))
+	}
+	// … et s'installe (fichiers de licence facultatifs)
+	cible := t.TempDir()
+	os.MkdirAll(filepath.Join(cible, "app"), 0o755)
+	if faits, err := installerPaquet(cible, "mac", buf.Bytes()); err != nil || len(faits) != 6 {
+		t.Fatalf("installation d'un paquet sans licence : %v %v", faits, err)
+	}
+	buf.Reset()
 	if err := zipDiffusion(racine, "linux", &buf); err == nil {
 		t.Fatal("système inconnu accepté")
 	}

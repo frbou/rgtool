@@ -2,7 +2,7 @@
 # Construit la distribution à copier sur la clé : dist/RG/
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-1.78.1}"
+VERSION="${VERSION:-1.78.2}"
 
 echo "→ Interface web (tests des calculs, puis compilation)"
 (cd web && (npm ci --silent || npm install --silent) && npm test --silent && npm run build --silent)
@@ -24,6 +24,9 @@ echo "→ Exécutables"
 
 cp server/web/guide.html "$OUT/Guide d'utilisation.html"
 cp launcher/"Lancer RG.command" launcher/"Lancer RG (Windows).bat" launcher/"Lancer RG (démo).command" launcher/"Lancer RG démo (Windows).bat" launcher/"Lancer RG (Linux).sh" launcher/"Lancer RG démo (Linux).sh" launcher/LISEZMOI.txt "$OUT/"
+# Licence (GPL v3) et mentions des logiciels tiers inclus, obligatoires avec les programmes
+cp LICENSE "$OUT/LICENSE.txt"
+node web/mentions-tierces.mjs "$(cd server && go env GOROOT)" > "$OUT/LICENCES-TIERCES.txt"
 chmod +x "$OUT/Lancer RG.command" "$OUT/Lancer RG (démo).command" "$OUT"/*Linux*.sh "$OUT"/app/RG-*
 (cd dist && zip -qr "RG-$VERSION-cle-usb.zip" RG)
 echo "✓ dist/RG-$VERSION-cle-usb.zip"

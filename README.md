@@ -34,6 +34,10 @@ Les contributions sont bienvenues (signalements, propositions) : ouvrez une issu
 
 ## Licence
 
+Copyright (C) 2026 Frédéric Bourset.
+
 GNU GPL v3 (voir `LICENSE`) : vous pouvez utiliser, étudier, modifier et redistribuer RGtool ; toute version modifiée diffusée doit rester sous la même licence, avec ses sources.
+
+Les logiciels tiers inclus dans les programmes (Vue, Vue Router, FullCalendar, qrcode-generator, bibliothèque standard de Go…) sont sous licences MIT, BSD ou ISC ; leurs textes sont réunis dans `LICENCES-TIERCES.txt`, livré avec chaque version (généré par `web/mentions-tierces.mjs`).
 
 Les contrôles du temps de travail sont une aide : vérifiez toujours la convention collective et les textes applicables.

@@ -84,11 +84,17 @@ func installerPaquet(racine, systeme string, zipOctets []byte) ([]string, error)
 	for _, f := range z.File {
 		contenu[f.Name] = f
 	}
-	liste := fichiersDiffusion[systeme]
-	for _, rel := range liste {
+	// Fichiers à installer : tous ceux de la liste, sauf les facultatifs absents
+	// du zip (paquet fabriqué par une version antérieure).
+	var liste []string
+	for _, rel := range fichiersDiffusion[systeme] {
 		if contenu["RG/"+rel] == nil {
+			if facultatifsDiffusion[rel] {
+				continue
+			}
 			return nil, fmt.Errorf("zip incomplet : %s manquant", rel)
 		}
+		liste = append(liste, rel)
 	}
 	// 1. Tout écrire à côté (.maj-new) : rien n'est touché si un fichier échoue
 	for _, rel := range liste {

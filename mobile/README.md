@@ -14,4 +14,8 @@ Synchronisation en ligne facultative (activée depuis RG) : boîte d'échange PH
 
 **Aucune donnée dans ce dépôt.** Les journées arrivent du Mac par AirDrop (fichier préparé dans RG → Jour J → « Préparer l'iPhone », ou Bureau → « Mes dispos → iPhone ») et restent dans l'iPhone ; la main courante et les heures repartent vers le Mac par AirDrop (menu ⋯ → Sync).
 
+## Licence
+
+Copyright (C) 2026 Frédéric Bourset. Logiciel libre sous licence GNU GPL v3 (fichier `LICENSE`), partie de RGtool (https://github.com/frbou/rgtool). Inclut jsQR (Apache 2.0, fichier `LICENSE-jsQR.txt`).
+
 Installation : ouvrir https://frbou.github.io/rg-jourj/ dans Safari → Partager → Sur l'écran d'accueil.

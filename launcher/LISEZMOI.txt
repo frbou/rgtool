@@ -63,6 +63,16 @@ restauration ; les documents joints ne sont pas touchés).
 Chiffrement : si l'annuaire est chiffré, la phrase de passe est demandée à
 chaque lancement. Sans elle, les données RH sont irrécupérables.
 
+Licence et sources
+------------------
+RGtool — Copyright (C) 2026 Frédéric Bourset.
+Logiciel libre : vous pouvez l'utiliser, le copier, l'étudier, le modifier et
+le redistribuer selon les termes de la licence GNU GPL version 3 (fichier
+LICENSE.txt). Il est fourni SANS AUCUNE GARANTIE.
+Code source de chaque version : https://github.com/frbou/rgtool
+(onglet Releases : sources de la version vX.Y.Z correspondante).
+Logiciels tiers inclus et leurs licences : fichier LICENCES-TIERCES.txt.
+
 Clé USB : formatez-la en exFAT pour qu'elle fonctionne sur Mac, Windows et Linux.
 Aucune connexion internet n'est utilisée, sauf pour lire les calendriers en
 ligne (iCloud…) si vous en renseignez un dans Paramètres. Le serveur n'écoute que sur
