@@ -8,10 +8,13 @@ import { state, isoLocal } from '../state.js'
 import { phasesDe, phaseDe } from '../phases.js'
 import { barre, dureeDe, patchGlisser, plageGantt, etenduePhase, ecartJours, plusJours, semaineISO } from '../gantt.js'
 import TacheLigne from './TacheLigne.vue'
+import { telecharger, nomFichier } from '../exports.js'
+import { classeur, TYPE_XLSX } from '../xlsx.js'
+import { feuillesGantt } from '../exportsExcel.js'
 
 const props = defineProps({
   liste: Array, // [{ t, s }]
-  projet: Object, // { debut, fin }
+  projet: Object, // { nom, debut, fin }
   responsables: { type: Array, default: () => [] },
 })
 const aujourdhui = isoLocal()
@@ -142,12 +145,19 @@ onMounted(() => {
 onBeforeUnmount(() => obs?.disconnect())
 const enRetard = (x) => x.t.statut !== 'fait' && x.t.echeance && x.t.echeance < aujourdhui
 const ouverte = computed(() => props.liste.find((x) => x.t.id === ui.ouverte))
+// Excel : onglet Tâches (tableau) + onglet Gantt (un jour par colonne), mêmes phases et même période qu'à l'écran
+function exporterExcel() {
+  const phases = groupes.value.map((g) => ({ nom: g.nom, couleur: couleurPhase(g.id), taches: g.lignes.map((x) => x.t) }))
+  const f = feuillesGantt({ projet: props.projet || {}, phases, plage: plage.value, aujourdhui })
+  telecharger(nomFichier('Gantt ' + (props.projet?.nom || 'projet')) + '.xlsx', classeur(f), TYPE_XLSX)
+}
 </script>
 
 <template>
   <div class="gantt-bloc">
     <div class="outils-gantt">
       <span class="legende small muted"><span class="pastille we"></span> week-end · <span class="pastille projet"></span> dates du projet · <span class="pastille auj"></span> aujourd'hui · ◆ jalon</span>
+      <button type="button" class="btn discret" title="Classeur Excel : onglet Tâches et onglet Gantt" @click="exporterExcel">⇩ Excel</button>
     </div>
     <div class="gantt panneau" @pointermove="bouger" @pointerup="finir" @pointercancel="glisse = null">
       <div class="etiquettes">

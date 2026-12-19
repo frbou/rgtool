@@ -383,6 +383,51 @@ export function lignesImport(lignes, { qte, des, entete }, refs) {
     .map((l) => ({ ...l, refId: trouverReference(l.designation, refs)?.id || null }))
 }
 
+// Import de références dans le catalogue : CSV avec ligne de titres (Nom ou Désignation, Famille, Marque, Modèle,
+// Unité, Poids, Puissance ou W, CMU, Groupe, Notes ; ordre libre) → [{ ref, doublon }]
+// doublon = référence du catalogue de même marque et même modèle, ou de même nom
+const COLONNES_CATALOGUE = {
+  nom: ['nom', 'designation', 'reference'],
+  famille: ['famille', 'categorie'],
+  marque: ['marque', 'fabricant'],
+  modele: ['modele'],
+  unite: ['unite'],
+  poids: ['poids', 'poids kg'],
+  watts: ['puissance', 'puissance w', 'w', 'watts'],
+  cmu: ['cmu', 'cmu kg'],
+  groupe: ['groupe'],
+  notes: ['notes', 'remarque', 'remarques'],
+}
+export function lignesCatalogue(lignes, refs) {
+  const titres = (lignes[0] || []).map(normaliser)
+  const col = {}
+  for (const [champ, noms] of Object.entries(COLONNES_CATALOGUE)) col[champ] = titres.findIndex((t) => noms.includes(t))
+  if (col.nom < 0) return []
+  const val = (l, champ) => (col[champ] >= 0 ? String(l[col[champ]] || '').trim() : '')
+  const famille = (v) => FAMILLES.find((f) => normaliser(f) === normaliser(v)) || FAMILLES[0]
+  const cle = (x) => (x.marque && x.modele ? `${normaliser(x.marque)}|${normaliser(x.modele).replace(/ /g, '')}` : '')
+  return lignes
+    .slice(1)
+    .filter((l) => val(l, 'nom'))
+    .map((l) => {
+      const ref = {
+        nom: val(l, 'nom'),
+        famille: famille(val(l, 'famille')),
+        marque: val(l, 'marque'),
+        modele: val(l, 'modele'),
+        unite: UNITES.find((u) => normaliser(u) === normaliser(val(l, 'unite'))) || 'pièce',
+        poids: nombre(val(l, 'poids')),
+        watts: nombre(val(l, 'watts')),
+        cmu: nombre(val(l, 'cmu')),
+        groupe: val(l, 'groupe'),
+        notes: val(l, 'notes'),
+      }
+      const k = cle(ref)
+      const doublon = refs.find((x) => (k && cle(x) === k) || normaliser(x.nom) === normaliser(ref.nom)) || null
+      return { ref, doublon }
+    })
+}
+
 // Ajoute des lignes [{ refId, qte }] à une liste d'inventaire en cumulant les mêmes références
 export function fusionnerInventaire(liste, ajouts, extra = {}) {
   const out = (liste || []).map((x) => ({ ...x }))

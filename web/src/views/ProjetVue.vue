@@ -543,7 +543,7 @@ onUnmounted(() => {
     />
 
     <template v-else-if="ongletActif.id === 'taches'">
-      <ListeTaches v-if="taches.sources[id]" :key="'gantt-' + id" :liste="tachesProjet" :cle-saisie="id" :gantt="{ debut: projet.debut, fin: projet.fin }" choix-phase />
+      <ListeTaches v-if="taches.sources[id]" :key="'gantt-' + id" :liste="tachesProjet" :cle-saisie="id" :gantt="{ nom: projet.nom, debut: projet.debut, fin: projet.fin }" choix-phase />
     </template>
     <template v-else-if="ongletActif.phaseTaches">
       <ListeTaches v-if="taches.sources[id]" :key="ongletActif.id + id" :liste="tachesProjet" :cle-saisie="id" :phase="ongletActif.phaseTaches" />

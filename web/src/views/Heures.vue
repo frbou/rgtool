@@ -7,6 +7,8 @@ import { agregePlanning, chargerPlanningsAgreges, fmtH, seuilJourRouge } from '.
 import { agregePointage, chargerPointagesAgreges } from '../pointage.js'
 import { lundiDe, joursEntre, numeroSemaine, fmtJourCourt, dureeMaxSemaine, heuresParPersonne, retenu, journeesParPersonne, reglesJournee, moyenneGlissante } from '../heures.js'
 import { csv, telecharger } from '../exports.js'
+import { classeur, TYPE_XLSX } from '../xlsx.js'
+import { feuillesHeures } from '../exportsExcel.js'
 
 // Suivi des heures de toute l'équipe embauchée, tous projets confondus :
 // prévu (planning) et réel (pointage), par semaine ou par mois.
@@ -215,6 +217,54 @@ function exporter() {
   }
   telecharger(`heures-equipe-${du}-${au}.csv`, csv(l), 'text/csv')
 }
+// Excel : onglet Récapitulatif (le tableau affiché, heures en décimal) + onglet Détail par jour (comme le CSV)
+function exporterExcel() {
+  const du = mode.value === 'mois' ? periode.value.premier : periode.value.du
+  const au = mode.value === 'mois' ? periode.value.dernier : periode.value.au
+  const r = (h) => Math.round(h * 100) / 100
+  const fmtD = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+  const lg = lignes.value.map((l) => ({
+    nom: nomComplet(l.p),
+    fonction: l.fonction,
+    cellules: l.cellules.map((c) => ({ h: r(c.retenu), pointe: c.pointe > 0, etat: c.depasse ? 'depasse' : c.limite ? 'limite' : '' })),
+    total: r(l.retenu),
+    totalDepasse: l.semaineTropLongue,
+    moyenne: l.moyenne == null ? null : r(l.moyenne),
+    moyenneDepasse: l.moyenne != null && l.moyenne > moyenne.value.h + 1e-9,
+    prevu: r(l.prevu),
+    reel: r(l.reel),
+    ecart: l.jPointes ? r(l.reel - l.prevuPointe) : null,
+    jours: l.jTravail,
+    joursPointes: l.jPointes,
+    cachets: l.cachets,
+    alertes: [...l.alertes.map((a) => '⚠ ' + a), ...l.avertissements, ...(l.aPointer ? [`${l.aPointer} jour(s) à pointer`] : [])],
+  }))
+  const detail = []
+  for (const x of lignes.value) {
+    const parJour = donnees.value.get(x.pid) || new Map()
+    const jx = journees.value.get(x.pid) || new Map()
+    for (const j of joursEntre(du, au)) {
+      const c = parJour.get(j)
+      if (!c) continue
+      const d = jx.get(j)
+      detail.push({
+        nom: nomComplet(x.p), fonction: x.fonction, date: j, projets: [...c.projets].join(', '), prevu: r(c.prevu), reel: c.pointe ? r(c.reel) : null,
+        debut: d ? hm(d.debut) : '', fin: d ? hm(d.fin) : '', amplitude: d ? r(d.amplitude) : null, ampEtat: d?.ampEtat, repos: d && d.repos != null ? r(d.repos) : null, reposEtat: d?.reposEtat,
+        pause: d?.pause ? `${String(r(d.pause.travail)).replace('.', ',')} h d'affilée` : '',
+      })
+    }
+  }
+  const f = feuillesHeures({
+    titre: `Heures de l'équipe — ${mode.value === 'mois' ? new Date(du + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : `semaine du ${fmtD(du)}`}`,
+    colonnes: colonnes.value.map(enTete),
+    lignes: lg,
+    totaux: { retenu: r(totaux.value.retenu), prevu: r(totaux.value.prevu), reel: r(totaux.value.reel), cachets: totaux.value.cachets },
+    detail,
+    libelleTotal: mode.value === 'semaine' ? 'Semaine' : 'Total',
+    moyenne: mode.value === 'semaine' && moyenne.value.h && moyenne.value.n ? `Moy. ${moyenne.value.n} sem.` : null,
+  })
+  telecharger(`heures-equipe-${du}-${au}.xlsx`, classeur(f), TYPE_XLSX)
+}
 </script>
 
 <template>
@@ -224,7 +274,10 @@ function exporter() {
         <h1>Heures de l'équipe</h1>
         <p class="muted small">Personnel embauché, tous projets. Chaque case montre le réel s'il est pointé, sinon le prévu du planning (en gris). Repas exclus.</p>
       </div>
-      <button class="btn" @click="exporter">Export CSV</button>
+      <div class="exports">
+        <button class="btn" @click="exporterExcel">⇩ Excel</button>
+        <button class="btn" @click="exporter">Export CSV</button>
+      </div>
     </div>
 
     <div class="barre-outils">
@@ -318,6 +371,7 @@ function exporter() {
 </template>
 
 <style scoped>
+.exports { display: flex; gap: 6px; }
 .entete { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .entete h1 { margin-bottom: 4px; }
 .barre-outils { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }

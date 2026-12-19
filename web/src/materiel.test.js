@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   CATALOGUE_DEFAUT, FAMILLES, besoins, rapprocher, puissance, listesLocation, lireCSV, devinerColonnes,
-  trouverReference, lignesImport, fusionnerInventaire, cumuler,
+  trouverReference, lignesImport, lignesCatalogue, fusionnerInventaire, cumuler,
   lignesAMouvoir, parLoueur, etapesFlux, migrerMateriel, pointer, toutConforme, texteEcart, chargesVehicules, etatPointage, avancementEtape, fusionnerPointages,
 } from './materiel.js'
 
@@ -69,6 +69,20 @@ describe('import CSV', () => {
     expect(trouverReference('pc 1kw', CATALOGUE_DEFAUT)).toBeNull()
     expect(trouverReference('PC 1 kW', CATALOGUE_DEFAUT).id).toBe('mat_pc1k')
     expect(trouverReference('Praticable 2 × 1 m Samia', CATALOGUE_DEFAUT).id).toBe('mat_praticable')
+  })
+  it('lit un catalogue de fabricant et repère les doublons', () => {
+    const t = 'Nom;Famille;Marque;Modèle;Unité;Poids (kg);Puissance (W);Groupe;Notes\nDécoupe RJ 614SX;Lumière;Robert Juliat;614SX;pièce;;1000;decoupe-1k;halogène\nPC 1 kW;lumiere;;;;12,5;;;\nInconnu;Truc;X;Y;caisse;;;;\n;Son;;;;;;;\n'
+    const refs2 = [...CATALOGUE_DEFAUT, { id: 'mat_x', nom: 'Autre nom', marque: 'Robert Juliat', modele: '614 SX' }]
+    const l = lignesCatalogue(lireCSV(t), refs2)
+    expect(l).toHaveLength(3)
+    expect(l[0].ref).toMatchObject({ nom: 'Découpe RJ 614SX', famille: 'Lumière', marque: 'Robert Juliat', watts: 1000, poids: null, groupe: 'decoupe-1k', notes: 'halogène' })
+    expect(l[0].doublon?.id).toBe('mat_x') // même marque et modèle, espaces mis à part
+    expect(l[1].ref).toMatchObject({ famille: 'Lumière', poids: 12.5 })
+    expect(l[1].doublon?.id).toBe('mat_pc1k') // même nom
+    expect(l[2].ref).toMatchObject({ famille: FAMILLES[0], unite: 'pièce' })
+    expect(l[2].doublon).toBeNull()
+    expect(lignesCatalogue(lireCSV('Désignation;Quantité\nPC;2'), [])[0].ref.nom).toBe('PC')
+    expect(lignesCatalogue(lireCSV('Truc;Machin\nPC;2'), [])).toEqual([])
   })
   it("fusionne avec l'inventaire existant", () => {
     const f = fusionnerInventaire([{ refId: 'mat_pc1k', qte: 4, note: '' }], [{ refId: 'mat_pc1k', qte: 2 }, { refId: 'mat_vp', qte: 1 }])

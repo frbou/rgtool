@@ -3,6 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { state, isoLocal, ajouterJours } from '../state.js'
 import { nomComplet, lieux, structures } from '../annuaire.js'
 import { serviceDe, nomsServices, horsTravail, couleurType, fmtHeureCourt, fmtFinCourt, nomLieuEvenement } from '../planning.js'
+import { telecharger, nomFichier } from '../exports.js'
+import { classeur, TYPE_XLSX } from '../xlsx.js'
+import { feuillesJournee } from '../exportsExcel.js'
 
 // Planning d'une journée, une colonne par service (plateau, lumière, son…).
 // Chaque événement apparaît dans la colonne de chaque service dont au moins
@@ -95,6 +98,35 @@ const style = (b) => ({
   borderLeftColor: couleurType(b.e.type),
 })
 const fin = (e) => fmtFinCourt(e.debut, e.fin)
+// Excel : onglet Événements (un par ligne, corps de métier et noms) + onglet Planning (quart d'heure par ligne, voies comme à l'écran)
+function exporterExcel() {
+  const cie = (e) => (e.structureId ? structures.trouver(e.structureId)?.nom : '')
+  const evenements = evtsJour.value.map((e) => ({
+    debut: fmtHeureCourt(e.debut),
+    fin: fin(e),
+    titre: [e.titre, cie(e)].filter(Boolean).join(' · '),
+    type: e.type,
+    lieu: nomLieuEvenement(e),
+    corps: colonnes.value.filter((c) => (blocs.value[c] || []).some((b) => b.e.id === e.id)).join(', '),
+    noms: (e.convoques || []).map(nomCourt).join(', '),
+    notes: e.notes || '',
+  }))
+  const cols = colonnes.value.map((c) => ({
+    nom: c + (effectif(c) ? ` (${effectif(c)} pers.)` : ''),
+    blocs: (blocs.value[c] || []).map((b) => ({
+      deb: b.deb,
+      fin: b.fin,
+      voie: b.voie,
+      nbVoies: b.nbVoies,
+      repas: horsTravail(b.e),
+      couleur: couleurType(b.e.type),
+      texte: [`${fmtHeureCourt(b.e.debut)}–${fin(b.e)} ${b.e.titre}`, cie(b.e), b.ids.map(nomCourt).join(', '), nomLieuEvenement(b.e)].filter(Boolean).join('\n'),
+    })),
+  }))
+  const jt = fmtJour(jour.value)
+  const f = feuillesJournee({ projet: props.projet, jourTexte: jt.charAt(0).toUpperCase() + jt.slice(1), evenements, colonnes: cols, plage: plage.value })
+  telecharger(nomFichier(`Journee ${jour.value} ${props.projet.nom || ''}`) + '.xlsx', classeur(f), TYPE_XLSX)
+}
 // Impression en paysage : règle @page ajoutée le temps de l'impression
 function imprimer() {
   const st = document.createElement('style')
@@ -114,6 +146,7 @@ function imprimer() {
       <button class="btn discret" @click="jour = ajouterJours(jour, -1)">Veille</button>
       <button class="btn discret" @click="jour = ajouterJours(jour, 1)">Lendemain</button>
       <span class="espace"></span>
+      <button class="btn" :disabled="!evtsJour.length || !colonnes.length" title="Classeur Excel : onglet Événements et onglet Planning" @click="exporterExcel">⇩ Excel</button>
       <button class="btn" @click="imprimer">Imprimer / PDF</button>
     </div>
 

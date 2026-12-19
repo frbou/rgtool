@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { lieux, structures, tousSpectacles } from '../annuaire.js'
 import { catalogue, chargerCatalogue, reference, FAMILLES, UNITES, nouvelleReference, trierParFamille, besoins, rapprocher, puissance } from '../materiel.js'
 import RapprochementMateriel from '../components/RapprochementMateriel.vue'
+import ImportCatalogue from '../components/ImportCatalogue.vue'
 
 // Répertoire → Matériel : catalogue des références et rapprochement libre spectacle ↔ lieu.
 const props = defineProps({ onglet: String })
@@ -15,6 +16,7 @@ if (!structures.etat.charge) structures.charger()
 
 // ---------- Catalogue ----------
 const famille = ref('')
+const importer = ref(false)
 const recherche = ref('')
 const liste = computed(() => {
   const q = recherche.value.trim().toLowerCase()
@@ -79,6 +81,7 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
       <select v-model="famille" aria-label="Famille"><option value="">Toutes les familles</option><option v-for="f in FAMILLES" :key="f">{{ f }}</option></select>
       <input v-model="recherche" type="search" placeholder="Rechercher ou nommer une nouvelle référence" aria-label="Rechercher" @keydown.enter="ajouter" />
       <button class="btn primaire" @click="ajouter">＋ Référence</button>
+      <button class="btn" @click="importer = true">Importer…</button>
     </div>
     <p class="small muted">Les références d'un même <b>groupe</b> sont des équivalents possibles : au rapprochement, RG propose une découpe 613 du lieu pour un besoin de découpe 614, sans la compter ; l'équivalence s'accepte dans l'onglet Matériel du projet, après accord entre régisseur·euses. Modifications enregistrées automatiquement.</p>
     <datalist id="groupes-materiel"><option v-for="g in groupes" :key="g" :value="g" /></datalist>
@@ -101,6 +104,7 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
         </tbody>
       </table>
     </div>
+    <ImportCatalogue v-if="importer" @fermer="importer = false" />
   </section>
 
   <section v-else class="panneau">

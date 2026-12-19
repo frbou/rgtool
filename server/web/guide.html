@@ -358,7 +358,7 @@
 <h3>Deux affichages</h3>
 <ul>
   <li><b>Calendrier</b> (jour, semaine, mois, liste). Le menu <span class="ui">Tous les corps de métier</span> filtre les événements d'un corps de métier. Les événements simultanés s'affichent côte à côte.</li>
-  <li><b>Journée par corps de métier</b> : une journée, une colonne par corps de métier (plateau, lumière, son…), avec les créneaux et les noms. Imprimable en paysage.</li>
+  <li><b>Journée par corps de métier</b> : une journée, une colonne par corps de métier (plateau, lumière, son…), avec les créneaux et les noms. Imprimable en paysage. <span class="ui">⇩ Excel</span> télécharge la journée affichée en classeur (.xlsx) : onglet <b>Événements</b> (début, fin, événement, type, lieu, corps de métier, personnes, notes) et onglet <b>Planning</b> (une ligne par quart d'heure, une colonne par corps de métier, les créneaux en blocs avec les noms).</li>
 </ul>
 
 <h3>Les contrôles</h3>
@@ -601,6 +601,7 @@
   <li><b>Alertes</b> en rouge : journée au-delà de 12 h (ou de la durée portée réglée dans Paramètres), semaine au-delà de 48 h, moyenne sur 12 semaines au-delà de 44 h, repos quotidien trop court, amplitude trop longue, pause manquante (seuils dans Paramètres) ; en orange : journée au-delà de 10 h (limite atteinte), repos réduits, jours passés restant à pointer. Même code couleur pour la durée du jour dans les contrôles du Planning et du Pointage.</li>
   <li><span class="ui">Afficher aussi les personnes sans heures</span> liste toute l'équipe.</li>
   <li><span class="ui">Export CSV</span> : une ligne par personne et par jour, avec début, fin, amplitude, repos avant et pause manquante.</li>
+  <li><span class="ui">⇩ Excel</span> : classeur (.xlsx) de la semaine ou du mois affiché, avec deux onglets : <b>Récapitulatif</b> (le tableau de l'écran : une colonne par jour ou par semaine, total, moyenne, prévu, réel, écart, jours, cachets, alertes ; heures en décimal, prévu non pointé en gris italique, limite en orange, dépassement en rouge) et <b>Détail par jour</b> (les colonnes du CSV, vraies dates, repos et amplitude colorés).</li>
 </ul>
 
 <!-- ============================================================ -->
@@ -637,7 +638,7 @@
   <li><span class="ui">☰ Liste</span> : les tâches sont groupées par échéance (en retard, aujourd'hui, 7 prochains jours, plus tard, sans échéance, faites).</li>
   <li><b>Saisie rapide</b> (to-do d'un projet) : titre, échéance, priorité, <b>durée</b> en jours et <b>responsable</b> (gardé pour la tâche suivante) ; dans la To-do d'une phase, la tâche est créée dans cette phase, dans l'onglet Gantt on choisit la phase. La durée s'affiche sur la ligne (« 3 j »).</li>
   <li><b>Phase et durée</b> (tâche d'un projet) : dans le détail d'une tâche, <span class="ui">Phase</span> (Étude, Préparation, Production / exploitation, Bilan, ou une phase ajoutée dans Paramètres → Phases des projets ; sans phase : Préparation, y compris pour les démarches ajoutées automatiquement) et <span class="ui">Durée (jours)</span> : la tâche occupe ce nombre de jours <b>jusqu'à son échéance</b> (sans durée : un jour). Cochez <span class="ui">Jalon</span> pour une étape sans durée (signature, validation, livraison…) : elle est dessinée en losange ◆ à son échéance et se déplace d'un bloc. Un projet type garde la phase et la durée de ses tâches.</li>
-  <li><span class="ui">▤ Gantt</span> (à droite de la barre des phases du projet) : une ligne par tâche, regroupées par phase (le trait de couleur sous le nom de la phase montre son étendue, déduite de ses tâches), dates du projet en rose, aujourd'hui en rouge. <b>Glissez une barre</b> pour la déplacer (l'échéance suit), <b>tirez son bord droit</b> pour changer la fin et la durée, le bord gauche pour changer seulement la durée. Cliquez une barre ou un nom pour ouvrir la tâche sous le Gantt ; une tâche sans échéance se place d'un clic dans sa ligne. Tâches faites en clair, en retard entourées de rouge. La frise occupe toute la largeur ; les jours ne descendent pas sous une taille lisible (au-delà, elle défile). En tête : mois, numéros de semaine (S51) et jours avec leur initiale ; week-ends grisés.</li>
+  <li><span class="ui">▤ Gantt</span> (à droite de la barre des phases du projet) : une ligne par tâche, regroupées par phase (le trait de couleur sous le nom de la phase montre son étendue, déduite de ses tâches), dates du projet en rose, aujourd'hui en rouge. <b>Glissez une barre</b> pour la déplacer (l'échéance suit), <b>tirez son bord droit</b> pour changer la fin et la durée, le bord gauche pour changer seulement la durée. Cliquez une barre ou un nom pour ouvrir la tâche sous le Gantt ; une tâche sans échéance se place d'un clic dans sa ligne. Tâches faites en clair, en retard entourées de rouge. La frise occupe toute la largeur ; les jours ne descendent pas sous une taille lisible (au-delà, elle défile). En tête : mois, numéros de semaine (S51) et jours avec leur initiale ; week-ends grisés. <span class="ui">⇩ Excel</span> télécharge un classeur (.xlsx, s'ouvre dans Excel, Numbers ou LibreOffice) avec deux onglets : <b>Tâches</b> (phase, tâche, statut, priorité, responsable, début, échéance, durée, jalon, faite le, notes) et <b>Gantt</b> (une colonne par jour, barres de la couleur de la phase, ◆ pour les jalons, week-ends, dates du projet et aujourd'hui).</li>
   <li><span class="ui">▥ Colonnes</span> (kanban) : une colonne par statut, <b>À faire</b>, <b>En cours</b>, <b>Fait</b> ; glissez une carte d'une colonne à l'autre pour changer son statut, cliquez dessus pour la modifier. La colonne Fait montre les tâches terminées depuis moins de 14 jours (bouton pour voir les plus anciennes). Le choix est gardé, pour la to-do générale, le Bureau et les projets.</li>
 </ul>
 <h3>Notes</h3>
@@ -684,7 +685,7 @@
     <tr><td>Feuilles de route, plannings individuels, plannings (projet, journée par corps de métier, Planning général)</td><td>Imprimer / PDF</td><td>PDF</td></tr>
     <tr><td>Cachets d'un projet</td><td>Onglet Équipe → Cachets (CSV)</td><td>CSV</td></tr>
     <tr><td>Heures réelles d'un projet</td><td>Onglet Pointage → Heures réelles (CSV)</td><td>CSV</td></tr>
-    <tr><td>Heures de toute l'équipe</td><td>Heures → Export CSV</td><td>CSV</td></tr>
+    <tr><td>Heures de toute l'équipe</td><td>Heures → Export CSV / ⇩ Excel</td><td>CSV, Excel</td></tr>
     <tr><td>Répertoire, cachets de tous les projets, heures convoquées</td><td>Paramètres → Exports</td><td>CSV</td></tr>
   </tbody>
 </table>
@@ -798,6 +799,7 @@
 
 <h2 id="materiel"><span class="num">21</span>Matériel : inventaires, fiches techniques, locations</h2>
 <p>Tout repose sur un <b>catalogue de références</b> commun (Répertoire → <span class="ui">Matériel</span>), pré-rempli au premier lancement avec le matériel courant : scène, son, lumière, vidéo, accroche / levage, énergie / câblage. Chaque référence a une famille, un nom, une marque et un modèle, une unité, un poids, une puissance (W), une charge maximale (CMU) et un <b>groupe</b> : les références d'un même groupe sont des équivalents possibles. Au rapprochement, RG <b>propose</b> une découpe 613 du lieu pour un besoin de découpe 614, mais ne la compte pas : l'équivalence se décide entre régisseur·euses, puis s'accepte dans l'onglet Matériel du projet. Ajoutez, modifiez ou supprimez des références directement dans le tableau.</p>
+<p><span class="ui">Importer…</span> ajoute des références depuis un fichier CSV (catalogue d'un fabricant, liste préparée dans un tableur) : une ligne de titres avec au moins <b>Nom</b> (ou Désignation), puis au choix Famille, Marque, Modèle, Unité, Poids (kg), Puissance (W), CMU, Groupe, Notes, dans n'importe quel ordre. Chaque ligne a une <b>case à cocher</b> : filtrez par marque, par famille ou par mot, <span class="ui">Tout cocher</span> / <span class="ui">Tout décocher</span> agit sur les lignes affichées. Une référence déjà au catalogue (même marque et même modèle, ou même nom) est signalée et décochée d'office : rien n'est ajouté en double.</p>
 <ul>
   <li><b>Inventaire d'un lieu</b> : fiche du lieu → <span class="ui">Inventaire du matériel</span>. Tapez une référence (suggestions du catalogue ; un nom inconnu peut être créé), la quantité et une remarque (état…). Enregistrez la fiche.</li>
   <li><b>Fiche technique d'un spectacle</b> : Répertoire → Compagnies et groupes → le spectacle → <span class="ui">Fiche technique matériel</span>. Pour chaque ligne, <span class="ui">Fourni par</span> : le lieu ou l'organisateur (à trouver sur place), ou la compagnie (amené par elle).</li>
