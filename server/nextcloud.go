@@ -568,7 +568,11 @@ func (n *Nextcloud) Envoyer(ctx context.Context, parent, nom string, taille int6
 	if err != nil {
 		return nil, err
 	}
-	dest := parent + "/" + libre
+	return n.EnvoyerVers(ctx, parent+"/"+libre, taille, contenu)
+}
+
+// EnvoyerVers écrit le fichier à ce chemin exact (remplace un fichier existant).
+func (n *Nextcloud) EnvoyerVers(ctx context.Context, dest string, taille int64, contenu io.Reader) (*ElementNC, error) {
 	reg := n.reglages()
 	if taille > ncSeuilMorceaux {
 		return n.envoyerParMorceaux(ctx, reg, dest, taille, contenu)

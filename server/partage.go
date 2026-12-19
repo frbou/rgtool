@@ -32,7 +32,7 @@ func ncErr(w http.ResponseWriter, err error) {
 }
 
 func (a *API) routesPartage(mux *http.ServeMux) {
-	nc := NouveauNextcloud(a.store)
+	nc := a.store.nextcloud() // même client (et même verrou d'écriture) que le miroir
 	ctxReq := func(r *http.Request) (context.Context, context.CancelFunc) {
 		return context.WithTimeout(r.Context(), 10*time.Minute)
 	}
@@ -40,7 +40,7 @@ func (a *API) routesPartage(mux *http.ServeMux) {
 	etat := func(w http.ResponseWriter) {
 		reg := nc.reglages()
 		writeJSON(w, 200, map[string]any{
-			"url": reg.URL, "racine": reg.racine(), "envoiManuel": reg.EnvoiManuel,
+			"url": reg.URL, "racine": a.store.racinePartage(), "envoiManuel": reg.EnvoiManuel,
 			"connecte": reg.connecte(), "nom": reg.Nom, "email": reg.Email, "login": reg.Login,
 			"connexion": nc.EtatConnexion(),
 		})
@@ -56,6 +56,16 @@ func (a *API) routesPartage(mux *http.ServeMux) {
 		reg := nc.reglages()
 		if v, ok := d["racine"].(string); ok {
 			reg.Racine = strings.Trim(strings.TrimSpace(v), "/")
+			verrouSync.Lock()
+			rs := a.store.reglagesSync()
+			rs["racine"] = nettoyerRacine(v) // réglage commun (partage-dossier.json)
+			_, err = a.store.Write(rs, fichierReglagesSync)
+			verrouSync.Unlock()
+			if err != nil {
+				nc.ecriture.Unlock()
+				writeErr(w, err)
+				return
+			}
 		}
 		if v, ok := d["envoiManuel"].(bool); ok {
 			reg.EnvoiManuel = v
@@ -141,7 +151,7 @@ func (a *API) routesPartage(mux *http.ServeMux) {
 				if f, err := nc.Enfants(ctx, d); err != nil {
 					out["erreur"] = messageNC(err)
 				} else {
-					out["fichiers"] = f
+					out["fichiers"] = a.store.fichiersNC(r.PathValue("id"), p, f)
 				}
 			}
 		}
@@ -158,15 +168,14 @@ func (a *API) routesPartage(mux *http.ServeMux) {
 			writeJSON(w, 200, p)
 			return
 		}
-		pr, err := a.store.Read(nil, "projets", id, "projet.json")
-		if err != nil {
+		if _, err := a.store.dossierProjet(id); err != nil {
 			writeErr(w, err)
 			return
 		}
-		nom := nomDossierNC(fmt.Sprint(pr["nom"]))
+		nom := a.store.nomDossierEnregistre(id) // même nom que sur la clé
 		ctx, annule := ctxReq(r)
 		defer annule()
-		e, err := nc.CreerDossier(ctx, nc.reglages().racine(), nom)
+		e, err := nc.CreerDossier(ctx, a.store.racinePartage(), nom)
 		if err != nil {
 			ncErr(w, err)
 			return
@@ -238,6 +247,38 @@ func (a *API) routesPartage(mux *http.ServeMux) {
 			envoyes = append(envoyes, e)
 		}
 		writeJSON(w, 200, envoyes)
+	})
+
+	// Fichier déposé par un·e régisseur·euse → documents du projet (sous-dossier Partage)
+	mux.HandleFunc("POST /api/nextcloud/projets/{id}/importer", func(w http.ResponseWriter, r *http.Request) {
+		id, p, ok := projet(w, r)
+		if !ok {
+			return
+		}
+		in, err := readBody(r)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		nom, _ := in["nom"].(string)
+		if nom, err = nomDocument(nom); err != nil || dossierDe(p) == "" {
+			writeErr(w, errors.Join(errBadRequest, errors.New("fichier ou dossier manquant")))
+			return
+		}
+		ctx, annule := ctxReq(r)
+		defer annule()
+		resp, err := nc.dav(ctx, "GET", dossierDe(p)+"/"+nom, nil, nil)
+		if err != nil {
+			ncErr(w, err)
+			return
+		}
+		defer resp.Body.Close()
+		doc, err := a.store.ajouterDocument("projets", id, nom, resp.Body, true)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, 200, doc)
 	})
 
 	// Suppression d'un fichier du dossier (corbeille Nextcloud)

@@ -235,27 +235,68 @@ func lienWebService(service, dossier string) string {
 	return ""
 }
 
+// verrouSync protège les écritures de partage-dossier.json et de la clé
+// "sync" des partage.json (routes ci-dessous et miroir de dossierprojet.go).
+var verrouSync sync.Mutex
+
+// reglagesSync : réglages du partage, communs à Nextcloud et aux dossiers
+// synchronisés (mode, racine) ; racine reprise de l'ancien réglage Nextcloud
+// si elle n'a jamais été réglée ici.
+func (s *Store) reglagesSync() Doc {
+	d, err := s.Read(func() Doc { return Doc{} }, fichierReglagesSync)
+	if err != nil {
+		d = Doc{}
+	}
+	if r, _ := d["racine"].(string); strings.TrimSpace(r) == "" {
+		if r := nettoyerRacine(s.nextcloud().reglages().Racine); r != "" {
+			d["racine"] = r
+		}
+	}
+	return d
+}
+
+// racinePartage : dossier des projets sur Nextcloud (« RG » par défaut).
+func (s *Store) racinePartage() string {
+	r, _ := s.reglagesSync()["racine"].(string)
+	if r = nettoyerRacine(r); r != "" {
+		return r
+	}
+	return "RG"
+}
+
+// cheminSyncPoste : dossier synchronisé choisi sur cet ordinateur ("" sinon).
+func cheminSyncPoste(d Doc) string {
+	m, _ := d["chemins"].(map[string]any)
+	s, _ := m[nomOrdinateur()].(string)
+	return s
+}
+
+// racineSync : sous-dossier de RG dans le dossier synchronisé.
+func racineSync(d Doc) string {
+	s, _ := d["racine"].(string)
+	if s = nettoyerRacine(s); s == "" {
+		return "RG"
+	}
+	return filepath.FromSlash(s)
+}
+
+// nettoyerRacine : « Régie/Projets » gardé sur deux niveaux, chaque niveau
+// utilisable comme nom de dossier ; "" si vide.
+func nettoyerRacine(v string) string {
+	parts := []string{}
+	for _, seg := range strings.FieldsFunc(v, func(r rune) bool { return r == '/' || r == '\\' }) {
+		if strings.Trim(seg, ". ") != "" {
+			parts = append(parts, nomDossierNC(seg))
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
 func (a *API) routesDossierSync(mux *http.ServeMux) {
-	var verrou sync.Mutex
-	reglages := func() Doc {
-		d, err := a.store.Read(func() Doc { return Doc{} }, fichierReglagesSync)
-		if err != nil {
-			return Doc{}
-		}
-		return d
-	}
-	cheminPoste := func(d Doc) string {
-		m, _ := d["chemins"].(map[string]any)
-		s, _ := m[nomOrdinateur()].(string)
-		return s
-	}
-	racineDe := func(d Doc) string {
-		s, _ := d["racine"].(string)
-		if strings.TrimSpace(s) == "" {
-			return "RG"
-		}
-		return nomDossierNC(s)
-	}
+	verrou := &verrouSync
+	reglages := a.store.reglagesSync
+	cheminPoste := cheminSyncPoste
+	racineDe := racineSync
 	etat := func(w http.ResponseWriter) {
 		d := reglages()
 		mode, _ := d["mode"].(string)
@@ -283,7 +324,7 @@ func (a *API) routesDossierSync(mux *http.ServeMux) {
 			d["mode"] = v
 		}
 		if v, ok := in["racine"].(string); ok {
-			d["racine"] = nomDossierNC(v)
+			d["racine"] = nettoyerRacine(v) // commun à Nextcloud et aux dossiers synchronisés
 		}
 		if v, ok := in["chemin"].(string); ok {
 			v = strings.TrimSpace(v)
@@ -305,6 +346,7 @@ func (a *API) routesDossierSync(mux *http.ServeMux) {
 			writeErr(w, err)
 			return
 		}
+		signalerMiroir() // dossiers des projets recopiés tout de suite
 		etat(w)
 	})
 	mux.HandleFunc("POST /api/dossier-sync/choisir", func(w http.ResponseWriter, r *http.Request) {
@@ -448,12 +490,11 @@ func (a *API) routesDossierSync(mux *http.ServeMux) {
 		}
 		nom, _ := c.sync["dossier"].(string)
 		if nom == "" {
-			pr, err := a.store.Read(nil, "projets", c.id, "projet.json")
-			if err != nil {
+			if _, err := a.store.dossierProjet(c.id); err != nil {
 				writeErr(w, err)
 				return
 			}
-			nom = nomDossierNC(fmt.Sprint(pr["nom"]))
+			nom = a.store.nomDossierEnregistre(c.id) // même nom que sur la clé
 		}
 		if err := os.MkdirAll(filepath.Join(c.base, nom), 0o755); err != nil {
 			writeErr(w, err)
@@ -578,7 +619,7 @@ func (a *API) routesDossierSync(mux *http.ServeMux) {
 			return
 		}
 		defer f.Close()
-		d, err := a.store.AjouterDocument("projets", c.id, filepath.Base(p), f)
+		d, err := a.store.ajouterDocument("projets", c.id, filepath.Base(p), f, true) // vient du partage : reste partagé
 		if err != nil {
 			writeErr(w, err)
 			return

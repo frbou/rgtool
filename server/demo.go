@@ -198,7 +198,7 @@ func seedDemo(s *Store, auj time.Time) error {
 
 	// --- Projet ---
 	id := "demo-ouverture-de-saison"
-	if err := os.MkdirAll(s.path("projets", id, "documents"), 0o755); err != nil {
+	if err := os.MkdirAll(s.path("projets", id), 0o755); err != nil {
 		return err
 	}
 	if err := ecrire(Doc{

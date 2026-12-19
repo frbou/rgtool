@@ -29,21 +29,27 @@ Attendez le message « RG fermé » avant de retirer la clé.
 Mettre à jour
 -------------
 Quittez RG, puis dézippez la nouvelle version par-dessus ce dossier.
-Le dossier data/ n'est jamais modifié par une mise à jour.
+Les dossiers data/ et Projets/ ne sont jamais modifiés par une mise à jour.
 
 Données
 -------
-Tout est dans le dossier data/ (créé au premier lancement) :
+Un dossier par projet dans Projets/ (à côté de data/) : ses documents
+joints (fiche technique, plans, devis…). Ce que vous y déposez depuis le
+Finder ou l'Explorateur apparaît dans RG. Son sous-dossier Partage/ contient
+ce qui peut être partagé avec les régisseurs : lui seul est envoyé
+automatiquement sur Nextcloud (ou recopié dans Google Drive, OneDrive,
+Dropbox, iCloud, selon le partage réglé). Le reste demeure privé, sur la clé.
+
+Le reste est dans le dossier data/ (créé au premier lancement) :
   config.json       paramètres et listes
   personnes.json    annuaire (chiffré si activé dans Paramètres > Sécurité)
   lieux.json        répertoire des salles
   lieux/<id>/documents/     pièces jointes des lieux
   projets/<id>/     un dossier par projet (planning, équipe, logistique…)
-  projets/<id>/documents/   pièces jointes du projet
   _backups/         sauvegardes automatiques (zip horodatés, sans les documents)
 
-Sauvegarde complète : application fermée, copiez le dossier data/ entier
-sur votre ordinateur ou un disque.
+Sauvegarde complète : application fermée, copiez les dossiers data/ et
+Projets/ entiers sur votre ordinateur ou un disque.
 Restaurer, télécharger une sauvegarde ou ouvrir leur dossier : icône
 Sauvegardes en bas du menu de RG (l'état actuel est sauvegardé avant toute
 restauration ; les documents joints ne sont pas touchés).

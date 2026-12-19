@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -106,7 +107,7 @@ func (s *Store) CreateProject(in Doc) (Doc, error) {
 	}
 	s.mu.Lock()
 	id := s.uniqueProjectID(year + "-" + slugify(nom))
-	if err := os.MkdirAll(filepath.Join(s.projectsDir(), id, "documents"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.projectsDir(), id), 0o755); err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
@@ -128,6 +129,10 @@ func (s *Store) CreateProject(in Doc) (Doc, error) {
 		return nil, err
 	}
 	saved["id"] = id
+	if _, err := s.dossierProjet(id); err != nil {
+		log.Printf("dossier du projet %s impossible : %v", id, err)
+	}
+	signalerMiroir()
 	return saved, nil
 }
 
@@ -178,12 +183,15 @@ func (s *Store) projectExists(id string) bool {
 	return err == nil
 }
 
-// DeleteProject efface définitivement le dossier du projet (fichiers et documents joints).
-// Le dossier est d'abord renommé (effacement atomique vu des autres requêtes), puis supprimé.
+// DeleteProject efface définitivement le dossier du projet (fichiers) et son
+// dossier visible sur la clé (documents joints) ; la copie dans le dossier
+// synchronisé (Drive…) est gardée. Le dossier est d'abord renommé
+// (effacement atomique vu des autres requêtes), puis supprimé.
 func (s *Store) DeleteProject(id string) error {
 	if !s.projectExists(id) {
 		return ErrNotFound
 	}
+	visible := s.dossierProjetExistant(id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dir := filepath.Join(s.projectsDir(), id)
@@ -192,5 +200,10 @@ func (s *Store) DeleteProject(id string) error {
 		return err
 	}
 	s.dirty = true
+	if visible != "" {
+		if err := os.RemoveAll(visible); err != nil {
+			log.Printf("dossier du projet %s non effacé : %v", id, err)
+		}
+	}
 	return os.RemoveAll(tmp)
 }

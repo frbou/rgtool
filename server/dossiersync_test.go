@@ -54,7 +54,7 @@ func TestPartageDossierSync(t *testing.T) {
 		t.Fatalf("réglage : %d %v", c, out)
 	}
 
-	p, err := s.CreateProject(Doc{"nom": "10 ans / Les Lilas"})
+	p, err := s.CreateProject(Doc{"nom": "10 ans / Les Lilas", "debut": "2026-06-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,10 +63,10 @@ func TestPartageDossierSync(t *testing.T) {
 	if c, out := appel("GET", base, nil); c != 200 || out["dossier"] != "" {
 		t.Fatalf("avant création : %d %v", c, out)
 	}
-	if c, out := appel("POST", base+"/dossier", nil); c != 200 || out["dossier"] != "10 ans - Les Lilas" {
+	if c, out := appel("POST", base+"/dossier", nil); c != 200 || out["dossier"] != "2026 10 ans - Les Lilas" {
 		t.Fatalf("création : %d %v", c, out)
 	}
-	dossier := filepath.Join(drive, "RG", "10 ans - Les Lilas")
+	dossier := filepath.Join(drive, "RG", "2026 10 ans - Les Lilas")
 	if !estDossier(dossier) {
 		t.Fatal("dossier non créé")
 	}

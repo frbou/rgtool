@@ -70,6 +70,7 @@ func (a *API) routes(static fs.FS) http.Handler {
 	a.routesInvitationLocale(mux)
 	a.routesPartage(mux)
 	a.routesDossierSync(mux)
+	a.routesDossierProjet(mux)
 	a.routesDiffusion(mux)
 	a.routesMiseAJour(mux)
 	a.routesSoutien(mux)

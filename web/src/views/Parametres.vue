@@ -404,13 +404,16 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
 
   <section id="partage" class="panneau">
     <h2>Partage avec les régisseurs</h2>
-    <p class="muted small">Onglet « Partage » de chaque projet : un dossier par projet où RG dépose les documents (plans, fiches techniques, conduites…).</p>
+    <p class="muted small">Chaque projet a son dossier sur la clé (Projets/…) ; son sous-dossier <b>Partage</b> est copié automatiquement dans un dossier en ligne, un par projet, que vous partagez avec les régisseurs (onglet « Partage » du projet). Un seul service à la fois.</p>
+
+    <h3>1. Service</h3>
     <div class="modes-partage">
-      <label class="case-nc"><input type="radio" name="mode-partage" :checked="ds?.mode !== 'dossier'" @change="reglerDS({ mode: 'nextcloud' })" /> <span><b>Nextcloud</b> — RG crée le dossier et un accès personnel (lien + mot de passe) par régisseur·euse.</span></label>
-      <label class="case-nc"><input type="radio" name="mode-partage" :checked="ds?.mode === 'dossier'" @change="reglerDS({ mode: 'dossier' })" /> <span><b>Google Drive, OneDrive, Dropbox ou iCloud</b> — RG dépose les documents dans le dossier synchronisé de l'ordinateur ; vous partagez le dossier par e-mail dans le service. Aucune connexion de RG à ces services.</span></label>
+      <label class="case-nc"><input type="radio" name="mode-partage" :checked="ds?.mode !== 'dossier'" @change="reglerDS({ mode: 'nextcloud' })" /> <span><b>Nextcloud</b> — en plus : un accès personnel par régisseur·euse, protégé par un <b>mot de passe</b>, sans compte à créer.</span></label>
+      <label class="case-nc"><input type="radio" name="mode-partage" :checked="ds?.mode === 'dossier'" @change="reglerDS({ mode: 'dossier' })" /> <span><b>Google Drive, OneDrive, Dropbox ou iCloud</b> — par l'application du service installée sur l'ordinateur ; vous partagez le dossier par e-mail dans le service.</span></label>
     </div>
+
+    <h3 id="nextcloud">2. {{ ds?.mode === 'dossier' ? `Dossier synchronisé de cet ordinateur (${ds.ordinateur})` : 'Connexion à Nextcloud' }}</h3>
     <template v-if="ds?.mode === 'dossier'">
-      <h3>Dossier synchronisé de cet ordinateur ({{ ds.ordinateur }})</h3>
       <p v-if="ds.existe">✅ <b>{{ ds.nomService }}</b> : {{ ds.chemin }}</p>
       <p v-else-if="ds.chemin" class="erreur-ds">⚠ {{ ds.chemin }} est introuvable (application {{ ds.nomService }} arrêtée ou déconnectée ?).</p>
       <div v-if="ds.candidats?.length" class="candidats">
@@ -422,21 +425,10 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
         <label class="champ"><span>Autre dossier (chemin complet)</span><input v-model="dsChemin" :placeholder="ds.systeme === 'windows' ? 'G:\\Mon Drive' : '/Users/…/Mon Drive'" @change="reglerDS({ chemin: dsChemin }, 'Dossier synchronisé choisi')" /></label>
         <button v-if="ds.systeme === 'darwin' || ds.systeme === 'windows'" class="btn" @click="choisirDS">Choisir…</button>
       </div>
-      <label class="champ court"><span>Sous-dossier des projets</span><input :value="ds.racine" @change="reglerDS({ racine: $event.target.value })" /></label>
       <p class="muted small">Chaque ordinateur garde son propre chemin : sur un PC, choisissez-le une fois (Google Drive y est souvent le lecteur G:). Les documents partent en ligne grâce à l'application du service, qui doit être ouverte.</p>
     </template>
-  </section>
-
-  <section v-if="ds?.mode !== 'dossier'" id="nextcloud" class="panneau">
-    <h2>Nextcloud</h2>
-    <p class="muted small">Un dossier Nextcloud par projet, un accès personnel (lien + mot de passe) par régisseur, sans compte à créer. Utilise internet.</p>
-    <template v-if="nc?.connecte">
-      <p>✅ Connecté à <b>{{ nc.url }}</b> : {{ nc.nom }}<template v-if="nc.email"> ({{ nc.email }})</template></p>
-      <div class="grille">
-        <label class="champ"><span>Dossier des projets sur Nextcloud</span><input :value="nc.racine" @change="reglerNC({ racine: $event.target.value })" /></label>
-        <label class="case-nc"><input type="checkbox" :checked="nc.envoiManuel" @change="reglerNC({ envoiManuel: $event.target.checked })" /> J'envoie les liens moi-même (ne pas demander à Nextcloud d'envoyer l'e-mail)</label>
-      </div>
-      <button class="btn" @click="deconnecterNC">Se déconnecter</button>
+    <template v-else-if="nc?.connecte">
+      <p>✅ Connecté à <b>{{ nc.url }}</b> : {{ nc.nom }}<template v-if="nc.email"> ({{ nc.email }})</template> <button class="btn discret" @click="deconnecterNC">Se déconnecter</button></p>
     </template>
     <template v-else>
       <div class="ligne-nc">
@@ -444,8 +436,13 @@ const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', t
         <button class="btn primaire" :disabled="!ncUrl.trim() || ncAttente" @click="connecterNC">{{ ncAttente ? 'En attente de l\'autorisation…' : 'Se connecter' }}</button>
         <button v-if="ncAttente" class="btn discret" @click="ncAttente = false">Annuler</button>
       </div>
-      <p class="muted small">Une page Nextcloud s'ouvre : connectez-vous et cliquez sur « Autoriser l'accès ». RG reçoit un mot de passe d'application, révocable à tout moment dans Nextcloud (Paramètres personnels → Sécurité). Il est conservé dans le dossier data de la clé.</p>
+      <p class="muted small">Une page Nextcloud s'ouvre : connectez-vous et cliquez sur « Autoriser l'accès ». RG reçoit un mot de passe d'application, révocable à tout moment dans Nextcloud (Paramètres personnels → Sécurité). Il est conservé dans le dossier data de la clé. Utilise internet.</p>
     </template>
+
+    <h3>3. Dossiers des projets</h3>
+    <label class="champ court"><span>Dossier des projets {{ ds?.mode === 'dossier' ? `dans ${ds.nomService || 'le dossier synchronisé'}` : 'sur Nextcloud' }}</span><input :value="ds?.racine" @change="reglerDS({ racine: $event.target.value })" /></label>
+    <p class="muted small">Un dossier par projet : {{ ds?.racine || 'RG' }}/2027 Nom du projet (même nom que sur la clé), créé au premier document partagé ou par le bouton de l'onglet Partage. Les dossiers déjà créés gardent leur emplacement.</p>
+    <label v-if="ds?.mode !== 'dossier' && nc?.connecte" class="case-nc"><input type="checkbox" :checked="nc.envoiManuel" @change="reglerNC({ envoiManuel: $event.target.checked })" /> Nextcloud : j'envoie les liens d'accès moi-même (ne pas demander à Nextcloud d'envoyer l'e-mail)</label>
   </section>
 
   <section class="panneau">

@@ -127,6 +127,7 @@ func main() {
 		log.Printf("migration de la configuration impossible : %v", err)
 	}
 	migrerDonnees(store)
+	store.CreerDossiersProjets()
 	store.TakeDirty()
 
 	static, _ := fs.Sub(webFS, "web")
@@ -156,6 +157,7 @@ func main() {
 	srv := servir(ln)
 
 	synchro.Demarrer(store)
+	store.DemarrerMiroir()
 
 	fmt.Printf("\n  RGtool %s\n  Données : %s\n  Adresse : %s\n\n  Pour quitter : bouton « Quitter » dans l'appli, ou fermez cette fenêtre.\n\n", version, root, url)
 	if !*noBrowser {

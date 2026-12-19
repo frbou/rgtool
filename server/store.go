@@ -27,6 +27,8 @@ type Store struct {
 	dirty   bool
 	lastMod time.Time
 	coffre  coffre // chiffrement des données RH (voir crypto.go)
+	ncUne   sync.Once
+	nc      *Nextcloud // client Nextcloud partagé (miroirnc.go)
 }
 
 func NewStore(root string) *Store { return &Store{Root: root} }

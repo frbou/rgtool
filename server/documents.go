@@ -30,18 +30,16 @@ var (
 )
 
 type DocInfo struct {
-	Nom    string `json:"nom"`
-	Taille int64  `json:"taille"`
-	Date   string `json:"date"`
+	Nom     string `json:"nom"`
+	Taille  int64  `json:"taille"`
+	Date    string `json:"date"`
+	Partage bool   `json:"partage,omitempty"` // projet : rangé dans le sous-dossier Partage
 }
 
 func (s *Store) dossierDocuments(portee, id string) (string, error) {
 	switch portee {
 	case "projets":
-		if !s.projectExists(id) {
-			return "", ErrNotFound
-		}
-		return s.path("projets", id, "documents"), nil
+		return s.dossierProjet(id) // dossier visible sur la clé (dossierprojet.go)
 	case "lieux":
 		if !validLieuID.MatchString(id) {
 			return "", ErrNotFound
@@ -87,7 +85,8 @@ func nomDocument(nom string) (string, error) {
 	return nom, nil
 }
 
-func nomLibre(dir, nom string) string {
+// nomLibre : nom, sinon « nom (2) »…, absent de dir et des autres dossiers donnés.
+func nomLibre(dir, nom string, autres ...string) string {
 	ext := filepath.Ext(nom)
 	base := strings.TrimSuffix(nom, ext)
 	for i := 1; ; i++ {
@@ -95,17 +94,20 @@ func nomLibre(dir, nom string) string {
 		if i > 1 {
 			essai = fmt.Sprintf("%s (%d)%s", base, i, ext)
 		}
-		if _, err := os.Stat(filepath.Join(dir, essai)); errors.Is(err, os.ErrNotExist) {
+		libre := true
+		for _, d := range append([]string{dir}, autres...) {
+			if _, err := os.Stat(filepath.Join(d, essai)); !errors.Is(err, os.ErrNotExist) {
+				libre = false
+			}
+		}
+		if libre {
 			return essai
 		}
 	}
 }
 
-func (s *Store) ListDocuments(portee, id string) ([]DocInfo, error) {
-	dir, err := s.dossierDocuments(portee, id)
-	if err != nil {
-		return nil, err
-	}
+// listerFichiers : fichiers d'un dossier (ni sous-dossiers ni fichiers cachés).
+func listerFichiers(dir string, partage bool) []DocInfo {
 	entries, _ := os.ReadDir(dir)
 	out := []DocInfo{}
 	for _, e := range entries {
@@ -116,16 +118,41 @@ func (s *Store) ListDocuments(portee, id string) ([]DocInfo, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, DocInfo{e.Name(), info.Size(), info.ModTime().Format(time.RFC3339)})
+		out = append(out, DocInfo{e.Name(), info.Size(), info.ModTime().Format(time.RFC3339), partage})
+	}
+	return out
+}
+
+func (s *Store) ListDocuments(portee, id string) ([]DocInfo, error) {
+	dir, err := s.dossierDocuments(portee, id)
+	if err != nil {
+		return nil, err
+	}
+	out := listerFichiers(dir, false)
+	if portee == "projets" {
+		out = append(out, listerFichiers(filepath.Join(dir, sousDossierPartage), true)...)
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Nom) < strings.ToLower(out[j].Nom) })
 	return out, nil
 }
 
 func (s *Store) AjouterDocument(portee, id, nom string, contenu io.Reader) (DocInfo, error) {
+	return s.ajouterDocument(portee, id, nom, contenu, false)
+}
+
+// ajouterDocument : partage = dans le sous-dossier Partage du projet (recopié
+// dans le dossier synchronisé). Un nom est unique pour tout le projet.
+func (s *Store) ajouterDocument(portee, id, nom string, contenu io.Reader, partage bool) (DocInfo, error) {
 	dir, err := s.dossierDocuments(portee, id)
 	if err != nil {
 		return DocInfo{}, err
+	}
+	autres := []string{}
+	if portee == "projets" {
+		autres = append(autres, filepath.Join(dir, sousDossierPartage))
+		if partage {
+			dir, autres = autres[0], []string{dir}
+		}
 	}
 	if nom, err = nomDocument(nom); err != nil {
 		return DocInfo{}, err
@@ -134,7 +161,7 @@ func (s *Store) AjouterDocument(portee, id, nom string, contenu io.Reader) (DocI
 		return DocInfo{}, err
 	}
 	s.mu.Lock()
-	final := nomLibre(dir, nom)
+	final := nomLibre(dir, nom, autres...)
 	s.mu.Unlock()
 	tmp, err := os.CreateTemp(dir, ".tmp-upload-*")
 	if err != nil {
@@ -153,7 +180,10 @@ func (s *Store) AjouterDocument(portee, id, nom string, contenu io.Reader) (DocI
 		os.Remove(tmp.Name())
 		return DocInfo{}, err
 	}
-	return DocInfo{final, n, time.Now().Format(time.RFC3339)}, nil
+	if portee == "projets" {
+		signalerMiroir()
+	}
+	return DocInfo{final, n, time.Now().Format(time.RFC3339), partage && portee == "projets"}, nil
 }
 
 func (s *Store) cheminDocument(portee, id, nom string) (string, error) {
@@ -166,7 +196,13 @@ func (s *Store) cheminDocument(portee, id, nom string) (string, error) {
 	}
 	p := filepath.Join(dir, nom)
 	if _, err := os.Stat(p); err != nil {
-		return "", ErrNotFound
+		if portee != "projets" {
+			return "", ErrNotFound
+		}
+		p = filepath.Join(dir, sousDossierPartage, nom)
+		if st, err := os.Stat(p); err != nil || st.IsDir() {
+			return "", ErrNotFound
+		}
 	}
 	return p, nil
 }
@@ -183,7 +219,7 @@ func (a *API) routesDocuments(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/documents/{portee}/{id}", func(w http.ResponseWriter, r *http.Request) {
 		nom, _ := url.QueryUnescape(r.Header.Get("X-Nom-Fichier"))
 		corps := http.MaxBytesReader(w, r.Body, tailleMaxDocument)
-		info, err := a.store.AjouterDocument(r.PathValue("portee"), r.PathValue("id"), nom, corps)
+		info, err := a.store.ajouterDocument(r.PathValue("portee"), r.PathValue("id"), nom, corps, r.Header.Get("X-Partage") == "1")
 		if err != nil {
 			var mbe *http.MaxBytesError
 			if errors.As(err, &mbe) {

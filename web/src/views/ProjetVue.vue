@@ -558,7 +558,7 @@ onUnmounted(() => {
     <div v-if="suppression" class="voile" @mousedown.self="suppression = null" @keydown.esc="suppression = null">
       <form class="modale" @submit.prevent="supprimerDefinitivement">
         <h2>Supprimer définitivement « {{ projet.nom }} » ?</h2>
-        <p>Tout le projet est effacé : planning, équipe, to-do, notes, main courante, pointage, VHR, matériel, feuilles de route <b>et les documents joints</b>. Cela ne s'annule pas.</p>
+        <p>Tout le projet est effacé : planning, équipe, to-do, notes, main courante, pointage, VHR, matériel, feuilles de route <b>et les documents joints</b> (son dossier Projets/… sur la clé ; une copie dans Google Drive ou un autre dossier synchronisé est gardée). Cela ne s'annule pas.</p>
         <p class="small muted">Une sauvegarde automatique est faite juste avant (Paramètres → Sauvegardes) ; elle ne contient pas les documents joints. Pour seulement retirer le projet des listes, utilisez plutôt <b>Archiver</b>.</p>
         <label class="champ"><span>Pour confirmer, tapez le nom du projet</span><input v-model="suppression.saisie" :placeholder="projet.nom" autofocus /></label>
         <div class="actions-suppr">

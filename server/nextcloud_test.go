@@ -322,7 +322,7 @@ func TestPartageNextcloud(t *testing.T) {
 	appel("PUT", "/api/nextcloud/reglages", Doc{"racine": "Régie/Projets"})
 
 	// Projet, personnes, dossier
-	pr, err := s.CreateProject(Doc{"nom": "10 ans des Lilas"})
+	pr, err := s.CreateProject(Doc{"nom": "10 ans des Lilas", "debut": "2026-06-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,10 +338,10 @@ func TestPartageNextcloud(t *testing.T) {
 	if c, out := appel("POST", base+"/acces", Doc{"personneId": "per_a"}); c != 400 {
 		t.Fatalf("partage sans dossier accepté : %d %v", c, out)
 	}
-	if c, out := appel("POST", base+"/dossier", nil); c != 200 || out["dossier"] != "Régie/Projets/10 ans des Lilas" {
+	if c, out := appel("POST", base+"/dossier", nil); c != 200 || out["dossier"] != "Régie/Projets/2026 10 ans des Lilas" {
 		t.Fatalf("dossier : %d %v", c, out)
 	}
-	if !f.estDossier("Régie/Projets/10 ans des Lilas") {
+	if !f.estDossier("Régie/Projets/2026 10 ans des Lilas") {
 		t.Fatal("dossier non créé sur Nextcloud")
 	}
 
@@ -364,7 +364,7 @@ func TestPartageNextcloud(t *testing.T) {
 	}
 	_, out := appel("GET", base, nil)
 	fichiers, _ := out["fichiers"].([]any)
-	if len(fichiers) != 4 || len(f.fichiers["Régie/Projets/10 ans des Lilas/fiche.pdf"]) != len(gros) {
+	if len(fichiers) != 4 || len(f.fichiers["Régie/Projets/2026 10 ans des Lilas/fiche.pdf"]) != len(gros) {
 		t.Fatalf("fichiers : %v", out)
 	}
 
@@ -408,7 +408,7 @@ func TestPartageNextcloud(t *testing.T) {
 	if c, _ := appel("DELETE", base+"/fichiers?nom="+url.QueryEscape("Plan de feu 2.pdf"), nil); c != 200 {
 		t.Fatal("suppression refusée")
 	}
-	if _, ok := f.fichiers["Régie/Projets/10 ans des Lilas/Plan de feu 2.pdf"]; ok {
+	if _, ok := f.fichiers["Régie/Projets/2026 10 ans des Lilas/Plan de feu 2.pdf"]; ok {
 		t.Fatal("fichier non supprimé")
 	}
 
@@ -422,7 +422,7 @@ func TestPartageNextcloud(t *testing.T) {
 	}
 
 	// Dossier supprimé sur le serveur : message clair
-	delete(f.fichiers, "Régie/Projets/10 ans des Lilas")
+	delete(f.fichiers, "Régie/Projets/2026 10 ans des Lilas")
 	if _, out := appel("GET", base, nil); !strings.Contains(fmt.Sprint(out["erreur"]), "n'existe plus") {
 		t.Fatalf("dossier disparu : %v", out)
 	}

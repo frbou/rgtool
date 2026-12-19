@@ -49,7 +49,7 @@ const sections = [
       <h2>Projets</h2>
       <ul>
         <li><b>+ Nouveau projet</b> depuis le tableau de bord. Chaque projet a ses onglets : Infos, To-do, Équipe, Programmation, Planning, Pointage, VHR, Feuilles de route.</li>
-        <li>Infos : structure, dates, statut, couleur, lieux (choisis dans le répertoire), contacts de production et documents joints.</li>
+        <li>Infos : structure, dates, statut, couleur, lieux (choisis dans le répertoire), contacts de production et documents joints (rangés dans le dossier du projet sur la clé, <code>Projets/année nom</code>, privés par défaut ; le sous-dossier <code>Partage</code> = ce qui peut être partagé avec les régisseurs, bouton « privé / partagé », envoyé automatiquement sur Nextcloud, ou recopié dans Google Drive, OneDrive… selon le partage réglé).</li>
         <li><b>Dupliquer</b> copie un projet (planning, équipe, tâches, VHR) : pratique pour une reprise ou une nouvelle date de tournée.</li>
         <li><b>Jauge attendue</b> : demandée dans l'onglet Infos pour les lieux du projet qui n'ont pas de jauge dans leur fiche. <b>Supprimer définitivement</b> un projet : menu ⋯ (sauvegarde automatique juste avant, sans les documents joints).</li>
         <li><b>Type de manifestation</b> (Nouveau projet ou Infos) : ses démarches (buvette) vont dans la to-do du projet ; au-delà de 1 500 personnes attendues, la déclaration de la manifestation aussi. Les lieux ajoutent une <b>demande GN 6</b> s'ils ne sont pas un ERP ou si leur type d'ERP ne convient pas, et la demande d'occupation de l'espace public s'ils sont en plein air sur le domaine public (fiche du lieu). Réglages : Paramètres → Types de manifestation.</li>
@@ -158,10 +158,9 @@ const sections = [
     <section id="partage" class="panneau">
       <h2>Partage avec les régisseurs</h2>
       <ul>
-        <li>Paramètres → Partage avec les régisseurs : Nextcloud, ou dossier synchronisé Google Drive / OneDrive / Dropbox / iCloud (le dossier se partage par e-mail dans le service).</li>
-        <li>Dossier synchronisé : projet → onglet <b>Partage</b> → créer le dossier, déposer ou copier les documents (⟳ mettre à jour), copier les adresses à coller dans « Partager » du service, « → RG » pour reprendre un fichier déposé.</li>
-        <li>Paramètres → Nextcloud : adresse du serveur, « Se connecter », autoriser l'accès dans la page Nextcloud.</li>
-        <li>Projet → onglet <b>Partage</b> : créer le dossier, déposer les documents (ou copier ceux du projet), donner un accès personnel à chaque régisseur (lecture seule ou lecture + dépôt). Lien par e-mail (Nextcloud) ou à envoyer soi-même ; mot de passe à part (SMS). « ••• » : revoir, renvoyer, retirer.</li>
+        <li>Paramètres → Partage avec les régisseurs : un seul service, mêmes réglages — Nextcloud (connexion au serveur) ou Google Drive / OneDrive / Dropbox / iCloud (dossier de l'ordinateur) ; dossier des projets (« RG »).</li>
+        <li>Projet → onglet <b>Partage</b>, le même pour tous : le sous-dossier Partage du projet est copié automatiquement dans le dossier en ligne ; glisser des fichiers les y range ; « → RG » reprend un fichier déposé par un régisseur.</li>
+        <li>Accès : avec <b>Nextcloud</b>, un lien personnel + <b>mot de passe</b> par régisseur (lecture seule ou lecture + dépôt ; lien par e-mail Nextcloud ou à envoyer soi-même, mot de passe par SMS ; « ••• » : revoir, renvoyer, retirer). Avec Drive et les autres : copier les adresses, partager dans le service, noter qui a accès.</li>
       </ul>
     </section>
 
@@ -231,7 +230,7 @@ const sections = [
         <li>L'appli n'écoute que sur votre ordinateur (127.0.0.1). Elle n'utilise internet que pour lire les calendriers en ligne renseignés dans Paramètres, et n'y envoie rien.</li>
         <li><b>Chiffrement du répertoire</b> (Paramètres → Sécurité) : la phrase de passe est demandée à chaque lancement. Sans elle, les données RH sont <b>irrécupérables</b>.</li>
         <li>Sauvegardes automatiques (zip dans <code>data/_backups</code>) : au lancement, toutes les 30 minutes en cas de modification et à la fermeture.</li>
-        <li>Les documents joints ne sont pas dans ces sauvegardes : copiez régulièrement le dossier <code>data</code> entier sur votre Mac ou un disque.</li>
+        <li>Les documents joints ne sont pas dans ces sauvegardes : copiez régulièrement les dossiers <code>data</code> et <code>Projets</code> entiers sur votre Mac ou un disque.</li>
         <li>Icône <b>Sauvegardes</b> en bas du menu : sauvegarder maintenant, ouvrir l'emplacement des sauvegardes, télécharger une sauvegarde (zip), <b>restaurer</b> une sauvegarde de la liste ou un zip téléchargé auparavant (l'état actuel est sauvegardé juste avant ; les documents joints ne sont pas touchés).</li>
       </ul>
     </section>

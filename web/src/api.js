@@ -71,6 +71,7 @@ export const api = {
   partage: (id) => call('GET', `/nextcloud/projets/${id}`),
   partageDossier: (id) => call('POST', `/nextcloud/projets/${id}/dossier`),
   partageCopier: (id, noms) => call('POST', `/nextcloud/projets/${id}/copier`, { noms }),
+  partageImporter: (id, nom) => call('POST', `/nextcloud/projets/${id}/importer`, { nom }),
   partageSupprimerFichier: (id, nom) => call('DELETE', `/nextcloud/projets/${id}/fichiers?nom=${encodeURIComponent(nom)}`),
   partageAcces: (id, d) => call('POST', `/nextcloud/projets/${id}/acces`, d),
   partageDroit: (id, aid, ecriture) => call('PUT', `/nextcloud/projets/${id}/acces/${aid}`, { ecriture }),
@@ -116,12 +117,15 @@ export const api = {
   actionSecurite: (action, corps) => call('POST', `/securite/${action}`, corps),
 
   documents: (portee, id) => call('GET', `/documents/${portee}/${id}`),
+  dossierProjet: (id) => call('GET', `/projets/${id}/dossier`),
+  ouvrirDossierProjet: (id) => call('POST', `/projets/${id}/dossier/ouvrir`),
   urlDocument: (portee, id, nom) => `/api/documents/${portee}/${id}/${encodeURIComponent(nom)}`,
   supprimerDocument: (portee, id, nom) => call('DELETE', `/documents/${portee}/${id}/${encodeURIComponent(nom)}`),
-  async envoyerDocument(portee, id, fichier) {
+  partagerDocument: (id, nom, partage) => call('POST', `/projets/${id}/documents/${encodeURIComponent(nom)}/partage`, { partage }),
+  async envoyerDocument(portee, id, fichier, partage = false) {
     const res = await fetch(`/api/documents/${portee}/${id}`, {
       method: 'POST',
-      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name) },
+      headers: { 'X-Nom-Fichier': encodeURIComponent(fichier.name), ...(partage ? { 'X-Partage': '1' } : {}) },
       body: fichier,
     })
     const data = await res.json().catch(() => ({}))

@@ -264,10 +264,11 @@
   <li>Ajoutez les <b>compagnies</b> concernées et les <b>lieux</b> depuis les répertoires, puis les <b>contacts de production</b>. Un lieu ou une compagnie qui n'existe pas encore : <span class="ui">Nouveau lieu</span> / <span class="ui">Nouvelle compagnie / groupe</span> ; à l'enregistrement de la fiche, elle est ajoutée au projet et vous revenez au projet. Pour un lieu sans jauge dans sa fiche (ni jauge, ni effectif ERP : terrain, grange, place…), indiquez la <b>jauge attendue</b> pour ce projet ; au-delà de 1 500 personnes, RG rappelle la déclaration de la manifestation.</li>
   <li>Joignez les <b>documents</b> du projet (conventions, plans, devis…).</li>
 </ol>
+<div class="encadre info"><span class="t">Un dossier par projet sur la clé</span>Chaque projet a son dossier <code>Projets/2027 Nom du projet</code> à la racine de la clé, à côté de <code>data</code> : les documents joints y sont rangés, et un fichier que vous y déposez depuis le Finder ou l'Explorateur apparaît dans RG (bouton <span class="ui">Ouvrir dans le Finder</span> au-dessus des documents). Le dossier garde son nom si le projet est renommé. Les documents sont <b>privés</b> par défaut ; son sous-dossier <code>Partage</code> contient ce qui peut être partagé avec les régisseurs (bouton <span class="ui">privé / ⇄ partagé</span> sur chaque document, ou case « à partager avec les régisseurs » à l'ajout). Si le partage par <a href="#partage-drive">dossier synchronisé</a> (Google Drive, OneDrive…) est réglé, seul ce sous-dossier y est copié automatiquement ; il en va de même avec <a href="#partage">Nextcloud</a>.</div>
 <div class="deux">
   <div class="carte"><h4>Dupliquer</h4>Copie le planning, l'équipe, la to-do et le VHR sous un nouveau nom : idéal pour une reprise ou une nouvelle date de tournée. Les documents joints et le pointage ne sont pas copiés.</div>
   <div class="carte"><h4>Archiver</h4>Retire le projet des listes et des contrôles, sans rien effacer. <span class="ui">Désarchiver</span> le fait revenir.</div>
-  <div class="carte"><h4>Supprimer définitivement</h4>Menu <span class="ui">⋯</span> → <span class="ui">Supprimer définitivement…</span>, puis tapez le nom du projet pour confirmer. Tout est effacé, documents joints compris. Une sauvegarde automatique est faite juste avant (sans les documents joints).</div>
+  <div class="carte"><h4>Supprimer définitivement</h4>Menu <span class="ui">⋯</span> → <span class="ui">Supprimer définitivement…</span>, puis tapez le nom du projet pour confirmer. Tout est effacé, documents joints compris (dossier Projets/… de la clé ; la copie dans Google Drive ou un autre dossier synchronisé est gardée). Une sauvegarde automatique est faite juste avant (sans les documents joints).</div>
 </div>
 <h4>Type de manifestation et démarches</h4>
 <p>À la création ou dans l'onglet <span class="ui">Infos</span>, choisissez le <b>type de manifestation</b> (Spectacle / concert, Salon / exposition, Repas / banquet, Bal / soirée dansante, Festival / fête). RG ajoute à la to-do du projet les démarches du type, avec une échéance comptée avant le début : demande d'autorisation de <b>buvette</b> (débit de boissons temporaire, mairie, 15 jours avant). Un encadré de l'onglet Infos liste les démarches pas encore dans la to-do, avec le bouton <span class="ui">Ajouter à la to-do</span>.</p>
@@ -414,34 +415,25 @@
 
 <!-- ============================================================ -->
 <h3 id="partage">Partager les documents avec les régisseurs (Nextcloud, Google Drive, OneDrive…)</h3>
-<p>Deux façons, au choix dans <span class="ui">Paramètres → Partage avec les régisseurs</span> : <b>Nextcloud</b> (ci-dessous) ou un <b>dossier synchronisé</b> Google Drive, OneDrive, Dropbox ou iCloud Drive (section suivante).</p>
-<p>Onglet <span class="ui">Partage</span> du projet : un dossier Nextcloud par projet, et pour chaque régisseur un <b>accès personnel</b> (lien + mot de passe), sans compte à créer. Repris de l'application « Régie Partage ». Utilise internet.</p>
-<h4>Une fois : connecter RG à Nextcloud</h4>
+<p>Le principe est le même quel que soit le service : chaque projet a un dossier en ligne (« RG/2027 Nom du projet », même nom que sur la clé), où RG copie automatiquement le sous-dossier <code>Partage</code> du projet. Un seul service à la fois, choisi dans <span class="ui">Paramètres → Partage avec les régisseurs</span>. <b>Nextcloud apporte en plus</b> un accès personnel par régisseur, protégé par un <b>mot de passe</b>, sans compte à créer ; avec Google Drive, OneDrive, Dropbox ou iCloud, vous partagez le dossier par e-mail dans le service (l'accès suit le compte de la personne).</p>
+<h4 id="partage-drive">Une fois : Paramètres → Partage avec les régisseurs</h4>
 <ol class="etapes">
-  <li><span class="ui">Paramètres → Nextcloud</span> : adresse du serveur (ex. https://cloud.exemple.fr) → <span class="ui">Se connecter</span>.</li>
-  <li>Une page Nextcloud s'ouvre : connectez-vous et cliquez sur <b>Autoriser l'accès</b>. RG reçoit un mot de passe d'application, révocable à tout moment dans Nextcloud (Paramètres personnels → Sécurité).</li>
-  <li>Réglages : dossier des projets sur Nextcloud (« RG » par défaut) ; « J'envoie les liens moi-même » si Nextcloud n'envoie pas d'e-mail.</li>
+  <li><b>Service</b> : Nextcloud, ou Google Drive / OneDrive / Dropbox / iCloud.</li>
+  <li><b>Nextcloud</b> : adresse du serveur (ex. https://cloud.exemple.fr) → <span class="ui">Se connecter</span> ; une page Nextcloud s'ouvre, cliquez sur <b>Autoriser l'accès</b> (mot de passe d'application révocable dans Nextcloud, Paramètres personnels → Sécurité). Utilise internet.<br><b>Drive et autres</b> : installez l'application du service sur l'ordinateur (« Google Drive pour ordinateur », OneDrive…), puis choisissez le dossier trouvé (ou <span class="ui">Choisir…</span>). Chaque ordinateur garde son chemin : sur un PC, refaites ce choix une fois (Google Drive y est souvent le lecteur G:). L'application doit être ouverte pour que les documents partent en ligne.</li>
+  <li><b>Dossier des projets</b> (« RG » par défaut), commun aux deux. Nextcloud : case « j'envoie les liens d'accès moi-même » si votre Nextcloud n'envoie pas d'e-mail.</li>
 </ol>
-<h4>Pour chaque projet</h4>
+<h4>Pour chaque projet : onglet Partage</h4>
 <ol class="etapes">
-  <li><span class="ui">Créer le dossier</span> (« RG/nom du projet »).</li>
-  <li>Glissez les documents dans le cadre, ou copiez ceux déjà joints au projet dans RG (onglet Infos). Les documents ajoutés ensuite sont visibles tout de suite : inutile de renvoyer l'accès.</li>
-  <li><b>Donner un accès</b> : choisissez la personne (équipe du projet, compagnies programmées, puis répertoire ; un e-mail est nécessaire), le droit — <b>lecture seule</b> ou <b>lecture + dépôt</b> s'il doit vous renvoyer des fichiers — et un message facultatif.</li>
-  <li>Nextcloud envoie le lien par e-mail (application « Share by mail »). <b>Si votre Nextcloud ne peut pas envoyer d'e-mail</b>, cochez « Mon Nextcloud n'envoie pas d'e-mail : j'envoie les liens moi-même » (sous le formulaire, ou dans Paramètres → Nextcloud) : RG crée un lien personnel et ouvre aussitôt votre messagerie avec le message prêt (lien, droit, nom du projet) : il n'y a plus qu'à cliquer sur Envoyer. Le <b>mot de passe</b> se transmet à part : <span class="ui">Mot de passe par SMS</span> ou copier.</li>
-  <li>Accès donnés avant de cocher la case (jamais reçus) : bouton <span class="ui">✉︎ Envoyer</span> à côté de la personne.</li>
-  <li><span class="ui">•••</span> à côté d'une personne : revoir lien et mot de passe, renvoyer l'e-mail, retirer l'accès. Le droit se change directement dans la liste.</li>
+  <li><b>Documents</b> : glissez des fichiers dans le cadre (ils sont rangés dans le sous-dossier Partage du projet), ou rendez partagés des documents déjà joints (<span class="ui">Partager des documents privés</span>, ou bouton <span class="ui">privé / ⇄ partagé</span> dans l'onglet Infos). Ils sont copiés aussitôt, et les modifications suivent ; le dossier en ligne est créé au premier document partagé (ou par <span class="ui">Créer le dossier</span>). <b>Retirer un document du partage</b> : bouton « privé » (onglet Infos) ou ✕ dans l'onglet Partage ; il est retiré du dossier en ligne (si personne ne l'a modifié) et redevient privé sur la clé. Supprimé directement sur Nextcloud ou dans Drive, il redevient aussi privé sur la clé (dans les 2 minutes). Un fichier déposé par quelqu'un d'autre n'est jamais remplacé.</li>
+  <li>Fichiers déposés par les régisseurs : marqués <b>déposé</b> ; <span class="ui">→ RG</span> les ajoute aux documents du projet (sous-dossier Partage).</li>
+  <li><b>Donner un accès</b>, colonne de droite (équipe du projet, compagnies programmées, puis répertoire ; un e-mail est nécessaire) :
+    <ul>
+      <li><b>Nextcloud</b> : choisissez la personne, le droit — <b>lecture seule</b> ou <b>lecture + dépôt</b> — et un message facultatif. Nextcloud envoie le lien par e-mail ; si votre Nextcloud ne peut pas en envoyer, cochez « j'envoie les liens moi-même » : RG crée un lien personnel et ouvre votre messagerie avec le message prêt. Le <b>mot de passe</b> se transmet à part (bouton SMS). <span class="ui">•••</span> : revoir lien et mot de passe, renvoyer, retirer l'accès ; le droit se change dans la liste.</li>
+      <li><b>Drive et autres</b> : choisissez les personnes, <span class="ui">Copier les adresses</span>, puis dans le service : clic droit sur le dossier → Partager, collez, « Lecteur » ou « Éditeur ». Cliquez ensuite sur « C'est fait » : RG garde la liste des personnes qui ont accès ; <span class="ui">✉︎ Prévenir par e-mail</span> ouvre un message prêt. Retirer une personne de la liste de RG ne retire pas son accès : faites-le aussi dans le service.</li>
+    </ul>
+  </li>
 </ol>
-<p>Fin de projet : retirez les accès. Le dossier reste sur Nextcloud. La duplication d'un projet ne recopie pas le partage.</p>
-<h4 id="partage-drive">Google Drive, OneDrive, Dropbox, iCloud : le dossier synchronisé</h4>
-<p>RG ne se connecte pas à ces services : il dépose les documents dans le dossier que leur application synchronise sur l'ordinateur, et vous partagez ce dossier par e-mail dans le service, comme d'habitude.</p>
-<ol class="etapes">
-  <li>Une fois par ordinateur : installez l'application du service (« Google Drive pour ordinateur », OneDrive, Dropbox…) et connectez-vous.</li>
-  <li><span class="ui">Paramètres → Partage avec les régisseurs</span> : choisissez « Google Drive, OneDrive, Dropbox ou iCloud », puis le dossier trouvé sur l'ordinateur (ou <span class="ui">Choisir…</span>). Chaque ordinateur garde son chemin : sur un PC, refaites ce choix une fois (Google Drive y est souvent le lecteur G:).</li>
-  <li>Projet → onglet <span class="ui">Partage</span> → <span class="ui">Créer le dossier</span> (« RG/nom du projet »). Glissez-y des fichiers ou copiez les documents joints au projet. Si un document est modifié dans RG, un bandeau ⟳ propose de <b>mettre à jour</b> la copie.</li>
-  <li><b>Partager le dossier</b> : choisissez les personnes, <span class="ui">Copier les adresses</span>, puis dans le service : clic droit sur le dossier → Partager, collez, « Lecteur » ou « Éditeur » (s'ils doivent déposer des fichiers). Cliquez ensuite sur « C'est fait » : RG garde la liste des personnes qui ont accès. <span class="ui">✉︎ Prévenir par e-mail</span> ouvre un message prêt.</li>
-  <li>Fichiers déposés par les régisseurs : marqués <b>déposé</b> ; <span class="ui">→ RG</span> les copie dans les documents du projet.</li>
-</ol>
-<p>L'application du service doit être ouverte pour que les documents partent en ligne. Retirer une personne de la liste de RG ne retire pas son accès : faites-le aussi dans le service.</p>
+<p>Les documents ajoutés ensuite sont visibles tout de suite par les régisseurs : inutile de renvoyer l'accès.</p>
 
 <h2 id="plannings-individuels"><span class="num">11</span>Plannings individuels</h2>
 <p>Menu <span class="ui">RH → Plannings individuels</span> : le planning de la semaine de chaque personne convoquée, <b>tous projets confondus</b>, prêt à envoyer.</p>
@@ -709,7 +701,7 @@
 <h3>Sauvegardes</h3>
 <ul>
   <li><b>Automatiques</b> : au lancement, toutes les 30 minutes en cas de modification et à la fermeture, dans <code>data/_backups</code> (fichiers zip datés). L'icône <span class="ui">Sauvegardes</span> (disquette, en bas du menu) ouvre un menu : <span class="ui">Sauvegarder maintenant</span>, <span class="ui">Emplacement des sauvegardes</span> (ouvre le dossier dans le Finder ou l'Explorateur), <span class="ui">Télécharger une sauvegarde…</span> (copie le zip choisi dans vos Téléchargements) et <span class="ui">Restaurer une sauvegarde…</span>.</li>
-  <li>Les documents joints ne sont pas dans ces zips : <b>copiez régulièrement le dossier <code>data</code> entier</b> sur votre Mac ou un disque, RG fermé. Une clé USB se perd ou se casse.</li>
+  <li>Les documents joints ne sont pas dans ces zips : <b>copiez régulièrement les dossiers <code>data</code> et <code>Projets</code> entiers</b> sur votre Mac ou un disque, RG fermé. Une clé USB se perd ou se casse.</li>
 </ul>
 <h3>Restaurer une sauvegarde</h3>
 <ol class="etapes">
