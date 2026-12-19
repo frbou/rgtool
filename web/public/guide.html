@@ -166,6 +166,7 @@
   <li><b>Mac</b> : double-cliquez sur <code>Lancer RG.command</code>. Une fenêtre Terminal s'ouvre (c'est le petit serveur de RG, laissez-la ouverte), puis Safari affiche l'application.</li>
   <li>La première fois, si macOS refuse d'ouvrir le fichier : clic droit sur <code>Lancer RG.command</code> → <span class="ui">Ouvrir</span> → <span class="ui">Ouvrir</span>. Ce n'est demandé qu'une fois.</li>
   <li><b>Windows</b> : double-cliquez sur <code>Lancer RG (Windows).bat</code>.</li>
+  <li><b>Linux</b> (PC 64 bits) : dans un terminal ouvert sur la clé, <code>bash "Lancer RG (Linux).sh"</code>, puis ouvrez l'adresse affichée si le navigateur ne s'ouvre pas tout seul. Si la clé est montée sans droit d'exécution (fréquent en exFAT), le lanceur exécute une copie du programme placée dans <code>~/.cache/rgtool</code> ; les données restent sur la clé. La mise à jour depuis RG et l'invitation par lien ne proposent pas encore Linux : dézippez la nouvelle version à la main.</li>
   <li>Si vous fermez l'onglet du navigateur par erreur, relancez simplement : RG déjà ouvert est retrouvé.</li>
   <li>Si le répertoire est chiffré, la phrase de passe est demandée au lancement (voir <a href="#securite">Sécurité</a>).</li>
 </ul>
@@ -174,7 +175,7 @@
 <p>Cliquez sur le bouton <span class="ui">⏻</span> en haut du menu (à droite de votre nom, avec confirmation), attendez que la fenêtre Terminal se ferme toute seule (sur Windows : le message « RGtool fermé »), <b>puis</b> éjectez la clé. Si la fenêtre Terminal reste ouverte avec un message, c'est qu'une erreur s'est produite : lisez-le avant de la fermer. RG fait une dernière sauvegarde en se fermant.</p>
 
 <h3>Essayer avec la démonstration</h3>
-<p><code>Lancer RG (démo).command</code> (Windows : <code>Lancer RG démo (Windows).bat</code>) ouvre RG sur des données fictives : une journée d'ouverture de saison avec une pièce de théâtre et un concert, six techniciens, deux compagnies, et des données dans tous les onglets. Idéal pour découvrir ou montrer RG.</p>
+<p><code>Lancer RG (démo).command</code> (Windows : <code>Lancer RG démo (Windows).bat</code>, Linux : <code>Lancer RG démo (Linux).sh</code>) ouvre RG sur des données fictives : une journée d'ouverture de saison avec une pièce de théâtre et un concert, six techniciens, deux compagnies, et des données dans tous les onglets. Idéal pour découvrir ou montrer RG.</p>
 <ul>
   <li>La démo vit dans un dossier séparé, <code>data-demo</code> : vos vraies données ne sont pas touchées.</li>
   <li>Les dates sont calées sur le jour du premier lancement. Pour repartir d'une démo neuve : RG fermé, supprimez le dossier <code>data-demo</code>.</li>

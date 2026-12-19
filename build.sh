@@ -2,7 +2,7 @@
 # Construit la distribution à copier sur la clé : dist/RG/
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-1.78.0}"
+VERSION="${VERSION:-1.78.1}"
 
 echo "→ Interface web (tests des calculs, puis compilation)"
 (cd web && (npm ci --silent || npm install --silent) && npm test --silent && npm run build --silent)
@@ -23,7 +23,7 @@ echo "→ Exécutables"
  GOOS=linux   GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "../$OUT/app/RG-linux" .)
 
 cp server/web/guide.html "$OUT/Guide d'utilisation.html"
-cp launcher/"Lancer RG.command" launcher/"Lancer RG (Windows).bat" launcher/"Lancer RG (démo).command" launcher/"Lancer RG démo (Windows).bat" launcher/LISEZMOI.txt "$OUT/"
-chmod +x "$OUT/Lancer RG.command" "$OUT/Lancer RG (démo).command" "$OUT"/app/RG-*
+cp launcher/"Lancer RG.command" launcher/"Lancer RG (Windows).bat" launcher/"Lancer RG (démo).command" launcher/"Lancer RG démo (Windows).bat" launcher/"Lancer RG (Linux).sh" launcher/"Lancer RG démo (Linux).sh" launcher/LISEZMOI.txt "$OUT/"
+chmod +x "$OUT/Lancer RG.command" "$OUT/Lancer RG (démo).command" "$OUT"/*Linux*.sh "$OUT"/app/RG-*
 (cd dist && zip -qr "RG-$VERSION-cle-usb.zip" RG)
 echo "✓ dist/RG-$VERSION-cle-usb.zip"

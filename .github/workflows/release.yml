@@ -52,6 +52,50 @@ jobs:
       - name: Compilation
         if: steps.version.outputs.publier == 'oui'
         run: VERSION="${{ steps.version.outputs.v }}" ./build.sh
+      # Le runner est un Linux (Ubuntu) : build.sh y a déjà lancé les tests Go et
+      # Vitest. On lance en plus le vrai programme Linux par ses lanceurs, comme
+      # depuis une clé, puis on le quitte. Si cela échoue, rien n'est publié.
+      - name: Essai sous Linux
+        if: steps.version.outputs.publier == 'oui'
+        env:
+          V: ${{ steps.version.outputs.v }}
+        run: |
+          set -euo pipefail
+          attendre() { # $1 = port ; répond avec la bonne version ?
+            for i in $(seq 1 60); do
+              if curl -sf "127.0.0.1:$1/api/sante" | grep "\"version\":\"$V\"" >/dev/null; then return 0; fi
+              sleep 1
+            done
+            echo "RG ne répond pas sur le port $1"; return 1
+          }
+          verifier() { # pages et données de base
+            curl -sf "127.0.0.1:$1/" | grep '<div id="app"' >/dev/null
+            curl -sf "127.0.0.1:$1/guide.html" | grep 'RGtool' >/dev/null
+            curl -sf "127.0.0.1:$1/api/config" >/dev/null
+          }
+          quitter() { # $1 = port, $2 = pid : Quitter arrête bien le programme
+            curl -sf -X POST "127.0.0.1:$1/api/quitter" >/dev/null
+            for i in $(seq 1 30); do kill -0 "$2" 2>/dev/null || { wait "$2"; return $?; }; sleep 1; done
+            echo "RG ne s'est pas arrêté après Quitter"; return 1
+          }
+          # 1. Démo par son lanceur, comme sur une clé dézippée
+          rm -rf /tmp/cle && mkdir /tmp/cle && (cd dist && unzip -q "RG-$V-cle-usb.zip" -d /tmp/cle)
+          file /tmp/cle/RG/app/RG-linux
+          (cd /tmp/cle/RG && bash "Lancer RG démo (Linux).sh" -port 8801 -no-browser > /tmp/demo.log 2>&1 < /dev/null) & P=$!
+          attendre 8801; verifier 8801
+          curl -sf 127.0.0.1:8801/api/projets | grep 'demo-ouverture-de-saison' >/dev/null
+          quitter 8801 $P || { cat /tmp/demo.log; exit 1; }
+          # 2. Clé montée sans droit d'exécution (exFAT, noexec) : le lanceur passe par une copie
+          chmod -x /tmp/cle/RG/app/RG-linux
+          sudo mkdir -p /mnt/cle && sudo mount --bind /tmp/cle /mnt/cle && sudo mount -o remount,bind,noexec /mnt/cle
+          if /mnt/cle/RG/app/RG-linux -h >/dev/null 2>&1; then echo "noexec non simulé"; exit 1; fi
+          (cd /mnt/cle/RG && bash "Lancer RG (Linux).sh" -port 8802 -no-browser > /tmp/cle.log 2>&1 < /dev/null) & P=$!
+          attendre 8802; verifier 8802
+          [ -x "$HOME/.cache/rgtool/RG-linux" ]
+          [ -f /tmp/cle/RG/data/config.json ] || { echo "données hors de la clé"; cat /tmp/cle.log; exit 1; }
+          quitter 8802 $P || { cat /tmp/cle.log; exit 1; }
+          sudo umount /mnt/cle
+          echo "RG $V fonctionne sous Linux (lanceurs, démo, clé noexec, Quitter)."
       - name: Release
         if: steps.version.outputs.publier == 'oui'
         env:
