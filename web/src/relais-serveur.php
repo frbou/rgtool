@@ -1,7 +1,9 @@
 <?php
 // RG : boîte d'échange chiffrée entre RG et l'app mobile RG Jour J, diffusion de RG
 // aux régisseur·euses invité·es (lien personnel, révocable) et demandes de disponibilité
-// aux intermittent·es (?d=… : page de réponse ; la clé du lien, après #, ne vient jamais ici).
+// aux intermittent·es (?d=… : page de réponse ; la clé du lien, après #, ne vient jamais ici) et
+// saisie de la main courante par des invité·es (sécurité, bénévoles… : ?m=… , lien personnel, écriture seule ;
+// besoins PSH et procédure VHSS avec signalement confidentiel).
 // Aucune base de données : un fichier par envoi, dans le dossier « donnees » (interdit en lecture directe).
 // Les contenus sont chiffrés (AES-256) par RG et l'app mobile : ce serveur ne peut pas les lire.
 // Fichier généré par RG (Paramètres → Synchronisation en ligne) ; il contient seulement le haché du jeton d'accès.
@@ -11,10 +13,14 @@ const MAX_FICHIER = 40 * 1024 * 1024;
 const MAX_TOTAL = 400 * 1024 * 1024;   // boîte de la personne qui invite
 const MAX_INVITE = 200 * 1024 * 1024;  // boîte de chaque invité·e
 const MAX_PAQUET = 120 * 1024 * 1024;  // zip de RG
-const VERSION_SERVEUR = 10;
+const VERSION_SERVEUR = 13;
 const MAX_DEMANDE = 256 * 1024;  // demande de disponibilité (chiffrée)
 const MAX_REPONSE = 64 * 1024;   // réponse d'un·e intermittent·e (chiffrée)
 const MAX_DEMANDES = 1000;       // demandes ouvertes par boîte
+const MAX_MC_INVITATION = 96 * 1024; // lien de main courante : nom, profil, projet, procédure VHSS, besoins PSH (chiffrés)
+const MAX_MC_MESSAGE = 16 * 1024;    // un message de main courante (chiffré)
+const MAX_MC_ATTENTE = 2000;         // messages non relevés par lien
+const MAX_MC_LIENS = 2000;           // liens de main courante par boîte
 // Clé Soutien : si SOUTIEN_EXIGE, la boîte d'un·e invité·e n'accepte d'envois qu'avec une clé Soutien
 // valide (signature ECDSA P-256 vérifiée ici par OpenSSL), puis 30 jours après son expiration ; ensuite lecture seule.
 const SOUTIEN_EXIGE = @@SOUTIEN_EXIGE@@;
@@ -57,7 +63,7 @@ $dir = __DIR__ . '/donnees';
 if (!is_dir($dir) && !mkdir($dir, 0700, true)) reponse(500, ['erreur' => 'Impossible de créer le dossier donnees']);
 if (!is_file("$dir/.htaccess")) file_put_contents("$dir/.htaccess", "Options -Indexes\nRequire all denied\nDeny from all\n");
 if (!is_file("$dir/index.html")) file_put_contents("$dir/index.html", '');
-foreach (['echecs', 'boites', 'paquets', 'dispos'] as $s) if (!is_dir("$dir/$s")) @mkdir("$dir/$s", 0700);
+foreach (['echecs', 'boites', 'paquets', 'dispos', 'mc'] as $s) if (!is_dir("$dir/$s")) @mkdir("$dir/$s", 0700);
 $fichierInvites = "$dir/invites.json";
 $fichierVersion = "$dir/paquets/version.json";
 
@@ -100,6 +106,11 @@ if (random_int(1, 20) === 1) {
   foreach (glob("$dir/echecs/*.json") ?: [] as $c) if (filemtime($c) < time() - 86400) @unlink($c);
   // Demandes de disponibilité : effacées 30 jours après leur date limite
   foreach (glob("$dir/dispos/*", GLOB_ONLYDIR) ?: [] as $c) {
+    $m = lireJson("$c/meta.json", []);
+    if (($m['expire'] ?? 0) + GARDE_ENVOIS < time()) supprimerDossier($c);
+  }
+  // Liens de main courante : effacés 30 jours après leur fin
+  foreach (glob("$dir/mc/*", GLOB_ONLYDIR) ?: [] as $c) {
     $m = lireJson("$c/meta.json", []);
     if (($m['expire'] ?? 0) + GARDE_ENVOIS < time()) supprimerDossier($c);
   }
@@ -252,6 +263,291 @@ textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radiu
 </script></body></html>
 HTML;
 
+// Page de saisie de la main courante (servie par ?m=ID, script autorisé par nonce) : écriture seule.
+// Nom, profil et projet viennent du déchiffrement (clé après #) et ne sont insérés que par textContent.
+// Les messages non envoyés (hors réseau) restent dans le téléphone et repartent tout seuls.
+const PAGE_MC = <<<'HTML'
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#1b1d21"><title>Main courante</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:0 auto;padding:0 14px 60px;color:#1b1d21;line-height:1.4;background:#f6f7f9}
+h1{font-size:20px;margin:12px 0 0}.sous{color:#555;margin:2px 0 10px;font-size:14px}
+.onglets{position:sticky;top:0;z-index:2;display:flex;gap:6px;background:#f6f7f9;padding:8px 0;border-bottom:1px solid #e3e5e8;margin-bottom:10px}
+.onglets button{flex:1;padding:10px 4px;border-radius:10px;border:1px solid #c9cdd3;background:#fff;font:inherit;font-weight:700;font-size:14px;cursor:pointer;color:#1b1d21}
+.onglets button.actif{background:#1b1d21;color:#fff;border-color:#1b1d21}.onglets button.vhss.actif{background:#6b2fa0;border-color:#6b2fa0}
+.sev{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.sev button{padding:12px 8px;border-radius:10px;border:2px solid var(--c);background:#fff;color:var(--c);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.sev button.actif{background:var(--c);color:#fff}
+textarea,input[type=text],select{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:11px;border-radius:10px;border:1px solid #c9cdd3;background:#fff;margin:4px 0}
+textarea{min-height:100px}
+.envoyer{width:100%;padding:15px;border:0;border-radius:10px;background:#b8452f;color:#fff;font:inherit;font-weight:700;font-size:17px;margin-top:10px;cursor:pointer}.envoyer:disabled{opacity:.45}
+.puces{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.puces button{padding:8px 11px;border-radius:99px;border:1px solid #c9cdd3;background:#fff;font:inherit;font-size:14px;cursor:pointer;color:#1b1d21;text-align:left}
+.puces button.actif{background:#1f5fa8;border-color:#1f5fa8;color:#fff}
+label.l{display:block;font-weight:600;font-size:14px;margin-top:12px}
+.etat{margin-top:10px;padding:10px 12px;border-radius:8px;font-size:14px}.etat.ok{background:#e2f4e8;color:#1f5c3a}.etat.ko{background:#fde8e4;color:#8a2a17}.etat.att{background:#fff6e0;color:#7a5600}
+h2{font-size:15px;margin:22px 0 6px;color:#444}.msg{background:#fff;border:1px solid #e3e5e8;border-left:5px solid var(--c);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:14px}
+.msg .h{font-weight:700;margin-right:6px}.msg .t{white-space:pre-wrap}.msg .s{font-size:12px;color:#777}.muted{color:#888;font-size:12px;margin-top:24px}
+details.conseils{background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:10px 12px;margin:6px 0}details.conseils summary{font-weight:700;cursor:pointer}details.conseils li{margin:6px 0;font-size:14px}
+.urgence{display:flex;gap:8px;margin:4px 0 12px}.urgence a{flex:1;text-align:center;padding:12px 6px;border-radius:10px;background:#c0392b;color:#fff;font-weight:800;text-decoration:none;font-size:16px}
+.carte{background:#fff;border:1px solid #e3e5e8;border-radius:12px;padding:14px;margin:8px 0}.carte h3{margin:0 0 8px;font-size:18px}.carte .q{font-size:19px;font-weight:700;margin:0 0 12px}
+.carte ol{padding-left:20px;margin:0}.carte li{margin:8px 0}
+.choix{display:flex;flex-direction:column;gap:8px;margin-top:12px}.choix button{padding:14px;border-radius:10px;border:2px solid #6b2fa0;background:#fff;color:#6b2fa0;font:inherit;font-weight:700;font-size:16px;cursor:pointer;text-align:left}
+.choix button.fort{background:#6b2fa0;color:#fff}.choix button.danger{border-color:#c0392b;background:#c0392b;color:#fff}
+.nav{display:flex;justify-content:space-between;margin:6px 0}.nav button{border:0;background:none;color:#6b2fa0;font:inherit;font-weight:600;cursor:pointer;padding:6px 0}
+.numeros a{display:flex;gap:10px;align-items:baseline;padding:9px 0;border-top:1px solid #eee;color:#1b1d21;text-decoration:none}.numeros a b{min-width:110px;color:#c0392b;font-size:17px}.numeros a span{font-size:13px;color:#444}
+.alerte{background:#fde8e4;border:1px solid #f1b5a9;border-radius:10px;padding:10px;margin-top:12px}.alerte button{width:100%;padding:13px;border:0;border-radius:10px;background:#c0392b;color:#fff;font:inherit;font-weight:800;font-size:16px;margin-top:6px;cursor:pointer}
+.jour{font-size:16px;margin:18px 0 4px;color:#1b1d21}.jour .auj{color:#b8452f}.mesh{background:#fff6d6;border:1px solid #f0d58c;border-radius:8px;padding:7px 10px;font-size:14px;margin:4px 0 6px}
+.evt{background:#fff;border:1px solid #e3e5e8;border-left:5px solid var(--c);border-radius:8px;padding:8px 10px;margin:5px 0;font-size:14px}.evt .hh{font-weight:700;font-variant-numeric:tabular-nums}.evt .ti{font-weight:600}.evt .li{color:#555;font-size:13px}.evt .no{white-space:pre-wrap;color:#444;font-size:13px;margin-top:3px}
+.evt.moi{background:#fffbea;border-color:#f0d58c;border-left-color:var(--c)}.evt .toi{display:inline-block;background:#1b1d21;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px;vertical-align:1px}.evt.passe{opacity:.5}
+.cache{display:none}
+</style></head><body>
+<div id="app"><p class="sous">Chargement…</p></div>
+<script nonce="@@NONCE@@">
+(async function () {
+  const app = document.getElementById('app');
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const erreur = (t) => { app.textContent = ''; app.append(el('h1', '', 'Main courante'), el('div', 'etat ko', t)); };
+  const id = new URLSearchParams(location.search).get('m');
+  const k = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (!k) return erreur('Lien incomplet : ouvre le lien complet reçu (avec la partie après #).');
+  if (!window.crypto || !crypto.subtle) return erreur('Navigateur trop ancien pour cette page : essaie avec Safari, Chrome ou Firefox à jour.');
+  const enc = new TextEncoder();
+  const cle = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode('rg-enc:' + k)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const dechiffrer = async (c) => { const t = Uint8Array.from(atob(c.slice(4)), (x) => x.charCodeAt(0)); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: t.subarray(0, 12) }, cle, t.subarray(12)))); };
+  const chiffrer = async (o) => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cle, enc.encode(JSON.stringify(o)))); const t = new Uint8Array(12 + ct.length); t.set(iv); t.set(ct, 12); return 'rg1:' + b64(t); };
+  const base = location.pathname + '?m=' + encodeURIComponent(id);
+  const memoire = 'rg-mc-' + id;
+  const lireMem = () => { try { return JSON.parse(localStorage.getItem(memoire)) || { attente: [], envoyes: [] }; } catch (e) { return { attente: [], envoyes: [] }; } };
+  const ecrireMem = (m) => { try { localStorage.setItem(memoire, JSON.stringify(m)); } catch (e) {} };
+  // Contenu du lien gardé chiffré sur le téléphone : la page (et son planning) s'ouvre aussi hors réseau
+  const memoireInv = 'rg-mc-inv-' + id;
+  let inv, ouverte = true, horsReseau = false;
+  async function lireInvitation() {
+    const r = await fetch(base + '&op=lire', { cache: 'no-store' });
+    if (r.status === 404 || r.status === 401) return { invalide: true };
+    if (!r.ok) throw new Error('Erreur ' + r.status);
+    const j = await r.json();
+    const o = await dechiffrer(j.invitation);
+    try { localStorage.setItem(memoireInv, JSON.stringify({ invitation: j.invitation, ouverte: j.ouverte })); } catch (e) {}
+    return { inv: o, ouverte: j.ouverte };
+  }
+  try {
+    const x = await lireInvitation();
+    if (x.invalide) { try { localStorage.removeItem(memoireInv); } catch (e) {} return erreur('Ce lien n\'est pas (ou plus) valable : demande un nouveau lien à la régie.'); }
+    inv = x.inv; ouverte = x.ouverte;
+  } catch (e) {
+    try { const c = JSON.parse(localStorage.getItem(memoireInv)); inv = await dechiffrer(c.invitation); ouverte = c.ouverte; horsReseau = true; } catch (e2) {
+      return erreur('Lien invalide, incomplet ou pas de réseau : ouvre le lien complet reçu, puis recharge la page.');
+    }
+  }
+  const SEV = [['info', 'Info', '#546e7a'], ['suivre', 'À suivre', '#1f5fa8'], ['incident', 'Incident', '#b7791f'], ['urgent', 'Urgent', '#c0392b']];
+  const couleur = (v) => (SEV.find((s) => s[0] === v) || SEV[0])[2];
+  const pad = (n) => String(n).padStart(2, '0');
+  const maintenant = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const nouvelId = () => 'jrn_l' + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => (x % 36).toString(36)).join('');
+  const bouton = (cls, txt, fn) => { const b = el('button', cls, txt); b.type = 'button'; b.onclick = fn; return b; };
+  // Puces à choix multiple (ou unique) : renvoie { noeud, valeur() }
+  function puces(liste, unique) {
+    const choisis = new Set(); const d = el('div', 'puces');
+    for (const v of liste) { const b = bouton('', v, () => { if (unique) { const etait = choisis.has(v); choisis.clear(); d.querySelectorAll('button').forEach((x) => x.classList.remove('actif')); if (etait) return; } if (choisis.has(v)) { choisis.delete(v); b.classList.remove('actif'); } else { choisis.add(v); b.classList.add('actif'); } }); d.append(b); }
+    return { noeud: d, valeur: () => (unique ? [...choisis][0] || '' : [...choisis]), vider: () => { choisis.clear(); d.querySelectorAll('button').forEach((x) => x.classList.remove('actif')); } };
+  }
+  function champ(tag, label, ph) { const w = el('div'); const l = el('label', 'l', label); const c = el(tag); if (tag === 'input') c.type = 'text'; c.placeholder = ph || ''; c.maxLength = tag === 'input' ? 300 : 4000; w.append(l, c); return { noeud: w, c }; }
+  function ajouterEnvoi(m) { const x = lireMem(); x.attente.push(Object.assign({ id: nouvelId(), quand: maintenant(), cree: new Date().toISOString() }, m)); ecrireMem(x); afficher(); vider(); }
+
+  app.textContent = '';
+  document.title = 'Main courante — ' + (inv.projet || '');
+  app.append(el('h1', '', inv.projet || 'Main courante'));
+  app.append(el('p', 'sous', (inv.nom || '') + (inv.profil ? ' · ' + inv.profil : '')));
+  const etat = el('div');
+  const liste = el('div');
+  const avecProcedures = !!(inv.arbre && inv.besoinsPsh);
+  const pages = {};
+  const nav = el('div', 'onglets');
+  const memoireOnglet = 'rg-mc-onglet-' + id;
+  const bas = el('div');
+  function montrer(n) { for (const p in pages) { pages[p].classList.toggle('cache', p !== n); } bas.classList.toggle('cache', n === 'planning'); nav.querySelectorAll('button').forEach((b) => b.classList.toggle('actif', b.dataset.p === n)); try { localStorage.setItem(memoireOnglet, n); } catch (e) {} window.scrollTo(0, 0); }
+  const ONGLETS = [['mc', '📝 Main courante'], ['planning', '📅 Planning'], ['psh', '♿ PSH'], ['vhss', '🛡 VHSS']];
+  const visibles = ONGLETS.filter(([p]) => p === 'mc' || (p === 'planning' ? !!inv.planning : avecProcedures));
+  if (visibles.length > 1) { for (const [p, l] of visibles) { const b = bouton(p === 'vhss' ? 'vhss' : '', l, () => montrer(p)); b.dataset.p = p; nav.append(b); } app.append(nav); }
+  for (const [p] of ONGLETS) { pages[p] = el('div'); app.append(pages[p]); }
+  if (horsReseau) pages.mc.before(el('div', 'etat att', 'Pas de réseau : page et planning tels que reçus la dernière fois.'));
+
+  // --- Planning (lecture seule) : journées à venir, horaires de la personne en évidence ---
+  const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const hm = (iso) => iso.slice(11, 13).replace(/^0/, '') + ' h ' + iso.slice(14, 16);
+  const horaire = (d, f) => hm(d) + ' – ' + (f.slice(11, 16) === '00:00' && f.slice(0, 10) > d.slice(0, 10) ? 'minuit' : hm(f) + (f.slice(0, 10) > d.slice(0, 10) ? ' (+1)' : ''));
+  const nomJour = (j) => { const d = new Date(j + 'T12:00'); return JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; };
+  function dessinerPlanning() {
+    const z = pages.planning; z.textContent = '';
+    const pl = inv.planning; if (!pl) return;
+    const auj = maintenant().slice(0, 10), now = maintenant();
+    const jours = (pl.jours || []).filter((j) => j.jour >= auj);
+    if (!jours.length) z.append(el('p', 'sous', 'Aucun événement à venir dans le planning pour l\'instant.'));
+    for (const j of jours) {
+      const h = el('h3', 'jour'); if (j.jour === auj) h.append(el('span', 'auj', 'Aujourd\'hui · ')); h.append(document.createTextNode(nomJour(j.jour))); z.append(h);
+      const miens = j.evts.filter((e) => e.moi);
+      if (miens.length) { const d = miens.map((e) => e.debut).sort()[0], f = miens.map((e) => e.fin).sort().at(-1); z.append(el('div', 'mesh', '★ Tes horaires : ' + horaire(d, f))); }
+      for (const e of j.evts) {
+        const c = el('div', 'evt' + (e.moi ? ' moi' : '') + (e.fin < now ? ' passe' : '')); c.style.setProperty('--c', /^#[0-9a-fA-F]{6}$/.test(e.couleur || '') ? e.couleur : '#7a8793');
+        const l1 = el('div'); l1.append(el('span', 'hh', horaire(e.debut, e.fin) + '  '), el('span', 'ti', e.titre || e.type)); if (e.moi) l1.append(el('span', 'toi', 'toi'));
+        c.append(l1);
+        if (e.lieu) c.append(el('div', 'li', '📍 ' + e.lieu));
+        if (e.notes) c.append(el('div', 'no', e.notes));
+        z.append(c);
+      }
+    }
+    if (pl.tronque) z.append(el('p', 'muted', 'Planning raccourci : la suite sera visible plus tard.'));
+    const m = pl.maj ? new Date(pl.maj) : null;
+    z.append(el('p', 'muted', (m ? 'Mis à jour le ' + m.getDate() + ' ' + MOIS[m.getMonth()] + ' à ' + pad(m.getHours()) + ' h ' + pad(m.getMinutes()) + '. ' : '') + 'Le planning peut changer : il se met à jour tout seul quand la page est ouverte avec du réseau.'));
+  }
+  // Nouvelle version du lien (planning modifié par la régie) : relue toutes les 2 min et au retour sur la page
+  async function actualiserInvitation() {
+    try { const x = await lireInvitation(); if (x.inv && x.inv.planning) { inv.planning = x.inv.planning; dessinerPlanning(); } } catch (e) {}
+  }
+  if (inv.planning) { dessinerPlanning(); setInterval(actualiserInvitation, 120000); document.addEventListener('visibilitychange', () => { if (!document.hidden) actualiserInvitation(); }); }
+
+  if (!ouverte) {
+    pages.mc.append(el('div', 'etat ko', 'Ce lien est clos : il n\'accepte plus de messages. Pour une urgence, appelle directement la régie.'));
+  } else {
+    // --- Main courante ---
+    let sev = 'info';
+    const sevs = el('div', 'sev');
+    for (const [v, l, c] of SEV) { const b = bouton(v === sev ? 'actif' : '', l, () => { sev = v; sevs.querySelectorAll('button').forEach((x) => x.classList.remove('actif')); b.classList.add('actif'); }); b.style.setProperty('--c', c); sevs.append(b); }
+    const texte = el('textarea'); texte.maxLength = 4000; texte.placeholder = 'Ce qui se passe, où, qui est concerné…';
+    const env = bouton('envoyer', 'Envoyer à la régie', () => {
+      const t = texte.value.trim(); if (!t) return;
+      ajouterEnvoi({ type: 'mc', severite: sev, texte: t });
+      texte.value = ''; env.disabled = true; sev = 'info'; sevs.querySelectorAll('button').forEach((x, i) => x.classList.toggle('actif', i === 0));
+    });
+    env.disabled = true; texte.oninput = () => { env.disabled = !texte.value.trim(); };
+    pages.mc.append(sevs, texte, env);
+  }
+  if (avecProcedures && ouverte) {
+    // --- PSH ---
+    const cons = el('details', 'conseils'); cons.append(el('summary', '', 'Bonnes pratiques d\'accueil')); const ul = el('ul'); for (const c of inv.conseilsPsh || []) ul.append(el('li', '', c)); cons.append(ul);
+    pages.psh.append(cons, el('label', 'l', 'Besoins de la personne'));
+    const besoins = puces(inv.besoinsPsh);
+    const lieu = champ('input', 'Où est-elle ? (placement, accès, rang)', 'Ex. : balcon rang B, entrée côté parc');
+    const precis = champ('textarea', 'Précisions (facultatif)', 'Ex. : arrive à 20 h avec un accompagnant, a besoin d\'aide pour monter');
+    const envP = bouton('envoyer', 'Envoyer le besoin à la régie', () => {
+      const b = besoins.valeur(); const t = precis.c.value.trim();
+      if (!b.length && !t) { envP.textContent = 'Choisis au moins un besoin'; setTimeout(() => { envP.textContent = 'Envoyer le besoin à la régie'; }, 2500); return; }
+      ajouterEnvoi({ type: 'psh', besoins: b, lieu: lieu.c.value.trim(), texte: t });
+      besoins.vider(); lieu.c.value = ''; precis.c.value = ''; window.scrollTo(0, document.body.scrollHeight);
+    });
+    pages.psh.append(besoins.noeud, lieu.noeud, precis.noeud, envP);
+    // --- VHSS : arbre de décision ---
+    const urg = el('div', 'urgence');
+    for (const n of ['17', '112', '15']) { const a = el('a', '', '📞 ' + n); a.href = 'tel:' + n; urg.append(a); }
+    const zone = el('div');
+    pages.vhss.append(urg, zone);
+    const pile = [];
+    let courant = inv.arbre.debut;
+    function aller(n) { pile.push(courant); courant = n; dessiner(); window.scrollTo(0, 0); }
+    function dessiner() {
+      zone.textContent = '';
+      const n = inv.arbre.noeuds[courant]; if (!n) return;
+      const navb = el('div', 'nav');
+      navb.append(pile.length ? bouton('', '‹ Retour', () => { courant = pile.pop(); dessiner(); }) : el('span'), courant !== inv.arbre.debut ? bouton('', 'Recommencer', () => { pile.length = 0; courant = inv.arbre.debut; dessiner(); }) : el('span'));
+      zone.append(navb);
+      const c = el('div', 'carte');
+      if (n.titre) c.append(el('h3', '', n.titre));
+      if (n.q) c.append(el('p', 'q', n.q));
+      if (n.etapes && n.etapes.length) { const ol = el('ol'); for (const e of n.etapes) ol.append(el('li', '', e)); c.append(ol); }
+      const actions = n.actions || [];
+      if (actions.includes('alerte')) {
+        const a = el('div', 'alerte'); const li = el('input'); li.type = 'text'; li.placeholder = 'Où ? (ex. : bar, devant la scène)'; li.maxLength = 300;
+        const ba = bouton('', '🚨 Alerter la régie', () => { ajouterEnvoi({ type: 'alerte', lieu: li.value.trim() }); li.value = ''; ba.textContent = '✓ Alerte envoyée : continue la procédure'; });
+        a.append(el('div', '', 'Prévenir la régie tout de suite, sans détail :'), li, ba);
+        c.append(a);
+      }
+      if (actions.includes('numeros')) {
+        const nu = el('div', 'numeros'); nu.append(el('h3', '', 'Numéros utiles'));
+        const tous = (inv.referentTel ? [{ n: inv.referentTel, l: 'Référent·e VHSS' }] : []).concat(inv.numeros || []);
+        for (const x of tous) { const a = el('a'); a.href = 'tel:' + x.n.replace(/[^+\d]/g, ''); a.append(el('b', '', x.n), el('span', '', x.l)); nu.append(a); }
+        c.append(nu);
+      }
+      if (actions.includes('tracer')) c.append(formulaireVhss());
+      if ((n.choix || []).length) { const ch = el('div', 'choix'); for (const x of n.choix) ch.append(bouton(x.fort ? (x.vers === 'urgence' ? 'danger' : 'fort') : '', x.l, () => aller(x.vers))); c.append(ch); }
+      zone.append(c);
+    }
+    function formulaireVhss() {
+      const f = el('div');
+      const lieu = champ('input', 'Où ?', 'Lieu précis');
+      f.append(lieu.noeud, el('label', 'l', 'Nature des faits'));
+      const natures = puces(inv.natures || []); f.append(natures.noeud);
+      const dang = el('label', 'l'); const cd = el('input'); cd.type = 'checkbox'; dang.append(cd, document.createTextNode(' Il y a eu un danger immédiat')); f.append(dang);
+      f.append(el('label', 'l', 'Personne concernée'));
+      const concerne = puces(inv.personnes || [], true); f.append(concerne.noeud);
+      f.append(el('label', 'l', 'Personne mise en cause'));
+      const mec = puces(inv.personnes || [], true); f.append(mec.noeud);
+      const desc = champ('textarea', 'Description de la personne mise en cause', 'Tenue, signes distinctifs, où elle est allée — pas de nom sans accord'); desc.c.style.minHeight = '70px'; f.append(desc.noeud);
+      f.append(el('label', 'l', 'Ce qui a été fait'));
+      const act = puces(inv.actionsVhss || []); f.append(act.noeud);
+      const souh = champ('textarea', 'Ce que souhaite la personne concernée', 'Être raccompagnée, porter plainte, ne rien faire pour l\'instant…'); souh.c.style.minHeight = '60px'; f.append(souh.noeud);
+      const recit = champ('textarea', 'Les faits', 'Les faits seulement, avec ses mots ou les tiens');
+      f.append(recit.noeud);
+      const res = el('div');
+      f.append(bouton('envoyer', 'Envoyer le signalement (confidentiel)', () => {
+        const m = { type: 'vhss', lieu: lieu.c.value.trim(), natures: natures.valeur(), danger: cd.checked, concerne: concerne.valeur(), misEnCause: mec.valeur(), description: desc.c.value.trim(), actions: act.valeur(), souhaits: souh.c.value.trim(), texte: recit.c.value.trim() };
+        if (!m.texte && !m.natures.length) { res.className = 'etat ko'; res.textContent = 'Indique au moins la nature des faits ou ce qui s\'est passé.'; return; }
+        ajouterEnvoi(m);
+        f.textContent = ''; f.append(el('div', 'etat ok', 'Signalement transmis à la régie (il part dès qu\'il y a du réseau). Merci. Il n\'est pas gardé lisible sur ce téléphone.'));
+      }), res);
+      return f;
+    }
+    dessiner();
+  }
+  bas.append(etat, el('h2', '', 'Mes envois'), liste);
+  app.append(bas);
+  bas.append(el('p', 'muted', 'Tu peux écrire à la régie, pas lire la main courante. Hors réseau, tes envois attendent ici et partent tout seuls dès que la connexion revient (garde la page ouverte). Chiffré de bout en bout : le serveur ne lit rien. Réalisé avec RGtool.'));
+  // Ce qui reste visible sur le téléphone : un signalement VHSS n'y est plus lisible une fois envoyé
+  const resume = (x) => (x.type === 'psh' ? { severite: 'suivre', texte: '♿ ' + ((x.besoins || []).join(', ') || 'Besoin PSH') + (x.lieu ? ' — ' + x.lieu : '') } : x.type === 'alerte' ? { severite: 'urgent', texte: '🚨 Alerte VHSS' + (x.lieu ? ' — ' + x.lieu : '') } : x.type === 'vhss' ? { severite: 'incident', texte: '🛡 Signalement VHSS' } : { severite: x.severite, texte: x.texte });
+  function afficher() {
+    const m = lireMem();
+    liste.textContent = '';
+    const tous = m.attente.map((x) => Object.assign({ enAttente: true }, x)).concat(m.envoyes).sort((a, b) => b.cree.localeCompare(a.cree));
+    if (!tous.length) liste.append(el('p', 'sous', 'Rien d\'envoyé depuis ce téléphone.'));
+    for (const x of tous.slice(0, 50)) {
+      const r = x.enAttente ? resume(x) : x;
+      const d = el('div', 'msg'); d.style.setProperty('--c', couleur(r.severite));
+      d.append(el('span', 'h', x.quand.slice(11, 16).replace(':', ' h ')), el('span', 't', r.texte), el('div', 's', x.enAttente ? '⏳ en attente de réseau' : '✓ reçu par le serveur'));
+      liste.append(d);
+    }
+    if (m.attente.length) { etat.className = 'etat att'; etat.textContent = m.attente.length + ' envoi(s) en attente…'; }
+  }
+  let enCours = false;
+  async function vider() {
+    if (enCours || !ouverte) return;
+    enCours = true;
+    try {
+      for (;;) {
+        const m = lireMem();
+        const x = m.attente[0];
+        if (!x) break;
+        const r = await fetch(base + '&op=ecrire', { method: 'POST', body: await chiffrer(x) });
+        if (r.status === 410 || r.status === 404) { ouverte = false; etat.className = 'etat ko'; etat.textContent = 'Ce lien est clos : envoi impossible. Appelle directement la régie.'; return; }
+        if (!r.ok) throw new Error('Erreur ' + r.status);
+        const n = lireMem();
+        n.attente = n.attente.filter((y) => y.id !== x.id);
+        n.envoyes = [Object.assign({ id: x.id, quand: x.quand, cree: x.cree, type: x.type || 'mc' }, resume(x))].concat(n.envoyes).slice(0, 50);
+        ecrireMem(n);
+        etat.className = 'etat ok'; etat.textContent = '✓ Envoyé à la régie.';
+      }
+    } catch (e) {
+      etat.className = 'etat att'; etat.textContent = 'Pas de réseau pour l\'instant : nouvel essai automatique.';
+    } finally { enCours = false; afficher(); }
+  }
+  if (visibles.length > 1) { let o = 'mc'; try { o = localStorage.getItem(memoireOnglet) || 'mc'; } catch (e) {} montrer(visibles.some(([p]) => p === o) ? o : 'mc'); }
+  afficher(); vider();
+  setInterval(vider, 15000);
+  window.addEventListener('online', vider);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) vider(); });
+})();
+</script></body></html>
+HTML;
+
 // =====================================================================
 // 1. Lien d'invitation (?i=CODE) : page de téléchargement, zip, inscription
 // =====================================================================
@@ -382,6 +678,42 @@ if (isset($_GET['d'])) {
 }
 
 // =====================================================================
+// 1 ter. Saisie de la main courante (?m=ID) : page, lecture du lien (chiffré), envoi d'un message
+// Écriture seule : un·e invité·e ne peut pas lire les messages (ni les siens une fois relevés).
+// =====================================================================
+if (isset($_GET['m'])) {
+  $id = (string)$_GET['m'];
+  $op = $_GET['op'] ?? '';
+  $json = $op !== '';
+  $dm = preg_match('/^[A-Za-z0-9]{20,64}$/', $id) ? "$dir/mc/" . hash('sha256', 'rg-mc:' . $id) : '';
+  if ($dm === '' || !is_file("$dm/invitation.rg")) refus($json);
+  if (is_file($fichierEchecs)) @unlink($fichierEchecs);
+  $meta = lireJson("$dm/meta.json", []);
+  $ouverte = ($meta['expire'] ?? 0) >= time();
+  if ($op === 'lire') reponse(200, ['invitation' => file_get_contents("$dm/invitation.rg"), 'ouverte' => $ouverte]);
+  if ($op === 'ecrire') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
+    if (!$ouverte) reponse(410, ['erreur' => 'Ce lien est clos']);
+    $corps = file_get_contents('php://input', false, null, 0, MAX_MC_MESSAGE + 1);
+    if ($corps === false || strlen($corps) > MAX_MC_MESSAGE) reponse(413, ['erreur' => 'Message trop long']);
+    if (strncmp($corps, 'rg1:', 4) !== 0) reponse(400, ['erreur' => 'Contenu non chiffré refusé']);
+    if (count(glob("$dm/e-*.rg") ?: []) >= MAX_MC_ATTENTE) reponse(507, ['erreur' => 'Trop de messages en attente : la régie doit ouvrir RGtool']);
+    $nom = 'e-' . sprintf('%.6f', microtime(true)) . '-' . bin2hex(random_bytes(4));
+    $tmp = "$dm/$nom.tmp";
+    if (file_put_contents($tmp, $corps, LOCK_EX) === false || !rename($tmp, "$dm/$nom.rg")) { @unlink($tmp); reponse(500, ['erreur' => 'Écriture impossible']); }
+    reponse(200, ['ok' => true]);
+  }
+  if ($json) reponse(400, ['erreur' => 'Opération inconnue']);
+  // Simple affichage (GET sans effet : les aperçus de lien des messageries ne déclenchent rien)
+  $nonce = base64_encode(random_bytes(16));
+  http_response_code(200);
+  header('Content-Type: text/html; charset=utf-8');
+  header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  echo str_replace('@@NONCE@@', $nonce, PAGE_MC);
+  exit;
+}
+
+// =====================================================================
 // 2. Appels de RG et de l'app mobile : jeton dans X-RG-Jeton
 // =====================================================================
 $hj = hash('sha256', $_SERVER['HTTP_X_RG_JETON'] ?? '');
@@ -466,6 +798,54 @@ if ($f === '' && in_array($op, ['dispos', 'dispo-creer', 'dispo-suppr'], true)) 
   if (!is_dir($dd) && !mkdir($dd, 0700)) reponse(500, ['erreur' => 'Écriture impossible']);
   file_put_contents("$dd/demande.rg", $data, LOCK_EX);
   ecrireJson("$dd/meta.json", ['boite' => $qui, 'cree' => $miennes[$h]['cree'] ?? time(), 'expire' => $expire]);
+  reponse(200, ['ok' => true]);
+}
+
+// Liens de saisie de la main courante de cette boîte : création, messages en attente, relevé, effacement
+if ($f === '' && in_array($op, ['mc', 'mc-creer', 'mc-releve', 'mc-effacer', 'mc-suppr'], true)) {
+  $qui = $proprio ? '' : $trouve;
+  $miens = [];
+  foreach (glob("$dir/mc/*", GLOB_ONLYDIR) ?: [] as $c) {
+    $m = lireJson("$c/meta.json", []);
+    if (($m['boite'] ?? null) === $qui) $miens[basename($c)] = $m;
+  }
+  if ($op === 'mc') {
+    $l = [];
+    foreach ($miens as $h => $m) $l[$h] = count(glob("$dir/mc/$h/e-*.rg") ?: []);
+    reponse(200, ['liens' => $l]);
+  }
+  if ($methode !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
+  $d = json_decode(file_get_contents('php://input', false, null, 0, MAX_MC_INVITATION + 65536), true) ?: [];
+  $h = (string)($d['h'] ?? '');
+  if (!preg_match('/^[a-f0-9]{64}$/', $h)) reponse(400, ['erreur' => 'Identifiant invalide']);
+  $dm = "$dir/mc/$h";
+  if (is_dir($dm) && !isset($miens[$h])) reponse(403, ['erreur' => 'Lien d\'une autre boîte']);
+  if ($op === 'mc-suppr') {
+    if (is_dir($dm)) supprimerDossier($dm);
+    reponse(200, ['ok' => true]);
+  }
+  if ($op === 'mc-releve') {
+    $l = [];
+    foreach (array_slice(glob("$dm/e-*.rg") ?: [], 0, 500) as $c) $l[basename($c, '.rg')] = file_get_contents($c);
+    reponse(200, ['messages' => $l]);
+  }
+  if ($op === 'mc-effacer') {
+    foreach ((array)($d['noms'] ?? []) as $n)
+      if (is_string($n) && preg_match('/^e-[0-9.]+-[a-f0-9]{8}$/', $n)) @unlink("$dm/$n.rg");
+    reponse(200, ['ok' => true]);
+  }
+  // mc-creer (aussi pour changer la date de fin ou clore : expire dans le passé)
+  if (!$proprio && in_array(etatSoutien($invite), ['absent', 'expire'], true))
+    reponse(402, ['erreur' => 'Liens de main courante réservés aux personnes qui soutiennent RGtool (Paramètres → Soutenir RGtool)']);
+  $data = (string)($d['data'] ?? '');
+  if (strlen($data) > MAX_MC_INVITATION) reponse(413, ['erreur' => 'Lien trop long']);
+  if (strncmp($data, 'rg1:', 4) !== 0) reponse(400, ['erreur' => 'Contenu non chiffré refusé']);
+  if (!is_dir($dm) && count($miens) >= MAX_MC_LIENS) reponse(507, ['erreur' => 'Trop de liens : retirez les anciens dans RG']);
+  $expire = strtotime((string)($d['expire'] ?? '') . 'T23:59:59Z');
+  if ($expire === false || $expire > time() + 400 * 86400) reponse(400, ['erreur' => 'Date de fin invalide']);
+  if (!is_dir($dm) && !mkdir($dm, 0700)) reponse(500, ['erreur' => 'Écriture impossible']);
+  file_put_contents("$dm/invitation.rg", $data, LOCK_EX);
+  ecrireJson("$dm/meta.json", ['boite' => $qui, 'cree' => $miens[$h]['cree'] ?? time(), 'expire' => $expire]);
   reponse(200, ['ok' => true]);
 }
 

@@ -288,3 +288,11 @@ select { font: inherit; font-size: 16px; color: var(--encre); background: var(--
 .journee-choix.passee { opacity: 0.6; }
 .onglets .ico-jourj { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid currentColor; border-top-width: 5px; border-radius: 5px; box-sizing: border-box; }
 .onglets .ico-jourj b { font-size: 12px; line-height: 1; font-weight: 800; }
+
+/* Alertes des liens de saisie (VHSS, urgence, évacuation) : sur tous les écrans, jusqu'à « Vu » */
+.bandeau-alertes { position: sticky; top: 0; z-index: 15; background: #c0392b; color: #fff; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.bandeau-alertes[hidden] { display: none; }
+.alerte-ligne { font-size: 14px; line-height: 1.35; }
+.alerte-ligne b { font-size: 15px; }
+.alerte-qui { font-size: 12px; opacity: .85; }
+.alerte-vu { align-self: stretch; padding: 10px; border: 2px solid #fff; border-radius: 10px; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: 16px; }

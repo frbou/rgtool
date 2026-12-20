@@ -6,6 +6,8 @@ import { journalDe, SEVERITES, severite, servicesJournal, iconeService } from '.
 import { csv, telecharger, nomFichier } from '../exports.js'
 import { lireRetourIphone, importerRetourIphone, resumeImport } from '../iphone.js'
 import { api } from '../api.js'
+import AccesMainCourante from './AccesMainCourante.vue'
+import { liensMc } from '../liensMainCourante.js'
 
 // Main courante d'un projet : saisie rapide (service, sévérité, texte,
 // horodatage automatique) et liste filtrable. En mode compact (page Jour J),
@@ -61,9 +63,18 @@ async function ajouter() {
   champTexte.value?.focus()
 }
 
+// --- Liens de saisie (invité·es) : panneau ouvert d'office s'il y a déjà des liens pour ce projet ---
+const voirLiens = ref(false)
+onMounted(async () => {
+  if (props.compact) return
+  if (!liensMc.etat.charge) await liensMc.charger().catch(() => {})
+  voirLiens.value = liensMc.etat.doc.items.some((l) => l.projetId === props.projet.id)
+})
+
 // --- Liste et filtres ---
 const filtreService = ref('')
 const filtreSeverite = ref('')
+const filtrePsh = ref(false) // besoins PSH encore à traiter
 const recherche = ref('')
 const messages = computed(() => {
   const q = recherche.value.trim().toLowerCase()
@@ -71,6 +82,7 @@ const messages = computed(() => {
     .filter((m) => !props.compact || m.quand.slice(0, 10) === props.jour)
     .filter((m) => !filtreService.value || m.service === filtreService.value)
     .filter((m) => !filtreSeverite.value || m.severite === filtreSeverite.value)
+    .filter((m) => !filtrePsh.value || (m.psh && m.psh.statut !== 'pris'))
     .filter((m) => !q || m.texte.toLowerCase().includes(q))
     .sort((a, b) => b.quand.localeCompare(a.quand) || (b.cree || '').localeCompare(a.cree || ''))
 })
@@ -102,6 +114,11 @@ async function valider() {
   journal.value.modifier(e.id, { quand: `${e.date}T${e.heure}`, service: e.service, severite: e.severite, texte: e.texte.trim() })
   edition.value = null
 }
+// Besoin PSH reçu d'un lien : à traiter → pris en charge (et retour)
+const pshATraiter = computed(() => journal.value.etat.doc.items.filter((m) => m.psh && m.psh.statut !== 'pris').length)
+function basculerPsh(m) {
+  journal.value.modifier(m.id, { psh: { ...m.psh, statut: m.psh.statut === 'pris' ? 'a_traiter' : 'pris', le: new Date().toISOString() } })
+}
 function supprimer(m) {
   journal.value.supprimer(m.id, 'Message de la main courante supprimé')
 }
@@ -123,8 +140,8 @@ async function importerIphone(ev) {
 // --- Exports ---
 const imprimer = () => window.print()
 function exporter() {
-  const l = [['Date', 'Heure', 'Corps de métier', 'Sévérité', 'Message']]
-  for (const m of [...messages.value].reverse()) l.push([m.quand.slice(0, 10), m.quand.slice(11, 16), m.service, severite(m.severite).label, m.texte])
+  const l = [['Date', 'Heure', 'Corps de métier', 'Sévérité', 'Message', 'Auteur']]
+  for (const m of [...messages.value].reverse()) l.push([m.quand.slice(0, 10), m.quand.slice(11, 16), m.service, severite(m.severite).label, m.texte, m.auteur || ''])
   if (l.length === 1) return toast('Aucun message à exporter.', 'erreur')
   telecharger(`main-courante-${nomFichier(props.projet.nom)}.csv`, csv(l), 'text/csv')
 }
@@ -170,6 +187,8 @@ function exporter() {
       </div>
     </form>
 
+    <AccesMainCourante v-if="!compact && voirLiens" :projet="projet" />
+
     <div v-if="!compact" class="filtres no-print">
       <select v-model="filtreService" aria-label="Filtrer par corps de métier">
         <option value="">Tous les corps de métier</option>
@@ -180,8 +199,10 @@ function exporter() {
           {{ s.label }} <b>{{ compte(s.v) }}</b>
         </button>
       </div>
+      <button v-if="pshATraiter || filtrePsh" type="button" class="compteur psh" :class="{ actif: filtrePsh }" title="Besoins de personnes en situation de handicap pas encore pris en charge" @click="filtrePsh = !filtrePsh">♿ à traiter <b>{{ pshATraiter }}</b></button>
       <input v-model="recherche" type="search" placeholder="Rechercher…" aria-label="Rechercher" class="recherche" />
       <label v-if="!compact" class="btn fichier-iphone" title="Fichier envoyé par l'app mobile RGtool Jour J (menu ⋯ → Sync), reçu par AirDrop : messages et heures réelles">📱 Importer depuis le téléphone<input type="file" accept=".json,application/json" @change="importerIphone" /></label>
+      <button class="btn" :class="{ actif: voirLiens }" title="Liens personnels pour que la sécurité, les bénévoles… écrivent dans la main courante depuis leur téléphone" @click="voirLiens = !voirLiens">🔗 Liens de saisie</button>
       <button class="btn" @click="exporter">CSV</button>
       <button class="btn" @click="imprimer">Imprimer</button>
     </div>
@@ -212,7 +233,10 @@ function exporter() {
           <span class="h">{{ fmtHeure(m.quand) }}</span>
           <span class="ico" :title="m.service">{{ iconeService(m.service) }}</span>
           <div class="corps">
-            <div class="meta"><span class="pastille">{{ severite(m.severite).label }}</span><span class="small muted">{{ m.service }}</span><span v-if="m.origine === 'iphone'" class="small muted" title="Saisi sur l'iPhone"> · 📱</span></div>
+            <div class="meta"><span class="pastille">{{ severite(m.severite).label }}</span><span class="small muted">{{ m.service }}</span><span v-if="m.origine === 'iphone'" class="small muted" title="Saisi sur l'iPhone"> · 📱</span><span v-if="m.auteur" class="small auteur" title="Saisi par lien personnel"> · 🔗 {{ m.auteur }}</span>
+              <button v-if="m.psh" type="button" class="btn discret mini psh-etat no-print" :class="{ pris: m.psh.statut === 'pris' }" @click="basculerPsh(m)">{{ m.psh.statut === 'pris' ? '✓ pris en charge' : '♿ à prendre en charge' }}</button>
+              <router-link v-if="m.psh" :to="`/projets/${projet.id}/psh`" class="small no-print">→ onglet PSH</router-link>
+              <router-link v-if="m.categorie === 'vhss'" :to="`/projets/${projet.id}/vhss`" class="small no-print">→ onglet VHSS</router-link></div>
             <div class="txt">{{ m.texte }}</div>
             <a v-if="m.photo" class="photo-mc" :href="api.urlDocument('projets', projet.id, m.photo)" target="_blank" rel="noopener" title="Photo prise sur l'iPhone (aussi dans les documents du projet)"><img :src="api.urlDocument('projets', projet.id, m.photo)" alt="Photo" loading="lazy" /></a>
           </div>
@@ -259,6 +283,10 @@ function exporter() {
 .meta { display: flex; gap: 8px; align-items: center; }
 .pastille { font-size: 11px; font-weight: 700; color: #fff; background: var(--c); border-radius: 99px; padding: 1px 8px; }
 .txt { white-space: pre-wrap; margin-top: 2px; }
+.auteur { font-weight: 600; }
+.psh-etat { margin-left: 4px; border: 1px solid #1f5fa8; color: #1f5fa8; }
+.psh-etat.pris { border-color: var(--line); color: var(--muted, #777); }
+.compteur.psh { --c: #1f5fa8; }
 .photo-mc img { display: block; max-width: 220px; max-height: 160px; border-radius: 6px; margin-top: 6px; border: 1px solid var(--ligne, #ddd); }
 .actions { display: flex; gap: 2px; opacity: 0.5; }
 .message:hover .actions { opacity: 1; }

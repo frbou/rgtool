@@ -1,0 +1,320 @@
+import { api } from './api.js'
+import { creerCollection } from './collection.js'
+import { state, isoLocal, ajouterJours, toast } from './state.js'
+import { SEVERITES, servicesJournal } from './journal.js'
+import { vhssDe, contenuPage, signalementDepuisLien, pshDepuisLien, textePsh } from './vhss.js'
+
+// Liens de saisie de la main courante : une personne (sécurité, bénévole…) reçoit un lien
+// personnel (mail, SMS, WhatsApp) qui ouvre une page web d'écriture seule servie par index.php.
+// Ses messages arrivent dans la main courante du projet avec son nom et son profil.
+//
+// liensmc.json : { items: [lien] }
+// lien : { id, projetId, nom, profil, lien {id, k}, cree, fin (AAAA-MM-JJ, dernier jour inclus), recus, dernier,
+//          planning (onglet Planning sur la page), personneId (fiche du répertoire : ses convocations en évidence),
+//          empreinte (du planning publié : republié seulement s'il change) }
+// (le nom et le profil partent chiffrés : le serveur ne voit que le haché de l'identifiant)
+export const liensMc = creerCollection({
+  charger: () => api.global('liensmc'),
+  enregistrer: (d) => api.saveGlobal('liensmc', d),
+})
+
+// Profils proposés : sécurité et bénévoles d'abord, puis les corps de métier
+export function profilsMc() {
+  const metiers = servicesJournal().filter((s) => s !== 'Général')
+  // « Artiste » ajouté seulement si aucun corps de métier ne nomme déjà les artistes (ex. « Artistes »)
+  const l = ['Sécurité', 'Bénévole', 'Accueil public', ...metiers, ...(metiers.some(estArtiste) ? [] : [ARTISTE])]
+  return [...new Set(l)]
+}
+
+// --- Onglet Planning de la page (équipes technique et artistique) ---
+export const ARTISTE = 'Artiste'
+export const estArtiste = (profil) => /^artist/i.test(String(profil || '').trim())
+const SANS_PLANNING = ['Sécurité', 'Bénévole', 'Accueil public']
+// Planning proposé d'office pour les corps de métier et les artistes
+export const planningParDefaut = (profil) => !SANS_PLANNING.includes(profil)
+// Public des événements visibles : 'tous' + artistique pour un artiste, + technique pour les autres
+export const publicDuLien = (l) => (estArtiste(l.profil) ? 'artistique' : 'technique')
+export const PLANNING_JOURS = 31
+const PLANNING_MAX_EVTS = 300
+
+// Déroulé des journées à venir (aujourd'hui compris, jusqu'à la fin du lien et au plus 31 jours) pour la page du lien.
+// Aucun nom de personne : seulement « moi » sur les événements où la personne rattachée est convoquée.
+// aide = { aujourdhui, nomLieu(e), couleur(type), budget (taille JSON max) }
+export function planningPourLien(items, l, aide) {
+  const auj = aide.aujourdhui
+  const limite = [l.fin, ajouterJours(auj, PLANNING_JOURS - 1)].filter(Boolean).sort()[0]
+  const pub = publicDuLien(l)
+  const evts = []
+  for (const e of items || []) {
+    if (!e.debut || !e.fin || e.fin <= auj + 'T00:00') continue
+    const jour = e.debut.slice(0, 10) < auj ? auj : e.debut.slice(0, 10)
+    if (jour > limite) continue
+    const moi = !!l.personneId && (e.convoques || []).includes(l.personneId)
+    if (!moi && e.public && e.public !== 'tous' && e.public !== pub) continue
+    evts.push({ jour, debut: e.debut, fin: e.fin, titre: String(e.titre || e.type || '').slice(0, 120), type: e.type || '', lieu: aide.nomLieu(e) || '', couleur: aide.couleur(e.type || ''), notes: String(e.notes || '').trim().slice(0, 300), moi })
+  }
+  evts.sort((a, b) => a.debut.localeCompare(b.debut) || a.fin.localeCompare(b.fin))
+  const grouper = (liste) => {
+    const jours = []
+    for (const { jour, ...e } of liste) {
+      if (jours.at(-1)?.jour !== jour) jours.push({ jour, evts: [] })
+      jours.at(-1).evts.push(e)
+    }
+    return { jours, tronque: liste.length < evts.length }
+  }
+  let liste = evts.slice(0, PLANNING_MAX_EVTS)
+  let p = grouper(liste)
+  // Trop long pour le lien : d'abord sans les notes, puis moins de jours
+  if (aide.budget && JSON.stringify(p).length > aide.budget) {
+    liste = liste.map((e) => ({ ...e, notes: '' }))
+    p = grouper(liste)
+    while (liste.length && JSON.stringify(p).length > aide.budget) {
+      const dernierJour = liste.at(-1).jour
+      liste = liste.filter((e) => e.jour !== dernierJour)
+      p = grouper(liste)
+    }
+  }
+  return p
+}
+// Empreinte courte (FNV-1a) : sert à ne republier un lien que si son planning a changé
+export function empreinte(texte) {
+  let h = 0x811c9dc5
+  for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 0x01000193) >>> 0
+  return h.toString(36) + '-' + texte.length.toString(36)
+}
+
+export const lienOuvert = (l, aujourdhui = isoLocal()) => !!l.fin && l.fin >= aujourdhui
+// Fin proposée : dernier jour du projet (ou dans 7 jours si le projet est déjà passé ou sans date)
+export const finParDefaut = (projet, aujourdhui = isoLocal()) => (projet?.fin && projet.fin >= aujourdhui ? projet.fin : ajouterJours(aujourdhui, 7))
+
+// Message reçu (déchiffré) → { journal } (main courante) et/ou { vhss } (signalement confidentiel), ou null s'il est invalide.
+// Types : 'mc' (défaut) message libre ; 'psh' besoin d'une personne en situation de handicap ;
+// 'alerte' situation VHSS en cours (lieu seulement) ; 'vhss' signalement tracé (fichier vhss, ligne neutre ici).
+// Le corps de métier et l'auteur viennent du lien enregistré ici, jamais du message.
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
+export function traduireMessage(m, l) {
+  if (!m || typeof m !== 'object') return null
+  if (!ISO.test(m.quand || '') || !/^jrn_l[a-z0-9]{6,40}$/.test(m.id || '')) return null
+  const base = {
+    id: m.id,
+    quand: m.quand,
+    service: l.profil || 'Général',
+    cree: typeof m.cree === 'string' && m.cree.length <= 40 ? m.cree : new Date().toISOString(),
+    origine: 'lien',
+    auteur: l.nom,
+  }
+  const texte = String(m.texte || '').trim().slice(0, 4000)
+  if (m.type === 'psh') {
+    const psh = pshDepuisLien(m)
+    if (!psh.besoins.length && !texte) return null
+    return { journal: { ...base, severite: psh.evacuation ? 'incident' : 'suivre', texte: textePsh(psh, texte), psh } }
+  }
+  if (m.type === 'alerte') {
+    const lieu = String(m.lieu || '').trim().slice(0, 300)
+    return { journal: { ...base, severite: 'urgent', categorie: 'vhss', texte: `🚨 Alerte VHSS en cours${lieu ? ' — ' + lieu : ''} : sécurité et référent·e VHSS à prévenir.` } }
+  }
+  if (m.type === 'vhss') {
+    const v = signalementDepuisLien({ ...m, cree: base.cree }, l)
+    return {
+      vhss: v,
+      journal: { ...base, id: m.id + '_j', severite: 'incident', categorie: 'vhss', texte: 'Signalement VHSS enregistré (confidentiel : onglet VHSS du projet).' },
+    }
+  }
+  if (!texte) return null
+  return { journal: { ...base, severite: SEVERITES.some((s) => s.v === m.severite) ? m.severite : 'info', texte } }
+}
+
+const fmtJour = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
+export function texteInvitationMc(l, projetNom, url) {
+  return `Bonjour ${l.nom},\n\nVoici ton lien personnel pour écrire dans la main courante « ${projetNom} »${l.planning ? ' et voir le planning' : ''} (jusqu'au ${fmtJour(l.fin)}) :\n${url}\n\nOuvre-le sur ton téléphone et ajoute-le à l'écran d'accueil. Ce lien est personnel : ne le transfère pas.`
+}
+
+// --- Actions (relais en ligne) ---
+// Contenu chiffré du lien : qui, pour quel projet, et la procédure VHSS / les besoins PSH remplis avec les réglages du projet
+// Taille JSON visée pour tout le contenu d'un lien (le serveur refuse au-delà de 96 Ko chiffrés)
+const BUDGET_LIEN = 64000
+async function planningDuLien(l, base) {
+  const { relais } = await import('./relais.js')
+  if (!l.planning || (relais.versionServeur && relais.versionServeur < 13)) return null
+  const { planningDe, couleurType, nomLieuEvenement } = await import('./planning.js')
+  const { lieux } = await import('./annuaire.js')
+  if (!lieux.etat.charge) await lieux.charger()
+  const pl = planningDe(l.projetId)
+  if (!pl.etat.charge) await pl.charger()
+  return planningPourLien(pl.etat.doc.items, l, { aujourdhui: isoLocal(), nomLieu: nomLieuEvenement, couleur: couleurType, budget: BUDGET_LIEN - JSON.stringify(base).length })
+}
+async function objetInvitation(l, projetNom) {
+  const v = vhssDe(l.projetId)
+  if (!v.etat.charge) await v.charger()
+  const base = { nom: l.nom, profil: l.profil, projet: projetNom, de: state.config?.identite?.nom || '', ...contenuPage(v.etat.doc.reglages || {}) }
+  const planning = await planningDuLien(l, base)
+  return planning ? { ...base, planning: { ...planning, maj: new Date().toISOString() } } : base
+}
+// Publie le contenu du lien et retient l'empreinte de son planning
+async function publierLien(l, projetNom, fin = l.fin) {
+  const { publierLienMc } = await import('./relais.js')
+  const o = await objetInvitation(l, projetNom)
+  await publierLienMc(l.lien, o, fin)
+  l.empreinte = o.planning ? empreinte(JSON.stringify({ ...o.planning, maj: '' })) : ''
+}
+// Réglages VHSS / PSH modifiés : les liens ouverts du projet sont republiés
+export async function republierLiensProjet(projet) {
+  if (!liensMc.etat.charge) await liensMc.charger()
+  const ouverts = liensMc.etat.doc.items.filter((l) => l.projetId === projet.id && lienOuvert(l))
+  for (const l of ouverts) await publierLien(l, projet.nom)
+  if (ouverts.length) await liensMc.sauver()
+  return ouverts.length
+}
+// Synchro : liens à planning dont le planning (ou le jour) a changé → republiés
+export async function actualiserPlanningsLiens() {
+  const { relais } = await import('./relais.js')
+  if (relais.versionServeur && relais.versionServeur < 13) return 0
+  let n = 0
+  for (const l of liensMc.etat.doc.items.filter((x) => x.planning && lienOuvert(x))) {
+    const projet = state.projets.find((p) => p.id === l.projetId)
+    if (!projet) continue
+    const o = await objetInvitation(l, projet.nom)
+    const e = o.planning ? empreinte(JSON.stringify({ ...o.planning, maj: '' })) : ''
+    if (e === (l.empreinte || '')) continue
+    const { publierLienMc } = await import('./relais.js')
+    await publierLienMc(l.lien, o, l.fin)
+    l.empreinte = e
+    n++
+  }
+  if (n) await liensMc.sauver()
+  return n
+}
+
+export async function creerLienMc({ projet, nom, profil, fin, planning = planningParDefaut(profil), personneId = '' }) {
+  const { nouveauLienDispo } = await import('./relais.js')
+  if (!liensMc.etat.charge) await liensMc.charger()
+  const l = { id: 'lmc_' + Date.now().toString(36), projetId: projet.id, nom: nom.trim().slice(0, 120), profil, lien: nouveauLienDispo(), cree: new Date().toISOString(), fin, recus: 0, dernier: '', planning: !!planning, personneId: personneId || '' }
+  await publierLien(l, projet.nom)
+  liensMc.etat.doc.items.push(l)
+  await liensMc.sauver()
+  return l
+}
+export async function changerFinMc(l, projetNom, fin) {
+  await publierLien(l, projetNom, fin)
+  l.fin = fin
+  await liensMc.sauver()
+}
+// Onglet Planning activé / retiré, ou fiche rattachée changée : republié tout de suite
+export async function changerPlanningMc(l, projetNom, modif) {
+  const avant = { planning: l.planning, personneId: l.personneId }
+  Object.assign(l, modif)
+  try {
+    await publierLien(l, projetNom)
+  } catch (e) {
+    Object.assign(l, avant)
+    throw e
+  }
+  await liensMc.sauver()
+}
+// Retirer : les derniers messages sont relevés, puis le lien est effacé du serveur
+export async function retirerLienMc(l) {
+  const { supprimerLienMc } = await import('./relais.js')
+  await releverLien(l)
+  await supprimerLienMc(l.lien)
+  liensMc.etat.doc.items = liensMc.etat.doc.items.filter((x) => x.id !== l.id)
+  await liensMc.sauver()
+}
+
+// --- Alertes poussées au téléphone de la régie (fichier « alertes » de la boîte, lu par l'app mobile) ---
+// Message reçu d'un lien qui doit faire sonner le téléphone : urgent (dont alerte VHSS), signalement VHSS, aide à l'évacuation.
+export function alerteDe(m, projetNom = '') {
+  if (m?.origine !== 'lien') return null
+  let type = ''
+  if (m.categorie === 'vhss') type = m.severite === 'urgent' ? 'vhss' : 'signalement'
+  else if (m.severite === 'urgent') type = 'urgent'
+  else if (m.psh?.evacuation) type = 'evacuation'
+  if (!type) return null
+  return { id: m.id, quand: m.quand, type, texte: String(m.texte || '').split('\n')[0].slice(0, 300), auteur: m.auteur || '', profil: m.service || '', projet: projetNom }
+}
+// Garde les alertes des dernières 24 h (30 au plus), les plus récentes d'abord, sans doublon
+export function alertesRecentes(liste, maintenant = new Date()) {
+  const limite = new Date(maintenant.getTime() - 24 * 3600 * 1000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const borne = `${limite.getFullYear()}-${pad(limite.getMonth() + 1)}-${pad(limite.getDate())}T${pad(limite.getHours())}:${pad(limite.getMinutes())}`
+  const vus = new Set()
+  return liste
+    .filter((a) => a && a.quand >= borne && !vus.has(a.id) && vus.add(a.id))
+    .sort((a, b) => b.quand.localeCompare(a.quand))
+    .slice(0, 30)
+}
+let nouvellesAlertes = []
+
+async function releverLien(l) {
+  const { releverLienMc, effacerMessagesMc } = await import('./relais.js')
+  const { journalDe } = await import('./journal.js')
+  const recus = await releverLienMc(l.lien)
+  if (!recus.length) return 0
+  const journal = journalDe(l.projetId)
+  if (!journal.etat.charge) await journal.charger()
+  const items = journal.etat.doc.items
+  const ecartes = new Set(journal.etat.doc.ecartes || [])
+  const signalements = vhssDe(l.projetId)
+  if (!signalements.etat.charge) await signalements.charger()
+  let n = 0
+  let nv = 0
+  for (const { message } of recus) {
+    const t = traduireMessage(message, l)
+    if (!t) continue
+    if (t.vhss && !signalements.etat.doc.items.some((x) => x.id === t.vhss.id)) {
+      signalements.etat.doc.items.push(t.vhss)
+      nv++
+    }
+    if (t.journal && !ecartes.has(t.journal.id) && !items.some((x) => x.id === t.journal.id)) {
+      items.push(t.journal)
+      n++
+      const a = alerteDe(t.journal, state.projets.find((p) => p.id === l.projetId)?.nom || '')
+      if (a) nouvellesAlertes.push(a)
+    }
+  }
+  if (nv) await signalements.sauver()
+  if (n) await journal.sauver()
+  if (nv) toast(`⚠ Nouveau signalement VHSS (${l.nom}) : onglet VHSS du projet`, 'erreur')
+  await effacerMessagesMc(l.lien, recus.map((r) => r.nom))
+  if (n) {
+    l.recus = (l.recus || 0) + n
+    l.dernier = new Date().toISOString()
+  }
+  return n
+}
+
+// Synchro (toutes les 20 s) : une requête pour tous les liens, relevé de ceux qui ont des messages
+export async function releverMainCourante() {
+  if (!liensMc.etat.charge) await liensMc.charger()
+  const liens = liensMc.etat.doc.items
+  if (!liens.length) return 0
+  const { listerLiensMc, hacheLienMc, relais } = await import('./relais.js')
+  if (relais.versionServeur && relais.versionServeur < 12) return 0
+  const enAttente = await listerLiensMc()
+  let total = 0
+  for (const l of liens) {
+    if (!enAttente[await hacheLienMc(l.lien.id)]) continue
+    const n = await releverLien(l)
+    if (n) {
+      total += n
+      const projet = state.projets.find((p) => p.id === l.projetId)
+      toast(`Main courante${projet ? ' « ' + projet.nom + ' »' : ''} : ${n} message(s) de ${l.nom}`, 'ok')
+    }
+  }
+  if (total) await liensMc.sauver()
+  if (nouvellesAlertes.length) await publierAlertes()
+  try {
+    await actualiserPlanningsLiens()
+  } catch (e) {
+    console.warn('Planning des liens non republié :', e.message)
+  }
+  return total
+}
+// Alertes publiées tout de suite pour le téléphone (bandeau, vibration et bip dans l'app mobile)
+async function publierAlertes() {
+  const doc = liensMc.etat.doc
+  doc.alertes = alertesRecentes([...nouvellesAlertes, ...(doc.alertes || [])])
+  nouvellesAlertes = []
+  await liensMc.sauver()
+  const { publierPourIphone } = await import('./synchro.js')
+  await publierPourIphone('alertes', { format: 'rg-alertes', version: 1, genere: new Date().toISOString(), alertes: doc.alertes })
+}

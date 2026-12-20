@@ -85,6 +85,7 @@ var globalFiles = map[string]func() Doc{
 	},
 	"echeances":      defaultCollection,           // bureau : échéances administratives
 	"disponibilites": defaultCollection,           // demandes de disponibilité aux intermittent·es (liens, réponses)
+	"liensmc":        defaultCollection,           // liens de saisie de la main courante (invité·es : sécurité, bénévoles…)
 	"relais":         func() Doc { return Doc{} }, // synchronisation en ligne avec l'iPhone (adresse, clé secrète)
 	"materiel": func() Doc { // catalogue des références de matériel (pré-rempli par l'interface au premier chargement)
 		return Doc{"items": []any{}}
@@ -109,6 +110,7 @@ var projectFiles = map[string]func() Doc{
 	"partage":       defaultPartage,                                                             // partage Nextcloud : dossier et accès des régisseurs (écrit par le serveur)
 	"materiel":      func() Doc { return Doc{"items": []any{}, "decisions": map[string]any{}} }, // besoins en matériel, sources, locations
 	"logistique":    func() Doc { return Doc{"transports": []any{}, "hebergements": []any{}, "repas": []any{}} },
+	"vhss":          func() Doc { return Doc{"items": []any{}, "reglages": map[string]any{}} }, // signalements VHSS (confidentiels) et réglages de la procédure
 }
 
 // Une configuration neuve contient déjà le résultat de toutes les migrations.

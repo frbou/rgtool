@@ -19,9 +19,16 @@ export async function tour({ manuel = false } = {}) {
   relais.enCours = true
   try {
     const n = await relever()
-    if (manuel && !n) toast('Synchronisation en ligne : rien de nouveau')
-    // Dispos : toutes les 2 min (envoyées seulement si elles ont changé), tout de suite après un import
-    if (manuel || n || Date.now() - dernierDispos > 2 * 60000) {
+    // Main courante saisie par des invité·es (liens personnels) : une requête, relevé si des messages attendent
+    const { releverMainCourante } = await import('./liensMainCourante.js')
+    const nMc = await releverMainCourante().catch((e) => {
+      if (manuel) toast('Main courante en ligne : ' + e.message, 'erreur')
+      return 0
+    })
+    if (manuel && !n && !nMc) toast('Synchronisation en ligne : rien de nouveau')
+    // Dispos et journées : toutes les 2 min (envoyées seulement si elles ont changé), tout de suite après un import
+    // (y compris des messages des liens de saisie : la main courante du téléphone de la régie suit)
+    if (manuel || n || nMc || Date.now() - dernierDispos > 2 * 60000) {
       dernierDispos = Date.now()
       const { publierDisposEnLigne } = await import('./dispos.js')
       await publierDisposEnLigne()

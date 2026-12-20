@@ -70,7 +70,7 @@ async function appel(params, corps, doc = relais.doc) {
   if (!r.ok) throw new Error(d.erreur || `Erreur serveur ${r.status}`)
   return d
 }
-export const VERSION_SERVEUR = 10 // version du index.php généré par ce RG
+export const VERSION_SERVEUR = 13 // version du index.php généré par ce RG
 export const lister = (doc) =>
   appel({}, undefined, doc).then((d) => {
     relais.versionServeur = d.version || 1
@@ -120,6 +120,30 @@ export async function lireReponseDispo(lien) {
   const d = await r.json()
   return d.reponse ? dechiffrer(lien.k, d.reponse) : null
 }
+
+// --- Saisie de la main courante par des invité·es (page servie par index.php : ?m=ID#k=CLÉ) ---
+// Même principe que les disponibilités : le serveur ne connaît que le haché de l'identifiant ;
+// nom, profil et messages sont chiffrés avec la clé du lien (après #, jamais envoyée).
+export const hacheLienMc = async (id) => hex(await sha256('rg-mc:' + id))
+export const urlLienMc = (lien) => `${relais.doc.url.replace(/\/+$/, '')}/?m=${lien.id}#k=${lien.k}`
+export async function publierLienMc(lien, objet, expire) {
+  return appel({ op: 'mc-creer' }, JSON.stringify({ h: await hacheLienMc(lien.id), expire, data: await chiffrer(lien.k, objet) }))
+}
+export const listerLiensMc = () => appel({ op: 'mc' }).then((d) => d.liens || {})
+export async function releverLienMc(lien) {
+  const d = await appel({ op: 'mc-releve' }, JSON.stringify({ h: await hacheLienMc(lien.id) }))
+  const out = []
+  for (const [nom, data] of Object.entries(d.messages || {})) {
+    try {
+      out.push({ nom, message: await dechiffrer(lien.k, data) })
+    } catch {
+      out.push({ nom, message: null }) // illisible : effacé sans import
+    }
+  }
+  return out
+}
+export const effacerMessagesMc = async (lien, noms) => appel({ op: 'mc-effacer' }, JSON.stringify({ h: await hacheLienMc(lien.id), noms }))
+export const supprimerLienMc = async (lien) => appel({ op: 'mc-suppr' }, JSON.stringify({ h: await hacheLienMc(lien.id) }))
 
 // --- Fichier index.php à déposer sur l'hébergement ---
 export async function fichierServeur() {

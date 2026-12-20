@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.14.0'
+const VERSION_APP = '1.15.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null, journees: [], choixJour: null, dernierJourj: '' }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null, journees: [], choixJour: null, dernierJourj: '', alertes: [], alertesVues: [] }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -335,11 +335,11 @@ async function tourEnLigne(manuel = false) {
     const { fichiers = {} } = await appelRelais({})
     // Signale au Mac que cet iPhone est associé (RG cesse alors d'ouvrir AirDrop à chaque envoi)
     if (!fichiers.iphone) await appelRelais({ f: 'iphone' }, await chiffrer(etat.relais.secret, { associe: new Date().toISOString(), version: VERSION_APP }))
-    for (const nom of ['dispos', 'journees', 'jourj']) {
+    for (const nom of ['alertes', 'dispos', 'journees', 'jourj']) {
       if (!fichiers[nom] || fichiers[nom] === etat.revs[nom]) continue
       const lu = await appelRelais({ f: nom })
       const d = await dechiffrer(etat.relais.secret, lu.data)
-      const ok = nom === 'dispos' ? chargerDispos(d, true) : nom === 'journees' ? recevoirJournees(d) : recevoirJourj(d)
+      const ok = nom === 'alertes' ? recevoirAlertes(d) : nom === 'dispos' ? chargerDispos(d, true) : nom === 'journees' ? recevoirJournees(d) : recevoirJourj(d)
       if (ok !== false) {
         etat.revs[nom] = lu.rev
         recu = true
@@ -366,6 +366,73 @@ async function tourEnLigne(manuel = false) {
     majPastille()
   }
 }
+// ---------- Alertes des liens de saisie (VHSS, urgence, évacuation) ----------
+// Publiées par RG dès qu'il les relève (fichier « alertes ») : bandeau rouge sur tous les écrans,
+// vibration (Android) et bip, jusqu'à « Vu ». Une alerte de plus de 24 h n'est plus montrée.
+const TYPES_ALERTE = { vhss: '🚨 Alerte VHSS', signalement: '🛡 Signalement VHSS', urgent: '🚨 Urgent', evacuation: '♿ Aide à l’évacuation' }
+function alertesNonVues() {
+  const borne = new Date(Date.now() - 24 * 3600 * 1000)
+  const b = `${borne.getFullYear()}-${pad(borne.getMonth() + 1)}-${pad(borne.getDate())}T${pad(borne.getHours())}:${pad(borne.getMinutes())}`
+  const vues = new Set(etat.alertesVues)
+  return (etat.alertes || []).filter((a) => a.quand >= b && !vues.has(a.id))
+}
+function recevoirAlertes(d) {
+  if (!d || d.format !== 'rg-alertes' || !Array.isArray(d.alertes)) return false
+  const avant = new Set(alertesNonVues().map((a) => a.id))
+  etat.alertes = d.alertes.slice(0, 30)
+  const neuves = alertesNonVues().filter((a) => !avant.has(a.id))
+  afficherAlertes()
+  if (neuves.length) signalerAlerte()
+  return true
+}
+function afficherAlertes() {
+  const b = $('#bandeau-alertes')
+  if (!b) return
+  const l = alertesNonVues()
+  b.hidden = !l.length
+  if (!l.length) return b.replaceChildren()
+  b.replaceChildren(...[
+    ...l.slice(0, 4).map((a) => el('div', { class: 'alerte-ligne' },
+      el('b', {}, `${heure(a.quand)} · ${TYPES_ALERTE[a.type] || '🚨 Alerte'}`),
+      el('div', {}, a.texte),
+      el('div', { class: 'alerte-qui' }, [a.auteur && `${a.auteur}${a.profil ? ' (' + a.profil + ')' : ''}`, a.projet].filter(Boolean).join(' · ')))),
+    l.length > 4 ? el('div', { class: 'alerte-qui' }, `+ ${l.length - 4} autre(s)`) : null,
+    el('button', { class: 'alerte-vu', onclick: () => {
+      etat.alertesVues = [...l.map((a) => a.id), ...etat.alertesVues].slice(0, 200)
+      sauverSansEnvoi()
+      afficherAlertes()
+    } }, 'Vu'),
+  ].filter(Boolean))
+}
+// Son : iOS n'autorise le son qu'après un geste ; le contexte audio est débloqué au premier toucher
+let audio = null
+const debloquerSon = () => {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)()
+    if (audio.state === 'suspended') audio.resume()
+  } catch (e) {}
+}
+document.addEventListener('touchend', debloquerSon, { passive: true })
+document.addEventListener('click', debloquerSon)
+function signalerAlerte() {
+  try {
+    navigator.vibrate?.([400, 150, 400, 150, 400])
+  } catch (e) {}
+  try {
+    if (!audio || audio.state !== 'running') return
+    for (let i = 0; i < 3; i++) {
+      const o = audio.createOscillator()
+      const g = audio.createGain()
+      o.frequency.value = 880
+      g.gain.value = 0.25
+      o.connect(g).connect(audio.destination)
+      const t = audio.currentTime + i * 0.35
+      o.start(t)
+      o.stop(t + 0.2)
+    }
+  } catch (e) {}
+}
+
 function majPastille() {
   const p = $('#pastille-relais')
   if (!etat.relais) return (p.hidden = true)
@@ -1859,6 +1926,8 @@ if (location.hash.includes('relais=')) {
 }
 majInstallation()
 setInterval(() => document.visibilityState === 'visible' && tourEnLigne(), 15000)
+afficherAlertes()
+setInterval(afficherAlertes, 60000) // une alerte de plus de 24 h disparaît
 window.addEventListener('online', () => tourEnLigne())
 majPastille()
 tourEnLigne()

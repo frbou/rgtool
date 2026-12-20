@@ -138,7 +138,7 @@ func (s *Store) CreateProject(in Doc) (Doc, error) {
 
 // DuplicateProject copie un projet (planning, équipe, tâches, logistique)
 // sous un nouveau nom. Les documents joints, le pointage (heures réelles),
-// les notes, le journal de bord et le partage Nextcloud ne sont pas copiés.
+// les notes, le journal de bord, le partage Nextcloud et les signalements VHSS ne sont pas copiés.
 func (s *Store) DuplicateProject(srcID, nom string) (Doc, error) {
 	src, err := s.Read(nil, "projets", srcID, "projet.json")
 	if err != nil {
@@ -168,6 +168,9 @@ func (s *Store) DuplicateProject(srcID, nom string) (Doc, error) {
 			continue
 		}
 		d["rev"] = 0
+		if name == "vhss" { // réglages de la procédure seulement, jamais les signalements
+			d["items"] = []any{}
+		}
 		if _, err := s.Write(d, "projets", dstID, name+".json"); err != nil {
 			return nil, err
 		}

@@ -17,6 +17,8 @@ import PointageProjet from '../components/PointageProjet.vue'
 import Documents from '../components/Documents.vue'
 import NotesListe from '../components/NotesListe.vue'
 import JournalProjet from '../components/JournalProjet.vue'
+import VhssProjet from '../components/VhssProjet.vue'
+import PshProjet from '../components/PshProjet.vue'
 import AffectationsProjet from '../components/AffectationsProjet.vue'
 import EnregistrerModeleProjet from '../components/EnregistrerModeleProjet.vue'
 import PartageProjet from '../components/PartageProjet.vue'
@@ -47,6 +49,8 @@ const ONGLETS = [
   { id: 'partage', label: 'Partage', titre: 'Documents partagés avec les régisseurs (Nextcloud, Google Drive, OneDrive…)', groupe: 'preparation' },
   { id: 'todo-preparation', label: 'To-do', groupe: 'preparation', phaseTaches: 'preparation' },
   { id: 'journal', label: 'Main courante', groupe: 'exploitation' },
+  { id: 'psh', label: 'PSH', titre: 'Accueil des personnes en situation de handicap : besoins, consignes, évacuation', groupe: 'exploitation' },
+  { id: 'vhss', label: 'VHSS', titre: 'Violences et harcèlement sexistes et sexuels : procédure et signalements confidentiels', groupe: 'exploitation' },
   { id: 'pointage', label: 'Pointage', groupe: 'exploitation' },
   { id: 'todo-exploitation', label: 'To-do', groupe: 'exploitation', phaseTaches: 'exploitation' },
   { id: 'bilan', label: 'Bilan', groupe: 'bilan' },
@@ -531,6 +535,10 @@ onUnmounted(() => {
     <AffectationsProjet v-else-if="ongletActif.id === 'affectations'" :key="'aff-' + id" :projet="projet" />
 
     <JournalProjet v-else-if="ongletActif.id === 'journal'" :key="'journal-' + id" :projet="projet" />
+
+    <PshProjet v-else-if="ongletActif.id === 'psh'" :key="'psh-' + id" :projet="projet" />
+
+    <VhssProjet v-else-if="ongletActif.id === 'vhss'" :key="'vhss-' + id" :projet="projet" />
 
     <PartageProjet v-else-if="ongletActif.id === 'partage'" :key="'partage-' + id" :projet="projet" />
 
