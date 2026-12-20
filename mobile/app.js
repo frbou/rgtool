@@ -3,11 +3,11 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.15.0'
+const VERSION_APP = '1.16.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
-let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null, journees: [], choixJour: null, dernierJourj: '', alertes: [], alertesVues: [] }
+let etat = { donnees: null, messages: [], service: 'Général', severite: 'info', plages: [], supprimees: [], pointageAEnvoyer: false, matPointages: {}, matAnnules: {}, matAEnvoyer: false, matEtape: '', dispos: null, options: [], disposOuvert: false, bureau: { projets: {}, taches: {}, notes: {} }, bureauAEnvoyer: false, pretsScans: {}, pretsAEnvoyer: false, pretOuvert: '', pretMode: 'sortie', mesHeures: [], aemRecues: [], mhPour: '', relais: null, revs: {}, relaisEtat: null, journees: [], choixJour: null, dernierJourj: '', alertes: [], alertesVues: [], liensRegie: null, consignesEnvoyees: [] }
 try {
   const s = JSON.parse(localStorage.getItem(CLE) || 'null')
   if (s) etat = { ...etat, ...s }
@@ -335,11 +335,11 @@ async function tourEnLigne(manuel = false) {
     const { fichiers = {} } = await appelRelais({})
     // Signale au Mac que cet iPhone est associé (RG cesse alors d'ouvrir AirDrop à chaque envoi)
     if (!fichiers.iphone) await appelRelais({ f: 'iphone' }, await chiffrer(etat.relais.secret, { associe: new Date().toISOString(), version: VERSION_APP }))
-    for (const nom of ['alertes', 'dispos', 'journees', 'jourj']) {
+    for (const nom of ['alertes', 'liens', 'dispos', 'journees', 'jourj']) {
       if (!fichiers[nom] || fichiers[nom] === etat.revs[nom]) continue
       const lu = await appelRelais({ f: nom })
       const d = await dechiffrer(etat.relais.secret, lu.data)
-      const ok = nom === 'alertes' ? recevoirAlertes(d) : nom === 'dispos' ? chargerDispos(d, true) : nom === 'journees' ? recevoirJournees(d) : recevoirJourj(d)
+      const ok = nom === 'alertes' ? recevoirAlertes(d) : nom === 'liens' ? recevoirLiens(d) : nom === 'dispos' ? chargerDispos(d, true) : nom === 'journees' ? recevoirJournees(d) : recevoirJourj(d)
       if (ok !== false) {
         etat.revs[nom] = lu.rev
         recu = true
@@ -366,6 +366,81 @@ async function tourEnLigne(manuel = false) {
     majPastille()
   }
 }
+// ---------- Consignes aux personnes qui ont un lien de saisie (sécurité, bénévoles, équipes) ----------
+// RG publie le fichier « liens » (liens ouverts avec leur clé, consignes récentes et leurs « vu ») ; le téléphone
+// chiffre la consigne pour chaque lien et la dépose directement sur le serveur (index.php v14), même Mac éteint.
+// La personne la voit en bandeau bleu ; son « Vu » remonte dans RG puis ici.
+function recevoirLiens(d) {
+  if (!d || d.format !== 'rg-liens' || !Array.isArray(d.liens)) return false
+  etat.liensRegie = d
+  const connues = new Set((d.consignes || []).map((c) => c.id))
+  etat.consignesEnvoyees = (etat.consignesEnvoyees || []).filter((c) => !connues.has(c.id))
+  if (vue === 'consignes') afficherConsignes()
+  if (vue === 'jourj') afficherJourJ()
+  return true
+}
+const liensDuProjet = () => (etat.liensRegie?.liens || []).filter((l) => l.projetId === etat.donnees?.projet?.id)
+const consignesDuProjet = () => [...(etat.liensRegie?.consignes || []), ...(etat.consignesEnvoyees || [])].filter((c) => c.projetId === etat.donnees?.projet?.id).sort((a, b) => b.quand.localeCompare(a.quand))
+const vusDe = (c) => { const e = Object.values(c.envois || {}); return { vus: e.filter((x) => x.vu).length, total: e.length } }
+let consigneChoix = new Set()
+function afficherConsignes() {
+  const liens = liensDuProjet()
+  consigneChoix = new Set([...consigneChoix].filter((id) => liens.some((l) => l.id === id)))
+  const profils = [...new Set(liens.map((l) => l.profil))].sort((a, b) => a.localeCompare(b, 'fr'))
+  const dest = $('#csg-dest')
+  const puce = (label, actif, onclick) => el('button', { type: 'button', class: 'puce-csg' + (actif ? ' actif' : ''), onclick }, label)
+  const tousChoisis = liens.length && liens.every((l) => consigneChoix.has(l.id))
+  const basculerIds = (ids) => { const tous = ids.every((id) => consigneChoix.has(id)); for (const id of ids) tous ? consigneChoix.delete(id) : consigneChoix.add(id); afficherConsignes() }
+  dest.replaceChildren(
+    puce(`Tous (${liens.length})`, tousChoisis, () => basculerIds(liens.map((l) => l.id))),
+    ...profils.map((p) => { const ids = liens.filter((l) => l.profil === p).map((l) => l.id); return puce(p, ids.every((id) => consigneChoix.has(id)), () => basculerIds(ids)) }),
+    ...liens.map((l) => puce(l.nom, consigneChoix.has(l.id), () => basculerIds([l.id]))),
+  )
+  $('#btn-consigne').textContent = `📣 Envoyer à ${consigneChoix.size} personne(s)`
+  $('#btn-consigne').disabled = !consigneChoix.size
+  const nomLien = (id) => (etat.liensRegie?.liens || []).find((l) => l.id === id)?.nom || 'lien retiré'
+  const histo = consignesDuProjet()
+  $('#csg-liste').replaceChildren(...(histo.length ? histo.map((c) => {
+    const v = vusDe(c)
+    const qui = Object.entries(c.envois || {}).map(([id, e]) => ({ nom: nomLien(id), vu: e.vu })).sort((a, b) => (a.vu ? 1 : 0) - (b.vu ? 1 : 0) || a.nom.localeCompare(b.nom, 'fr'))
+    return el('details', { class: 'carte csg' },
+      el('summary', {}, el('span', { class: 'csg-h' }, heure(c.quand)), el('span', { class: 'csg-t' }, c.texte), el('span', { class: 'csg-vu' + (v.vus === v.total ? ' complet' : '') }, c.attente ? 'envoyée' : `vu ${v.vus}/${v.total}`)),
+      el('div', { class: 'csg-qui' }, ...qui.map((q) => el('span', { class: q.vu ? 'ok' : '' }, `${q.vu ? '✓' : '○'} ${q.nom}${q.vu ? ' · ' + heure(q.vu) : ''}`))))
+  }) : [el('p', { class: 'petit' }, 'Aucune consigne envoyée pour ce projet.')]))
+}
+async function envoyerConsigne(e) {
+  e.preventDefault()
+  const texte = $('#csg-texte').value.trim().slice(0, 1000)
+  const liens = liensDuProjet().filter((l) => consigneChoix.has(l.id))
+  if (!texte || !liens.length) return
+  if (!etat.relais || !navigator.onLine) return toast('Pas de réseau : consigne non envoyée')
+  const d = new Date()
+  const objet = { id: 'csg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), quand: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`, texte, de: etat.liensRegie?.de || 'La régie' }
+  const btn = $('#btn-consigne')
+  btn.disabled = true
+  try {
+    const envois = []
+    const parH = {}
+    for (const l of liens) {
+      const h = enHex(await sha256('rg-mc:' + l.lien.id))
+      parH[h] = l.id
+      envois.push({ h, data: await chiffrer(l.lien.k, objet) })
+    }
+    const r = await appelRelais({ op: 'mc-consigne' }, JSON.stringify({ envois }))
+    const ok = Object.keys(r.noms || {}).map((h) => parH[h]).filter(Boolean)
+    if (!ok.length) throw new Error('Le serveur a refusé la consigne (index.php version 14 ?)')
+    etat.consignesEnvoyees = [...(etat.consignesEnvoyees || []), { ...objet, projetId: etat.donnees.projet.id, attente: true, envois: Object.fromEntries(ok.map((id) => [id, { vu: '' }])) }].slice(-50)
+    sauverSansEnvoi()
+    $('#csg-texte').value = ''
+    toast(`Consigne envoyée à ${ok.length} personne(s)` + (ok.length < liens.length ? ` (${liens.length - ok.length} refus)` : ''))
+  } catch (err) {
+    toast(err.message || String(err))
+  } finally {
+    afficherConsignes()
+  }
+}
+$('#form-consigne')?.addEventListener('submit', envoyerConsigne)
+
 // ---------- Alertes des liens de saisie (VHSS, urgence, évacuation) ----------
 // Publiées par RG dès qu'il les relève (fichier « alertes ») : bandeau rouge sur tous les écrans,
 // vibration (Android) et bip, jusqu'à « Vu ». Une alerte de plus de 24 h n'est plus montrée.
@@ -449,8 +524,8 @@ function planifierEnvoi() {
 }
 
 // ---------- Affichage ----------
-const VUES = ['vide', 'jourj', 'maintenant', 'main', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils']
-const VUES_JOURNEE = ['maintenant', 'main', 'heures', 'materiel', 'contacts']
+const VUES = ['vide', 'jourj', 'maintenant', 'main', 'consignes', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils']
+const VUES_JOURNEE = ['maintenant', 'main', 'consignes', 'heures', 'materiel', 'contacts']
 let vue = 'jourj'
 function changerVue(v) {
   const rien = !etat.donnees && !(etat.dispos || etat.options.length || etat.disposOuvert)
@@ -459,6 +534,8 @@ function changerVue(v) {
   if (!etat.donnees && VUES_JOURNEE.includes(v)) v = aDesJournees() ? 'jourj' : 'dispos'
   if (v === 'jourj' && !aDesJournees()) v = 'dispos'
   if (v === 'materiel' && !etat.donnees?.materiel?.lignes?.length) v = 'jourj'
+  if (v === 'consignes' && !liensDuProjet().length) v = 'jourj'
+  if (v === 'consignes') afficherConsignes()
   if (v !== 'prets') fermerCamera()
   vue = v
   const onglet = VUES_JOURNEE.includes(v) ? 'jourj' : v
@@ -1735,6 +1812,7 @@ function choisirJournee(k) {
 const JOUR_J = [
   { id: 'maintenant', ico: '⏱', label: 'Maintenant', sous: (d) => `${d.deroule.length} au déroulé` },
   { id: 'main', ico: '📋', label: 'Main courante', sous: () => { const n = etat.messages.filter((m) => m.origine === 'iphone' && !m.exporte).length; return `${etat.messages.length} message(s)` + (n ? ` · ${n} à envoyer` : '') } },
+  { id: 'consignes', ico: '📣', label: 'Consignes', sous: () => { const l = consignesDuProjet(); const c = l[0]; return c ? `vu ${vusDe(c).vus}/${vusDe(c).total} · dernière à ${heure(c.quand)}` : `${liensDuProjet().length} personne(s) avec un lien` }, si: () => liensDuProjet().length },
   { id: 'heures', ico: '🕘', label: 'Heures', sous: (d) => `${d.pointage?.equipe?.length || 0} personne(s)` + (etat.pointageAEnvoyer ? ' · à envoyer' : '') },
   { id: 'materiel', ico: '📦', label: 'Matériel', sous: (d) => `${d.materiel.lignes.length} ligne(s)`, si: (d) => d.materiel?.lignes?.length },
   { id: 'contacts', ico: '☎︎', label: 'Contacts', sous: (d) => `${d.presents.length} présent(s)` },

@@ -296,3 +296,15 @@ select { font: inherit; font-size: 16px; color: var(--encre); background: var(--
 .alerte-ligne b { font-size: 15px; }
 .alerte-qui { font-size: 12px; opacity: .85; }
 .alerte-vu { align-self: stretch; padding: 10px; border: 2px solid #fff; border-radius: 10px; background: transparent; color: #fff; font: inherit; font-weight: 700; font-size: 16px; }
+/* Consignes aux liens de saisie */
+.csg-dest { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.puce-csg { border: 1px solid var(--ligne); background: var(--carte); color: var(--encre); border-radius: 99px; padding: 6px 11px; font: inherit; font-size: 13.5px; }
+.puce-csg.actif { background: #1f5fa8; border-color: #1f5fa8; color: #fff; }
+details.csg summary { display: flex; gap: 10px; align-items: baseline; list-style: none; cursor: pointer; }
+details.csg summary::-webkit-details-marker { display: none; }
+.csg-h { font-variant-numeric: tabular-nums; opacity: .7; white-space: nowrap; }
+.csg-t { flex: 1; white-space: pre-wrap; }
+.csg-vu { white-space: nowrap; font-size: 12.5px; padding: 2px 8px; border-radius: 99px; background: rgba(31,95,168,.18); }
+.csg-vu.complet { background: rgba(46,125,79,.25); }
+.csg-qui { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 13px; opacity: .8; }
+.csg-qui .ok { color: var(--ok); opacity: 1; }

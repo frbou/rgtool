@@ -5,6 +5,7 @@ import { relais, relaisActif, urlLienMc } from '../relais.js'
 import { liensMc, profilsMc, lienOuvert, finParDefaut, texteInvitationMc, creerLienMc, changerFinMc, changerPlanningMc, retirerLienMc, releverMainCourante, planningParDefaut } from '../liensMainCourante.js'
 import { personnes, equipeDe, nomComplet } from '../annuaire.js'
 import { planningDe } from '../planning.js'
+import ConsignesLiens from './ConsignesLiens.vue'
 
 // Liens personnels de saisie de la main courante (sécurité, bénévoles…) : écriture seule,
 // page web servie par index.php ; le lien part par e-mail, SMS ou WhatsApp.
@@ -168,6 +169,7 @@ const fmt = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).t
         <button type="button" class="btn discret mini" @click="relever">⟳ Relever maintenant</button>
         <span class="muted small">relevé automatique toutes les 20 s tant que RGtool est ouvert</span>
       </div>
+      <ConsignesLiens v-if="liens.length" :projet="projet" :liens="liens" />
     </template>
   </section>
 </template>

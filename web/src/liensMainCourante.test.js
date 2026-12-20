@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { traduireMessage, alerteDe, alertesRecentes, lienOuvert, finParDefaut, profilsMc, texteInvitationMc, planningPourLien, planningParDefaut, empreinte } from './liensMainCourante.js'
+import { traduireMessage, alerteDe, alertesRecentes, lienOuvert, finParDefaut, profilsMc, texteInvitationMc, planningPourLien, planningParDefaut, empreinte, fusionnerConsignes, marquerVues, etatVu, consigneValide, contenuLiensTelephone } from './liensMainCourante.js'
 
 const lien = { nom: 'Sam', profil: 'Sécurité', fin: '2027-01-10' }
 const m = { id: 'jrn_lmk2abc123def', quand: '2027-01-09T21:14', severite: 'incident', texte: '  Malaise au bar  ', cree: '2027-01-09T20:14:03.000Z' }
@@ -102,5 +102,30 @@ describe('liens de saisie de la main courante', () => {
     expect(empreinte('abc')).toBe(empreinte('abc'))
     expect(empreinte('abc')).not.toBe(empreinte('abd'))
     expect(texteInvitationMc({ nom: 'Lou', fin: '2027-01-10', planning: true }, 'P', 'u')).toMatch('et voir le planning')
+  })
+
+  it('consignes : accusé « vu » reçu par lien, fusion des consignes envoyées du téléphone', () => {
+    const l1 = { id: 'lmc_1', projetId: 'p', nom: 'Sam', profil: 'Sécurité', fin: '2099-01-01', lien: { id: 'a', k: 'b' } }
+    const l2 = { ...l1, id: 'lmc_2', nom: 'Lou' }
+    expect(traduireMessage({ ...m, type: 'vu', ids: ['csg_abc1234', 'mauvais'] }, l1)).toEqual({ vu: { ids: ['csg_abc1234'], quand: m.quand } })
+    expect(traduireMessage({ ...m, type: 'vu', ids: [] }, l1)).toBeNull()
+    const doc = { items: [l1, l2], consignes: [] }
+    const c = { id: 'csg_abc1234', quand: '2027-01-09T20:00', texte: 'Portes à 20 h 15', de: 'Régie' }
+    expect(consigneValide(c)).toBe(true)
+    expect(consigneValide({ ...c, texte: '  ' })).toBe(false)
+    expect(fusionnerConsignes(doc, l1, [{ nom: 'c-1', consigne: c }, { nom: 'c-2', consigne: { id: 'x' } }])).toBe(2)
+    expect(fusionnerConsignes(doc, l2, [{ nom: 'c-3', consigne: c }])).toBe(1)
+    expect(fusionnerConsignes(doc, l2, [{ nom: 'c-3', consigne: c }])).toBe(0)
+    expect(doc.consignes).toHaveLength(1)
+    expect(doc.consignes[0]).toMatchObject({ projetId: 'p', origine: 'telephone' })
+    expect(etatVu(doc.consignes[0])).toEqual({ vus: 0, total: 2 })
+    expect(marquerVues(doc, l1, ['csg_abc1234'], '2027-01-09T20:02')).toBe(1)
+    expect(marquerVues(doc, l1, ['csg_abc1234'], '2027-01-09T20:05')).toBe(0)
+    expect(doc.consignes[0].envois.lmc_1.vu).toBe('2027-01-09T20:02')
+    expect(etatVu(doc.consignes[0])).toEqual({ vus: 1, total: 2 })
+    const t = contenuLiensTelephone(doc, [{ id: 'p', nom: 'Projet' }, { id: 'q', nom: 'Autre' }], 'Régie', '2027-01-09')
+    expect(t.projets).toEqual([{ id: 'p', nom: 'Projet' }])
+    expect(t.liens.map((x) => x.nom)).toEqual(['Sam', 'Lou'])
+    expect(t.consignes[0].envois).toEqual({ lmc_1: { vu: '2027-01-09T20:02' }, lmc_2: { vu: '' } })
   })
 })

@@ -70,7 +70,7 @@ async function appel(params, corps, doc = relais.doc) {
   if (!r.ok) throw new Error(d.erreur || `Erreur serveur ${r.status}`)
   return d
 }
-export const VERSION_SERVEUR = 13 // version du index.php généré par ce RG
+export const VERSION_SERVEUR = 14 // version du index.php généré par ce RG
 export const lister = (doc) =>
   appel({}, undefined, doc).then((d) => {
     relais.versionServeur = d.version || 1
@@ -130,6 +130,27 @@ export async function publierLienMc(lien, objet, expire) {
   return appel({ op: 'mc-creer' }, JSON.stringify({ h: await hacheLienMc(lien.id), expire, data: await chiffrer(lien.k, objet) }))
 }
 export const listerLiensMc = () => appel({ op: 'mc' }).then((d) => d.liens || {})
+// Liste complète : messages en attente et nombre de consignes par haché de lien
+export const etatLiensMc = () => appel({ op: 'mc' }).then((d) => ({ attente: d.liens || {}, consignes: d.consignes || {} }))
+// Consigne de la régie : une copie chiffrée par lien → { noms: {h: nom}, refus: [h] }
+export async function envoyerConsigneMc(liens, objet) {
+  const envois = []
+  for (const lien of liens) envois.push({ h: await hacheLienMc(lien.id), data: await chiffrer(lien.k, objet) })
+  return appel({ op: 'mc-consigne' }, JSON.stringify({ envois }))
+}
+export async function lireConsignesMc(lien) {
+  const d = await appel({ op: 'mc-consignes' }, JSON.stringify({ h: await hacheLienMc(lien.id) }))
+  const out = []
+  for (const [nom, data] of Object.entries(d.consignes || {})) {
+    try {
+      out.push({ nom, consigne: await dechiffrer(lien.k, data) })
+    } catch {
+      // illisible : ignorée
+    }
+  }
+  return out
+}
+export const retirerConsigneMc = async (lien, noms) => appel({ op: 'mc-consigne-suppr' }, JSON.stringify({ h: await hacheLienMc(lien.id), noms }))
 export async function releverLienMc(lien) {
   const d = await appel({ op: 'mc-releve' }, JSON.stringify({ h: await hacheLienMc(lien.id) }))
   const out = []

@@ -103,6 +103,10 @@ export function traduireMessage(m, l) {
     origine: 'lien',
     auteur: l.nom,
   }
+  if (m.type === 'vu') {
+    const ids = (Array.isArray(m.ids) ? m.ids : []).filter((x) => CONSIGNE_ID.test(x)).slice(0, 50)
+    return ids.length ? { vu: { ids, quand: m.quand } } : null
+  }
   const texte = String(m.texte || '').trim().slice(0, 4000)
   if (m.type === 'psh') {
     const psh = pshDepuisLien(m)
@@ -220,6 +224,119 @@ export async function retirerLienMc(l) {
   await liensMc.sauver()
 }
 
+// --- Consignes de la régie vers les liens (depuis RG ou l'app mobile), avec accusé « vu » ---
+// liensmc.json + consignes : [{ id 'csg_…', projetId, quand, texte, de, origine 'rg'|'telephone', retiree,
+//                               envois: { lienId: { nom (fichier du serveur), vu (AAAA-MM-JJTHH:MM ou '') } } }]
+// Contenu chiffré pour chaque lien : { id, quand, texte, de }
+export const CONSIGNE_ID = /^csg_[a-z0-9]{6,40}$/
+export const MAX_CONSIGNE = 1000
+export function consigneValide(c) {
+  return !!c && typeof c === 'object' && CONSIGNE_ID.test(c.id || '') && ISO.test(c.quand || '') && typeof c.texte === 'string' && !!c.texte.trim() && c.texte.length <= MAX_CONSIGNE
+}
+export const nouvelleConsigne = (texte, de, quand) => ({ id: 'csg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), quand, texte: String(texte).trim().slice(0, MAX_CONSIGNE), de: String(de || '').slice(0, 80) })
+// Consignes lues sur le serveur pour un lien (envoyées par le téléphone ou un autre poste) → ajoutées à doc.consignes
+export function fusionnerConsignes(doc, l, recues) {
+  doc.consignes ||= []
+  let n = 0
+  for (const { nom, consigne: c } of recues) {
+    if (!consigneValide(c)) continue
+    let x = doc.consignes.find((y) => y.id === c.id)
+    if (!x) {
+      x = { id: c.id, projetId: l.projetId, quand: c.quand, texte: c.texte.trim(), de: String(c.de || '').slice(0, 80), origine: 'telephone', envois: {} }
+      doc.consignes.push(x)
+      n++
+    }
+    if (!x.envois[l.id]) {
+      x.envois[l.id] = { nom, vu: '' }
+      n++
+    } else if (x.envois[l.id].nom !== nom) {
+      x.envois[l.id].nom = nom
+      n++
+    }
+  }
+  return n
+}
+// Accusé « vu » reçu d'un lien → heure de lecture gardée (la première)
+export function marquerVues(doc, l, ids, quand) {
+  let n = 0
+  for (const id of ids) {
+    const e = (doc.consignes || []).find((c) => c.id === id)?.envois?.[l.id]
+    if (e && !e.vu) {
+      e.vu = quand
+      n++
+    }
+  }
+  return n
+}
+export function etatVu(c) {
+  const e = Object.values(c.envois || {})
+  return { vus: e.filter((x) => x.vu).length, total: e.length }
+}
+const consignesConnues = (doc, l) => (doc.consignes || []).filter((c) => !c.retiree && c.envois?.[l.id]?.nom).length
+// Garde les 300 plus récentes
+const elaguerConsignes = (doc) => {
+  doc.consignes = (doc.consignes || []).sort((a, b) => a.quand.localeCompare(b.quand)).slice(-300)
+}
+
+export async function envoyerConsigne({ projet, texte, liens, origine = 'rg' }) {
+  const { envoyerConsigneMc, hacheLienMc } = await import('./relais.js')
+  if (!liensMc.etat.charge) await liensMc.charger()
+  const ouverts = liens.filter((l) => lienOuvert(l))
+  if (!ouverts.length) throw new Error('Aucun lien ouvert choisi.')
+  const objet = nouvelleConsigne(texte, state.config?.identite?.nom || 'La régie', isoMinuteLocale())
+  if (!objet.texte) throw new Error('Consigne vide.')
+  const r = await envoyerConsigneMc(ouverts.map((l) => l.lien), objet)
+  const c = { ...objet, projetId: projet.id, origine, envois: {} }
+  for (const l of ouverts) {
+    const nom = r.noms?.[await hacheLienMc(l.lien.id)]
+    if (nom) c.envois[l.id] = { nom, vu: '' }
+  }
+  if (!Object.keys(c.envois).length) throw new Error('Le serveur a refusé la consigne.')
+  const doc = liensMc.etat.doc
+  doc.consignes = [...(doc.consignes || []), c]
+  elaguerConsignes(doc)
+  await liensMc.sauver()
+  publierLiensTelephone().catch(() => {})
+  return { consigne: c, refus: ouverts.length - Object.keys(c.envois).length }
+}
+// Retirer : la consigne disparaît des pages (gardée ici, barrée)
+export async function retirerConsigne(c) {
+  const { retirerConsigneMc } = await import('./relais.js')
+  for (const [lid, e] of Object.entries(c.envois || {})) {
+    const l = liensMc.etat.doc.items.find((x) => x.id === lid)
+    if (l && e.nom) await retirerConsigneMc(l.lien, [e.nom])
+  }
+  c.retiree = true
+  await liensMc.sauver()
+  publierLiensTelephone().catch(() => {})
+}
+const pad2 = (n) => String(n).padStart(2, '0')
+function isoMinuteLocale(d = new Date()) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+// Fichier « liens » pour l'app mobile (boîte chiffrée) : liens ouverts avec leur clé, pour envoyer des consignes
+// depuis le téléphone, et les consignes des 7 derniers jours avec leurs « vu ».
+export function contenuLiensTelephone(doc, projets, de, aujourdhui = isoLocal()) {
+  const ouverts = (doc.items || []).filter((l) => lienOuvert(l, aujourdhui) && projets.some((p) => p.id === l.projetId))
+  const ids = new Set(ouverts.map((l) => l.projetId))
+  const borne = ajouterJours(aujourdhui, -7)
+  return {
+    format: 'rg-liens',
+    version: 1,
+    de,
+    projets: projets.filter((p) => ids.has(p.id)).map((p) => ({ id: p.id, nom: p.nom })),
+    liens: ouverts.map((l) => ({ id: l.id, projetId: l.projetId, nom: l.nom, profil: l.profil, lien: l.lien })),
+    consignes: (doc.consignes || [])
+      .filter((c) => !c.retiree && ids.has(c.projetId) && c.quand >= borne)
+      .slice(-60)
+      .map((c) => ({ id: c.id, projetId: c.projetId, quand: c.quand, texte: c.texte, de: c.de, envois: Object.fromEntries(Object.entries(c.envois || {}).map(([k, e]) => [k, { vu: e.vu || '' }])) })),
+  }
+}
+export async function publierLiensTelephone() {
+  const { publierPourIphone } = await import('./synchro.js')
+  await publierPourIphone('liens', contenuLiensTelephone(liensMc.etat.doc, state.projets || [], state.config?.identite?.nom || 'La régie'))
+}
+
 // --- Alertes poussées au téléphone de la régie (fichier « alertes » de la boîte, lu par l'app mobile) ---
 // Message reçu d'un lien qui doit faire sonner le téléphone : urgent (dont alerte VHSS), signalement VHSS, aide à l'évacuation.
 export function alerteDe(m, projetNom = '') {
@@ -257,9 +374,14 @@ async function releverLien(l) {
   if (!signalements.etat.charge) await signalements.charger()
   let n = 0
   let nv = 0
+  let vues = 0
   for (const { message } of recus) {
     const t = traduireMessage(message, l)
     if (!t) continue
+    if (t.vu) {
+      vues += marquerVues(liensMc.etat.doc, l, t.vu.ids, t.vu.quand)
+      continue
+    }
     if (t.vhss && !signalements.etat.doc.items.some((x) => x.id === t.vhss.id)) {
       signalements.etat.doc.items.push(t.vhss)
       nv++
@@ -273,6 +395,8 @@ async function releverLien(l) {
   }
   if (nv) await signalements.sauver()
   if (n) await journal.sauver()
+  // Enregistré avant d'effacer les messages du serveur (rien de perdu si RG se ferme entre les deux)
+  if (vues) await liensMc.sauver()
   if (nv) toast(`⚠ Nouveau signalement VHSS (${l.nom}) : onglet VHSS du projet`, 'erreur')
   await effacerMessagesMc(l.lien, recus.map((r) => r.nom))
   if (n) {
@@ -287,12 +411,22 @@ export async function releverMainCourante() {
   if (!liensMc.etat.charge) await liensMc.charger()
   const liens = liensMc.etat.doc.items
   if (!liens.length) return 0
-  const { listerLiensMc, hacheLienMc, relais } = await import('./relais.js')
+  const { etatLiensMc, lireConsignesMc, hacheLienMc, relais } = await import('./relais.js')
   if (relais.versionServeur && relais.versionServeur < 12) return 0
-  const enAttente = await listerLiensMc()
+  const { attente: enAttente, consignes: nbConsignes } = await etatLiensMc()
   let total = 0
+  let consignesNeuves = 0
   for (const l of liens) {
-    if (!enAttente[await hacheLienMc(l.lien.id)]) continue
+    const h = await hacheLienMc(l.lien.id)
+    // Consignes envoyées depuis le téléphone : nombre du serveur ≠ nombre connu ici → relues
+    if (h in nbConsignes && nbConsignes[h] !== consignesConnues(liensMc.etat.doc, l)) {
+      try {
+        consignesNeuves += fusionnerConsignes(liensMc.etat.doc, l, await lireConsignesMc(l.lien))
+      } catch (e) {
+        console.warn('Consignes non relues :', e.message)
+      }
+    }
+    if (!enAttente[h]) continue
     const n = await releverLien(l)
     if (n) {
       total += n
@@ -300,8 +434,14 @@ export async function releverMainCourante() {
       toast(`Main courante${projet ? ' « ' + projet.nom + ' »' : ''} : ${n} message(s) de ${l.nom}`, 'ok')
     }
   }
-  if (total) await liensMc.sauver()
+  if (consignesNeuves) elaguerConsignes(liensMc.etat.doc)
+  if (total || consignesNeuves) await liensMc.sauver()
   if (nouvellesAlertes.length) await publierAlertes()
+  try {
+    if (relais.versionServeur >= 14) await publierLiensTelephone()
+  } catch (e) {
+    console.warn('Liens non publiés pour le téléphone :', e.message)
+  }
   try {
     await actualiserPlanningsLiens()
   } catch (e) {

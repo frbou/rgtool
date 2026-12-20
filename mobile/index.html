@@ -131,6 +131,19 @@
       <div id="messages" class="liste"></div>
     </section>
 
+    <!-- Consignes aux personnes qui ont un lien de saisie -->
+    <section id="vue-consignes" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>
+      <form id="form-consigne" class="carte saisie">
+        <textarea id="csg-texte" rows="3" maxlength="1000" placeholder="Consigne pour la sécurité, les bénévoles, les équipes…" aria-label="Consigne"></textarea>
+        <div id="csg-dest" class="csg-dest"></div>
+        <button class="bouton principal" id="btn-consigne" type="submit" disabled>📣 Envoyer</button>
+      </form>
+      <div class="entete-liste"><h2>Consignes envoyées</h2></div>
+      <div id="csg-liste" class="liste"></div>
+      <p class="petit">La personne voit la consigne en bandeau bleu sur la page de son lien jusqu'à « Vu ». Les « vu » remontent par RG (ouvert sur l'ordinateur).</p>
+    </section>
+
     <!-- Heures réelles -->
     <section id="vue-materiel" class="vue" hidden>
       <button type="button" class="retour-outils" data-retour-jourj>‹ Jour J</button>

@@ -13,7 +13,7 @@ const MAX_FICHIER = 40 * 1024 * 1024;
 const MAX_TOTAL = 400 * 1024 * 1024;   // boîte de la personne qui invite
 const MAX_INVITE = 200 * 1024 * 1024;  // boîte de chaque invité·e
 const MAX_PAQUET = 120 * 1024 * 1024;  // zip de RG
-const VERSION_SERVEUR = 13;
+const VERSION_SERVEUR = 14;
 const MAX_DEMANDE = 256 * 1024;  // demande de disponibilité (chiffrée)
 const MAX_REPONSE = 64 * 1024;   // réponse d'un·e intermittent·e (chiffrée)
 const MAX_DEMANDES = 1000;       // demandes ouvertes par boîte
@@ -21,6 +21,8 @@ const MAX_MC_INVITATION = 96 * 1024; // lien de main courante : nom, profil, pro
 const MAX_MC_MESSAGE = 16 * 1024;    // un message de main courante (chiffré)
 const MAX_MC_ATTENTE = 2000;         // messages non relevés par lien
 const MAX_MC_LIENS = 2000;           // liens de main courante par boîte
+const MAX_MC_CONSIGNE = 8 * 1024;    // une consigne de la régie (chiffrée)
+const MAX_MC_CONSIGNES = 200;        // consignes gardées par lien (les plus anciennes partent)
 // Clé Soutien : si SOUTIEN_EXIGE, la boîte d'un·e invité·e n'accepte d'envois qu'avec une clé Soutien
 // valide (signature ECDSA P-256 vérifiée ici par OpenSSL), puis 30 jours après son expiration ; ensuite lecture seule.
 const SOUTIEN_EXIGE = @@SOUTIEN_EXIGE@@;
@@ -297,6 +299,9 @@ details.conseils{background:#fff;border:1px solid #e3e5e8;border-radius:10px;pad
 .jour{font-size:16px;margin:18px 0 4px;color:#1b1d21}.jour .auj{color:#b8452f}.mesh{background:#fff6d6;border:1px solid #f0d58c;border-radius:8px;padding:7px 10px;font-size:14px;margin:4px 0 6px}
 .evt{background:#fff;border:1px solid #e3e5e8;border-left:5px solid var(--c);border-radius:8px;padding:8px 10px;margin:5px 0;font-size:14px}.evt .hh{font-weight:700;font-variant-numeric:tabular-nums}.evt .ti{font-weight:600}.evt .li{color:#555;font-size:13px}.evt .no{white-space:pre-wrap;color:#444;font-size:13px;margin-top:3px}
 .evt.moi{background:#fffbea;border-color:#f0d58c;border-left-color:var(--c)}.evt .toi{display:inline-block;background:#1b1d21;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:6px;vertical-align:1px}.evt.passe{opacity:.5}
+.csg{position:sticky;top:0;z-index:3;background:#1f5fa8;color:#fff;border-radius:0 0 12px 12px;padding:10px 14px;margin:0 -14px 8px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:8px}
+.csg .l{font-size:15px;line-height:1.35;white-space:pre-wrap}.csg .l b{display:block;font-size:13px;opacity:.9}.csg button{padding:11px;border:2px solid #fff;border-radius:10px;background:transparent;color:#fff;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+details.histo{background:#eaf1fa;border:1px solid #c5d6ee;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:14px}details.histo summary{font-weight:700;cursor:pointer;color:#1f5fa8}details.histo .c{border-top:1px solid #c5d6ee;padding:6px 0;white-space:pre-wrap}details.histo .c b{font-size:12px;color:#555;display:block}
 .cache{display:none}
 </style></head><body>
 <div id="app"><p class="sous">Chargement…</p></div>
@@ -358,6 +363,8 @@ details.conseils{background:#fff;border:1px solid #e3e5e8;border-radius:10px;pad
   document.title = 'Main courante — ' + (inv.projet || '');
   app.append(el('h1', '', inv.projet || 'Main courante'));
   app.append(el('p', 'sous', (inv.nom || '') + (inv.profil ? ' · ' + inv.profil : '')));
+  const bandeau = el('div', 'csg cache');
+  app.append(bandeau);
   const etat = el('div');
   const liste = el('div');
   const avecProcedures = !!(inv.arbre && inv.besoinsPsh);
@@ -508,8 +515,8 @@ details.conseils{background:#fff;border:1px solid #e3e5e8;border-radius:10px;pad
     const m = lireMem();
     liste.textContent = '';
     const tous = m.attente.map((x) => Object.assign({ enAttente: true }, x)).concat(m.envoyes).sort((a, b) => b.cree.localeCompare(a.cree));
-    if (!tous.length) liste.append(el('p', 'sous', 'Rien d\'envoyé depuis ce téléphone.'));
-    for (const x of tous.slice(0, 50)) {
+    if (!tous.some((y) => y.type !== 'vu')) liste.append(el('p', 'sous', 'Rien d\'envoyé depuis ce téléphone.'));
+    for (const x of tous.filter((y) => y.type !== 'vu').slice(0, 50)) {
       const r = x.enAttente ? resume(x) : x;
       const d = el('div', 'msg'); d.style.setProperty('--c', couleur(r.severite));
       d.append(el('span', 'h', x.quand.slice(11, 16).replace(':', ' h ')), el('span', 't', r.texte), el('div', 's', x.enAttente ? '⏳ en attente de réseau' : '✓ reçu par le serveur'));
@@ -531,14 +538,70 @@ details.conseils{background:#fff;border:1px solid #e3e5e8;border-radius:10px;pad
         if (!r.ok) throw new Error('Erreur ' + r.status);
         const n = lireMem();
         n.attente = n.attente.filter((y) => y.id !== x.id);
-        n.envoyes = [Object.assign({ id: x.id, quand: x.quand, cree: x.cree, type: x.type || 'mc' }, resume(x))].concat(n.envoyes).slice(0, 50);
+        if (x.type !== 'vu') {
+          n.envoyes = [Object.assign({ id: x.id, quand: x.quand, cree: x.cree, type: x.type || 'mc' }, resume(x))].concat(n.envoyes).slice(0, 50);
+          etat.className = 'etat ok'; etat.textContent = '✓ Envoyé à la régie.';
+        }
         ecrireMem(n);
-        etat.className = 'etat ok'; etat.textContent = '✓ Envoyé à la régie.';
       }
     } catch (e) {
       etat.className = 'etat att'; etat.textContent = 'Pas de réseau pour l\'instant : nouvel essai automatique.';
     } finally { enCours = false; afficher(); }
   }
+  // --- Consignes de la régie : bandeau bleu jusqu'à « Vu » (accusé envoyé à la régie), historique dans l'onglet Main courante ---
+  const memoireCsg = 'rg-mc-csg-' + id, memoireVues = 'rg-mc-vues-' + id;
+  const lireVues = () => { try { return JSON.parse(localStorage.getItem(memoireVues)) || []; } catch (e) { return []; } };
+  let consignes = [];
+  const connues = new Set();
+  const histo = el('details', 'histo cache');
+  pages.mc.prepend(histo);
+  async function dechiffrerConsignes(l) {
+    const out = [];
+    for (const nom in l || {}) { try { const c = await dechiffrer(l[nom]); if (c && typeof c.id === 'string' && typeof c.texte === 'string') out.push(c); } catch (e) {} }
+    return out.sort((a, b) => b.quand.localeCompare(a.quand));
+  }
+  function dessinerConsignes() {
+    const vues = new Set(lireVues());
+    const nonVues = consignes.filter((c) => !vues.has(c.id));
+    bandeau.textContent = '';
+    bandeau.classList.toggle('cache', !nonVues.length);
+    for (const c of nonVues.slice(0, 3)) { const d = el('div', 'l'); d.append(el('b', '', '📣 Consigne de la régie · ' + hm(c.quand) + (c.de ? ' · ' + c.de : '')), document.createTextNode(c.texte)); bandeau.append(d); }
+    if (nonVues.length > 3) bandeau.append(el('div', '', '+ ' + (nonVues.length - 3) + ' autre(s) consigne(s)'));
+    if (nonVues.length) bandeau.append(bouton('', 'Vu ✓', () => {
+      const ids = nonVues.map((c) => c.id);
+      try { localStorage.setItem(memoireVues, JSON.stringify(ids.concat(lireVues()).slice(0, 300))); } catch (e) {}
+      if (ouverte) ajouterEnvoi({ type: 'vu', ids });
+      dessinerConsignes();
+    }));
+    histo.textContent = '';
+    histo.classList.toggle('cache', !consignes.length);
+    histo.append(el('summary', '', '📣 Consignes de la régie (' + consignes.length + ')'));
+    for (const c of consignes) { const d = el('div', 'c'); d.append(el('b', '', nomJour(c.quand.slice(0, 10)) + ' · ' + hm(c.quand) + (vues.has(c.id) ? ' · ✓ vu' : '')), document.createTextNode(c.texte)); histo.append(d); }
+  }
+  async function lireConsignes() {
+    let l = null;
+    try {
+      const r = await fetch(base + '&op=consignes', { cache: 'no-store' });
+      if (!r.ok) throw new Error('Erreur ' + r.status);
+      l = (await r.json()).consignes || {};
+      try { localStorage.setItem(memoireCsg, JSON.stringify(l)); } catch (e) {}
+    } catch (e) {
+      if (consignes.length) return;
+      try { l = JSON.parse(localStorage.getItem(memoireCsg)); } catch (e2) {}
+    }
+    if (!l) return;
+    consignes = await dechiffrerConsignes(l);
+    const vues = new Set(lireVues());
+    const neuves = consignes.filter((c) => !connues.has(c.id) && !vues.has(c.id));
+    const premiere = !connues.size;
+    for (const c of consignes) connues.add(c.id);
+    dessinerConsignes();
+    if (neuves.length && !premiere) { try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch (e) {} window.scrollTo(0, 0); }
+  }
+  lireConsignes();
+  setInterval(() => { if (!document.hidden) lireConsignes(); }, 30000);
+  window.addEventListener('online', lireConsignes);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) lireConsignes(); });
   if (visibles.length > 1) { let o = 'mc'; try { o = localStorage.getItem(memoireOnglet) || 'mc'; } catch (e) {} montrer(visibles.some(([p]) => p === o) ? o : 'mc'); }
   afficher(); vider();
   setInterval(vider, 15000);
@@ -691,6 +754,12 @@ if (isset($_GET['m'])) {
   $meta = lireJson("$dm/meta.json", []);
   $ouverte = ($meta['expire'] ?? 0) >= time();
   if ($op === 'lire') reponse(200, ['invitation' => file_get_contents("$dm/invitation.rg"), 'ouverte' => $ouverte]);
+  // Consignes de la régie (lecture seule, les 50 plus récentes)
+  if ($op === 'consignes') {
+    $l = [];
+    foreach (array_slice(glob("$dm/c-*.rg") ?: [], -50) as $c) $l[basename($c, '.rg')] = file_get_contents($c);
+    reponse(200, ['consignes' => $l, 'ouverte' => $ouverte]);
+  }
   if ($op === 'ecrire') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
     if (!$ouverte) reponse(410, ['erreur' => 'Ce lien est clos']);
@@ -802,7 +871,7 @@ if ($f === '' && in_array($op, ['dispos', 'dispo-creer', 'dispo-suppr'], true)) 
 }
 
 // Liens de saisie de la main courante de cette boîte : création, messages en attente, relevé, effacement
-if ($f === '' && in_array($op, ['mc', 'mc-creer', 'mc-releve', 'mc-effacer', 'mc-suppr'], true)) {
+if ($f === '' && in_array($op, ['mc', 'mc-creer', 'mc-releve', 'mc-effacer', 'mc-suppr', 'mc-consigne', 'mc-consignes', 'mc-consigne-suppr'], true)) {
   $qui = $proprio ? '' : $trouve;
   $miens = [];
   foreach (glob("$dir/mc/*", GLOB_ONLYDIR) ?: [] as $c) {
@@ -811,8 +880,34 @@ if ($f === '' && in_array($op, ['mc', 'mc-creer', 'mc-releve', 'mc-effacer', 'mc
   }
   if ($op === 'mc') {
     $l = [];
-    foreach ($miens as $h => $m) $l[$h] = count(glob("$dir/mc/$h/e-*.rg") ?: []);
-    reponse(200, ['liens' => $l]);
+    $c = [];
+    foreach ($miens as $h => $m) { $l[$h] = count(glob("$dir/mc/$h/e-*.rg") ?: []); $c[$h] = count(glob("$dir/mc/$h/c-*.rg") ?: []); }
+    reponse(200, ['liens' => $l, 'consignes' => $c]);
+  }
+  // Consigne envoyée à plusieurs liens (chiffrée avec la clé de chacun) : {envois: [{h, data}]}
+  if ($op === 'mc-consigne') {
+    if ($methode !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
+    if (!$proprio && in_array(etatSoutien($invite), ['absent', 'expire'], true))
+      reponse(402, ['erreur' => 'Consignes réservées aux personnes qui soutiennent RGtool (Paramètres → Soutenir RGtool)']);
+    $d = json_decode(file_get_contents('php://input', false, null, 0, 600 * (MAX_MC_CONSIGNE + 200)), true) ?: [];
+    $envois = is_array($d['envois'] ?? null) ? array_slice($d['envois'], 0, 500) : [];
+    $noms = [];
+    $refus = [];
+    foreach ($envois as $e) {
+      $h = (string)($e['h'] ?? '');
+      $data = (string)($e['data'] ?? '');
+      if (!preg_match('/^[a-f0-9]{64}$/', $h) || !isset($miens[$h])) { $refus[] = $h; continue; }
+      if (strlen($data) > MAX_MC_CONSIGNE || strncmp($data, 'rg1:', 4) !== 0) { $refus[] = $h; continue; }
+      if (($miens[$h]['expire'] ?? 0) < time()) { $refus[] = $h; continue; }
+      $dm = "$dir/mc/$h";
+      $nom = 'c-' . sprintf('%.6f', microtime(true)) . '-' . bin2hex(random_bytes(4));
+      $tmp = "$dm/$nom.tmp";
+      if (file_put_contents($tmp, $data, LOCK_EX) === false || !rename($tmp, "$dm/$nom.rg")) { @unlink($tmp); $refus[] = $h; continue; }
+      $toutes = glob("$dm/c-*.rg") ?: [];
+      foreach (array_slice($toutes, 0, max(0, count($toutes) - MAX_MC_CONSIGNES)) as $vieille) @unlink($vieille);
+      $noms[$h] = $nom;
+    }
+    reponse(200, ['noms' => $noms, 'refus' => $refus]);
   }
   if ($methode !== 'POST') reponse(405, ['erreur' => 'Méthode refusée']);
   $d = json_decode(file_get_contents('php://input', false, null, 0, MAX_MC_INVITATION + 65536), true) ?: [];
@@ -822,6 +917,16 @@ if ($f === '' && in_array($op, ['mc', 'mc-creer', 'mc-releve', 'mc-effacer', 'mc
   if (is_dir($dm) && !isset($miens[$h])) reponse(403, ['erreur' => 'Lien d\'une autre boîte']);
   if ($op === 'mc-suppr') {
     if (is_dir($dm)) supprimerDossier($dm);
+    reponse(200, ['ok' => true]);
+  }
+  if ($op === 'mc-consignes') {
+    $l = [];
+    foreach (glob("$dm/c-*.rg") ?: [] as $c) $l[basename($c, '.rg')] = file_get_contents($c);
+    reponse(200, ['consignes' => $l]);
+  }
+  if ($op === 'mc-consigne-suppr') {
+    foreach ((array)($d['noms'] ?? []) as $n)
+      if (is_string($n) && preg_match('/^c-[0-9.]+-[a-f0-9]{8}$/', $n)) @unlink("$dm/$n.rg");
     reponse(200, ['ok' => true]);
   }
   if ($op === 'mc-releve') {
