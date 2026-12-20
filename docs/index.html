@@ -90,6 +90,7 @@ section.bloc.clair { background: var(--carte); }
 .mobile .titre-section p { color: #c9cad0; }
 .telephones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 22px; max-width: 780px; margin: 0 auto; }
 .telephones figure { margin: 0; text-align: center; }
+.telephones figure:last-child:nth-child(3n+1) { grid-column: 2; }
 .telephones img { border-radius: 28px; border: 7px solid #000; box-shadow: 0 16px 40px rgba(0,0,0,.45); cursor: zoom-in; }
 .telephones figcaption { margin-top: 14px; font-size: 14.5px; }
 .telephones figcaption b { color: #fff; display: block; }
@@ -176,6 +177,7 @@ footer a { color: #d6d6d9; }
   .fonction, .fonction.inverse { grid-template-columns: 1fr; gap: 26px; }
   .fonction.inverse .texte { order: 0; }
   .telephones { grid-template-columns: 1fr 1fr; }
+  .telephones figure:last-child:nth-child(3n+1) { grid-column: auto; }
   .hero .vitrine img.tel { width: 28%; bottom: -30px; }
 }
 @media (max-width: 560px) {
@@ -333,6 +335,7 @@ footer a { color: #d6d6d9; }
         <ul>
           <li>Mode plein écran pour la régie</li>
           <li>Main courante imprimable : incidents, à suivre, urgences</li>
+          <li>Main courante ouverte à la sécurité et aux bénévoles, par un simple lien</li>
           <li>Pointage des heures réelles, comparé au prévu</li>
         </ul>
       </div>
@@ -340,6 +343,22 @@ footer a { color: #d6d6d9; }
     </div>
 
     <div class="fonction inverse">
+      <div class="texte">
+        <h3>La sécurité, les bénévoles et les équipes reliés à la régie</h3>
+        <p>Un lien personnel par SMS, e-mail ou WhatsApp, sans rien installer : chacun écrit dans la main courante depuis son téléphone, et la régie lui répond par des consignes.</p>
+        <ul>
+          <li>Messages horodatés avec le nom et le métier, qui attendent sur le téléphone sans réseau</li>
+          <li>Consignes de la régie en bandeau bleu, depuis RGtool ou l'app : vous voyez qui les a lues, et à quelle heure</li>
+          <li>Planning des journées à venir pour les équipes technique et artistique, avec leurs horaires en évidence</li>
+          <li>Accueil des personnes en situation de handicap : besoins à prendre en charge, aide à l'évacuation</li>
+          <li>Violences sexistes et sexuelles : une procédure pas à pas pour réagir, une alerte discrète, un signalement confidentiel</li>
+          <li>Les urgences sonnent sur le téléphone de la régie ; tout est chiffré de bout en bout</li>
+        </ul>
+      </div>
+      <figure class="capture" data-zoom><img src="img/liens.jpg" alt="Liens de saisie et consignes dans RGtool, et la page reçue par un agent de sécurité" loading="lazy"></figure>
+    </div>
+
+    <div class="fonction">
       <div class="texte">
         <h3>Les heures de toute l'équipe, contrôlées</h3>
         <p>Semaine ou mois, prévu ou réel : chaque cellule montre l'amplitude, le repos, les pauses manquantes. Ce qui dépasse s'affiche en orange ou en rouge.</p>
@@ -351,7 +370,7 @@ footer a { color: #d6d6d9; }
       <figure class="capture" data-zoom><img src="img/heures.jpg" alt="Heures de l'équipe" loading="lazy"></figure>
     </div>
 
-    <div class="fonction">
+    <div class="fonction inverse">
       <div class="texte">
         <h3>Et votre bureau d'intermittent·e</h3>
         <p>Prospection et booking, notes de frais, échéances administratives… et le suivi de vos propres heures : les 507 h, ce qui manque avant la date anniversaire, les AEM à réclamer, vos revenus du mois.</p>
@@ -363,7 +382,7 @@ footer a { color: #d6d6d9; }
       <figure class="capture" data-zoom><img src="img/intermittence.jpg" alt="Suivi de l'intermittence" loading="lazy"></figure>
     </div>
 
-    <div class="fonction inverse">
+    <div class="fonction">
       <div class="texte">
         <span class="nouveau">Nouveau</span>
         <h3>Le matériel, de la fiche technique au retour chez le loueur</h3>
@@ -380,7 +399,7 @@ footer a { color: #d6d6d9; }
       <figure class="capture" data-zoom><img src="img/materiel.jpg" alt="Matériel d'un projet : besoins, ce qui est sur place, ce qui manque" loading="lazy"></figure>
     </div>
 
-    <div class="fonction">
+    <div class="fonction inverse">
       <div class="texte">
         <h3>Des outils pour la sécurité du public</h3>
         <p>Des calculs d'aide à la préparation, d'après la réglementation ERP, avec la jauge de vos lieux déjà renseignée.</p>
@@ -394,7 +413,7 @@ footer a { color: #d6d6d9; }
       </div>
       <figure class="capture" data-zoom><img src="img/outils.jpg" alt="Outil de calcul des dégagements" loading="lazy"></figure>
     </div>
-    <div class="fonction inverse">
+    <div class="fonction">
       <div class="texte">
         <h3>Votre matériel prêté ou loué, étiqueté et scanné</h3>
         <p>Vous prêtez ou louez votre propre matériel ? Chaque pièce reçoit une étiquette QR. À la sortie et au retour, on scanne : RGtool sait ce qui est dehors, chez qui, et dans quel état ça revient.</p>
@@ -407,7 +426,7 @@ footer a { color: #d6d6d9; }
       </div>
       <figure class="capture" data-zoom><img src="img/parc.jpg" alt="Retour d'un prêt de matériel : articles scannés, un abîmé" loading="lazy"></figure>
     </div>
-    <div class="fonction">
+    <div class="fonction inverse">
       <div class="texte">
         <h3>Les démarches administratives, sans en oublier</h3>
         <p>Choisissez le type de manifestation et les lieux : RGtool ajoute à la to-do du projet les demandes à faire, avec leur échéance comptée avant la date.</p>
@@ -450,6 +469,7 @@ footer a { color: #d6d6d9; }
       <figure><img src="img/m-jourj.jpg" alt="Choix de la journée et pages du Jour J" loading="lazy" data-zoom-img><figcaption><b>Jour J</b>Les journées du mois à venir, choisissez la vôtre</figcaption></figure>
       <figure><img src="img/m-maintenant.jpg" alt="En ce moment et déroulé" loading="lazy" data-zoom-img><figcaption><b>Maintenant</b>Ce qui se passe, ce qui vient</figcaption></figure>
       <figure><img src="img/m-main.jpg" alt="Main courante" loading="lazy" data-zoom-img><figcaption><b>Main courante</b>Une note en deux touches, avec photo</figcaption></figure>
+      <figure><img src="img/m-consignes.jpg" alt="Consignes envoyées depuis le téléphone, avec qui les a vues" loading="lazy" data-zoom-img><figcaption><b>Consignes</b>Un message à la sécurité ou aux bénévoles, et qui l'a lu</figcaption></figure>
       <figure><img src="img/m-heures.jpg" alt="Pointage des heures" loading="lazy" data-zoom-img><figcaption><b>Heures</b>Arrivées et départs de l'équipe</figcaption></figure>
       <figure><img src="img/m-materiel.jpg" alt="Pointage du matériel" loading="lazy" data-zoom-img><figcaption><b>Matériel</b>Bon, manquant ou abîmé, à chaque étape</figcaption></figure>
       <figure><img src="img/m-prets.jpg" alt="Retour d'un prêt scanné au téléphone" loading="lazy" data-zoom-img><figcaption><b>Prêts</b>Scannez les étiquettes à la sortie et au retour</figcaption></figure>
@@ -468,7 +488,7 @@ footer a { color: #d6d6d9; }
       <p>RGtool travaille d'abord sur votre ordinateur, sans internet. Dès qu'il faut échanger avec un téléphone ou avec d'autres personnes, il passe par un petit serveur d'échange chiffré — ou par AirDrop pour le téléphone.</p>
     </div>
     <div class="archi">
-      <svg viewBox="0 0 1000 500" role="img" aria-label="Schéma : RGtool sur l'ordinateur, l'app mobile sur le téléphone, reliés par le serveur RGtool (inclus avec la clé Soutien) ou par AirDrop ; le serveur sert aussi les intermittent·es et collègues invité·es.">
+      <svg viewBox="0 0 1000 500" role="img" aria-label="Schéma : RGtool sur l'ordinateur, l'app mobile sur le téléphone, reliés par le serveur RGtool (inclus avec la clé Soutien) ou par AirDrop ; le serveur sert aussi les intermittent·es, les collègues invité·es, la sécurité et les bénévoles.">
         <defs>
           <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b8452f"/></marker>
           <marker id="fg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b6f78"/></marker>
@@ -504,10 +524,11 @@ footer a { color: #d6d6d9; }
         <text x="305" y="104" class="ac" font-size="12.5">en ligne</text>
         <text x="650" y="104" class="ac" font-size="12.5">automatique</text>
         <!-- Autres personnes -->
-        <rect x="345" y="268" width="310" height="96" rx="14" fill="#fff" stroke="#e4e1dc" stroke-width="2"/>
+        <rect x="345" y="268" width="310" height="118" rx="14" fill="#fff" stroke="#e4e1dc" stroke-width="2"/>
         <text x="365" y="298" class="bt" font-size="16">👥 Les autres</text>
         <text x="365" y="322" class="dx">Intermittent·es : réponse aux dispos</text>
         <text x="365" y="344" class="dx">Collègues invité·es : RGtool, mises à jour</text>
+        <text x="365" y="366" class="dx">Sécurité, bénévoles : liens de saisie</text>
         <path d="M500 222 L500 266" stroke="#b8452f" stroke-width="2.5" marker-start="url(#fl)" marker-end="url(#fl)"/>
         <!-- Sans serveur -->
         <path d="M155 352 L155 440 L845 440 L845 352" fill="none" stroke="#6b6f78" stroke-width="2" stroke-dasharray="7 6" marker-start="url(#fg)" marker-end="url(#fg)"/>
@@ -525,6 +546,7 @@ footer a { color: #d6d6d9; }
         <tr><td>Échange ordinateur ↔ téléphone</td><td>AirDrop ou fichier, à la main</td><td class="avec"><b>Automatique, en ligne</b></td></tr>
         <tr><td>Serveur d'échange chiffré</td><td class="n">—*</td><td class="o avec">✓ inclus</td></tr>
         <tr><td>Demandes de disponibilité : réponse des intermittent·es par un lien</td><td class="n">—*</td><td class="o avec">✓</td></tr>
+        <tr><td>Liens de saisie : main courante, consignes et planning pour la sécurité, les bénévoles et les équipes</td><td class="n">—*</td><td class="o avec">✓</td></tr>
         <tr><td>Invitations de collègues, mises à jour en un clic</td><td class="n">—*</td><td class="o avec">✓</td></tr>
         <tr><td>Mention « Réalisé avec RGtool » sur les impressions</td><td>Oui</td><td class="avec">Retirée</td></tr>
         <tr><td>Rappel de soutien</td><td>Une fois par mois</td><td class="avec">Aucun</td></tr>
