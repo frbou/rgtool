@@ -158,6 +158,13 @@ export async function chargerCatalogue() {
 export const reference = (id) => catalogue.etat.doc.items.find((x) => x.id === id)
 export const nomRef = (id) => reference(id)?.nom || 'Référence supprimée'
 export const decisionVide = () => ({ source: 'trouver', loueurId: '', statut: 'a_traiter', prix: null, note: '' })
+// Référence déjà au catalogue ? même nom, ou même marque + modèle (casse, accents et espaces ignorés)
+const cleTexte = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '')
+export function doublonReference(items, x) {
+  const nom = cleTexte(x.nom)
+  const mm = x.marque && x.modele ? cleTexte(x.marque) + '|' + cleTexte(x.modele) : ''
+  return (items || []).find((y) => (nom && cleTexte(y.nom) === nom) || (mm && y.marque && y.modele && cleTexte(y.marque) + '|' + cleTexte(y.modele) === mm)) || null
+}
 export const nouvelleReference = (o = {}) => ({ ...r('', o.famille || FAMILLES[0], o.nom || ''), id: nouvelId('mat'), ...o })
 
 // Fichier matériel d'un projet

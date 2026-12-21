@@ -1,16 +1,23 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
-const { prochainCode, creerArticles, lireCode, trouverParCode, sortiesEnCours, etatPret, resumePret, scannerSortie, scannerRetour, annulerScan, pretDeLArticle, fusionnerScans } = await import('./parc.js')
+const { prochainCode, renumeroter, creerArticles, lireCode, trouverParCode, sortiesEnCours, etatPret, resumePret, scannerSortie, scannerRetour, annulerScan, pretDeLArticle, fusionnerScans } = await import('./parc.js')
 
 describe('articles et codes', () => {
   it('codes uniques, préfixe, pièces et lot', () => {
     const doc = { items: [{ id: 'x', code: 'M0002' }], prefixe: 'm-1', suivant: 1 }
     const a = creerArticles(doc, { refId: 'mat_par', nombre: 3 })
-    expect(a.map((x) => x.code)).toEqual(['M0001', 'M0003', 'M0004'])
+    expect(a.map((x) => x.code)).toEqual(['M0003', 'M0004', 'M0005'])
     const l = creerArticles(doc, { refId: 'mat_xlr', lot: true, qte: 20, nombre: 5 })
     expect(l).toHaveLength(1)
-    expect(l[0]).toMatchObject({ code: 'M0005', lot: true, qte: 20 })
-    expect(prochainCode(doc).code).toBe('M0006')
+    expect(l[0]).toMatchObject({ code: 'M0006', lot: true, qte: 20 })
+    expect(prochainCode(doc).code).toBe('M0007')
+  })
+  it('parc vidé : repart à 0001 ; renumérotation', () => {
+    expect(prochainCode({ items: [], prefixe: 'M', suivant: 40 }).code).toBe('M0001')
+    const doc = { items: [{ code: 'M0013' }, { code: 'M0020' }, { code: 'M0014' }], prefixe: 'M', suivant: 21 }
+    expect(renumeroter(doc)).toBe(3)
+    expect(doc.items.map((x) => x.code)).toEqual(['M0001', 'M0003', 'M0002'])
+    expect(prochainCode(doc).code).toBe('M0004')
   })
   it('lecture du code (douchette, caméra, adresse)', () => {
     expect(lireCode(' m0012 ')).toBe('M0012')

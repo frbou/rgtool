@@ -175,3 +175,13 @@ describe('pointages du téléphone', () => {
     expect(d2.annules).toEqual({ 'prod:mat_vp|depart': '2026-12-13T08:30' })
   })
 })
+
+import { doublonReference } from './materiel.js'
+describe('ajout au catalogue', () => {
+  it('repère une référence déjà présente', () => {
+    const items = [{ id: 'a', nom: 'Découpe 614 SX', marque: 'Robert Juliat', modele: '614SX' }]
+    expect(doublonReference(items, { nom: 'découpe  614 sx' })?.id).toBe('a')
+    expect(doublonReference(items, { nom: 'Autre', marque: 'robert juliat', modele: '614 SX' })?.id).toBe('a')
+    expect(doublonReference(items, { nom: 'Découpe 613', marque: 'Robert Juliat', modele: '613SX' })).toBe(null)
+  })
+})

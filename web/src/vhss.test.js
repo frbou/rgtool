@@ -22,3 +22,12 @@ describe('procédure VHSS', () => {
     expect(c.arbre.noeuds.ecoute.etapes[0]).toContain('loge 3')
   })
 })
+
+import { reglagesAffiche, AFFICHE_DEFAUT } from './vhss.js'
+describe('affiche', () => {
+  it('valeurs par défaut, champs nettoyés', () => {
+    expect(reglagesAffiche()).toEqual(AFFICHE_DEFAUT)
+    const r = reglagesAffiche({ modele: 'x', couleur: 'red', titre: '  Ok  ', logo: 'javascript:1', etapes: false, format: 'A6' })
+    expect(r).toMatchObject({ modele: 'festival', couleur: '#6b2fa0', titre: 'Ok', logo: '', etapes: false, format: 'A6' })
+  })
+})

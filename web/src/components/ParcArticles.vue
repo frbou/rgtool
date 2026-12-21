@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { toast } from '../state.js'
 import { catalogue, reference, nomRef, FAMILLES } from '../materiel.js'
-import { parc, prets, creerArticles, normaliserPrefixe, sortiesEnCours, ETATS_ARTICLE } from '../parc.js'
+import { parc, prets, creerArticles, renumeroter, normaliserPrefixe, sortiesEnCours, ETATS_ARTICLE } from '../parc.js'
 
 // Mon parc : articles étiquetés (une pièce = un code ; un lot = un code et une quantité), état, emplacement,
 // où ils sont (dépôt ou prêt en cours). Sélection → étiquettes.
@@ -56,6 +56,20 @@ function toutCocher() {
 function basculer(a) {
   props.selection.has(a.id) ? props.selection.delete(a.id) : props.selection.add(a.id)
 }
+async function renumeroterParc() {
+  const n = doc.value.items.length
+  if (!n) return
+  if (!confirm(`Renuméroter les ${n} article(s) à partir de ${prefixe.value}0001 ?\n\nLes étiquettes déjà collées ne correspondront plus : réimprimez-les toutes. Les prêts sont conservés.`)) return
+  const avant = doc.value.items.map((a) => [a, a.code])
+  const k = renumeroter(doc.value)
+  try {
+    await parc.sauver()
+    toast(k ? `${k} code(s) changé(s) : réimprimez les étiquettes.` : 'Les codes se suivaient déjà.', 'ok')
+  } catch (e) {
+    for (const [a, c] of avant) a.code = c
+    toast(e.message, 'erreur')
+  }
+}
 async function supprimer(a) {
   const dansPret = prets.etat.doc.items.some((p) => (p.articles || []).some((x) => x.articleId === a.id))
   if (dansPret && !confirm(`${a.code} figure dans des prêts : le supprimer quand même ? (les prêts afficheront « article supprimé »)`)) return
@@ -84,7 +98,8 @@ async function supprimer(a) {
         <button class="btn primaire" @click="ajouter">Créer {{ nouveau.lot ? 'le lot' : nouveau.nombre > 1 ? nouveau.nombre + ' articles' : "l'article" }}</button>
       </div>
       <p class="small muted">Chaque pièce reçoit un code ({{ prefixe }}0001, {{ prefixe }}0002…) à coller en étiquette QR. Un lot a un seul code et une quantité.
-        Préfixe des codes : <input v-model.lazy="prefixe" class="prefixe" maxlength="4" title="1 à 4 lettres" /></p>
+        Préfixe des codes : <input v-model.lazy="prefixe" class="prefixe" maxlength="4" title="1 à 4 lettres" />
+        <button v-if="doc.items.length" type="button" class="btn discret mini" title="Codes à la suite à partir de 0001 (étiquettes à réimprimer)" @click="renumeroterParc">Renuméroter à partir de {{ prefixe }}0001</button></p>
       <p v-if="!catalogue.etat.doc.items.length" class="alerte small">Le catalogue est vide : Répertoire → Matériel.</p>
     </div>
 

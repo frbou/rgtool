@@ -139,7 +139,7 @@ const fmt = (iso) => (iso ? new Date(iso.length === 16 ? iso + ':00' : iso).toLo
       </section>
     </div>
 
-    <AffichePublique class="no-print-vhss" :projet="projet" :refuge="doc.etat.doc.reglages?.refuge || ''" />
+    <AffichePublique class="no-print" :projet="projet" :refuge="doc.etat.doc.reglages?.refuge || ''" />
 
     <section class="panneau">
       <div class="titre-liste no-print">
@@ -253,7 +253,6 @@ dd { margin: 0; }
 @media print {
   .print-only { display: block; }
   .avert, .colonnes, .titre-liste, .signalement:not(.imprime) { display: none !important; }
-  html:not(.impression-affiche) .no-print-vhss { display: none !important; }
   .signalement { border: 0; }
 }
 </style>

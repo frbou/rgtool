@@ -228,3 +228,48 @@ export function pshDepuisLien(m) {
   return { besoins: parmi(m.besoins, BESOINS_PSH), lieu: txt(m.lieu, 300), evacuation: m.evacuation === true || (m.besoins || []).includes('Aide à l’évacuation'), statut: 'a_traiter' }
 }
 export const textePsh = (p, texte) => `♿ Besoin PSH${p.besoins.length ? ' : ' + p.besoins.join(', ') : ''}${p.lieu ? ' — ' + p.lieu : ''}${texte ? '\n' + texte : ''}`
+
+// --- Affiche de la page publique (personnalisable) ---
+// Inspirée des dispositifs des festivals (Safer, « Demande Angela », safe places) : slogan court, tutoiement,
+// trois étapes, lieu sûr, code au bar, une ligne en anglais, numéros nationaux en bas.
+export const MODELES_AFFICHE = [
+  { id: 'festival', l: 'Festival (fond de couleur)' },
+  { id: 'sobre', l: 'Sobre (fond blanc)' },
+]
+export const FORMATS_AFFICHE = [
+  { id: 'A4', l: 'A4' },
+  { id: 'A3', l: 'A3' },
+  { id: 'A6', l: 'Étiquettes A6 (4 par feuille A4)' },
+]
+export const COULEURS_AFFICHE = ['#6b2fa0', '#c0392b', '#1f5fa8', '#1b1d21', '#0f7b6c', '#d35400']
+export const AFFICHE_DEFAUT = {
+  modele: 'festival',
+  format: 'A4',
+  couleur: '#6b2fa0',
+  titre: 'Ici, on ne laisse pas faire.',
+  accroche: 'Violences sexistes et sexuelles',
+  texte: 'Tu es victime ou témoin ? Tu ne te sens pas en sécurité ?',
+  etapes: true,
+  angela: false,
+  angelaTexte: 'Au bar, demande « Angela » : l\'équipe te met à l\'abri, sans question.',
+  anglais: true,
+  logo: '',
+}
+const COULEUR = /^#[0-9a-fA-F]{6}$/
+const court = (v, max, defaut) => (typeof v === 'string' ? v.trim().slice(0, max) : defaut)
+export function reglagesAffiche(a = {}) {
+  const d = AFFICHE_DEFAUT
+  return {
+    modele: MODELES_AFFICHE.some((m) => m.id === a.modele) ? a.modele : d.modele,
+    format: FORMATS_AFFICHE.some((m) => m.id === a.format) ? a.format : d.format,
+    couleur: COULEUR.test(a.couleur || '') ? a.couleur : d.couleur,
+    titre: court(a.titre, 80, d.titre),
+    accroche: court(a.accroche, 80, d.accroche),
+    texte: court(a.texte, 200, d.texte),
+    etapes: a.etapes !== false,
+    angela: a.angela === true,
+    angelaTexte: court(a.angelaTexte, 160, d.angelaTexte),
+    anglais: a.anglais !== false,
+    logo: typeof a.logo === 'string' && /^data:image\/(png|jpeg);base64,/.test(a.logo) && a.logo.length <= 400000 ? a.logo : '',
+  }
+}

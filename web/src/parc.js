@@ -49,14 +49,15 @@ const p2 = (n) => String(n).padStart(2, '0')
 export const maintenant = (x = new Date()) => `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}T${p2(x.getHours())}:${p2(x.getMinutes())}`
 
 // ------------------------------------------------------------------ articles et codes
-// Code : préfixe (lettres) + numéro sur 4 chiffres, unique et jamais réutilisé (M0001, M0002…)
+// Code : préfixe (lettres) + numéro sur 4 chiffres, unique (M0001, M0002…). Le suivant = plus grand numéro
+// existant + 1 : un parc vidé repart à 0001 ; un trou laissé par une suppression n'est pas réutilisé.
 export function normaliserPrefixe(p) {
   return String(p || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) || 'M'
 }
 export function prochainCode(doc) {
   const pre = normaliserPrefixe(doc.prefixe)
   const pris = new Set((doc.items || []).map((a) => a.code))
-  let n = Math.max(1, doc.suivant || 1)
+  let n = 1 + Math.max(0, ...[...pris].filter((c) => typeof c === 'string' && c.startsWith(pre) && /^\d+$/.test(c.slice(pre.length))).map((c) => Number(c.slice(pre.length))))
   while (pris.has(pre + String(n).padStart(4, '0'))) n++
   return { code: pre + String(n).padStart(4, '0'), suivant: n + 1 }
 }
@@ -72,6 +73,20 @@ export function creerArticles(doc, { refId, nom = '', nombre = 1, lot = false, q
     out.push(a)
   }
   return out
+}
+// Renumérote tout le parc à partir de 0001, dans l'ordre actuel des codes → nombre de codes changés
+// (les prêts tiennent par l'identifiant de l'article : rien à reprendre ; les étiquettes, si)
+export function renumeroter(doc) {
+  const pre = normaliserPrefixe(doc.prefixe)
+  const items = [...(doc.items || [])].sort((a, b) => String(a.code).localeCompare(String(b.code), 'fr', { numeric: true }))
+  let n = 0
+  items.forEach((a, i) => {
+    const c = pre + String(i + 1).padStart(4, '0')
+    if (a.code !== c) n++
+    a.code = c
+  })
+  doc.suivant = items.length + 1
+  return n
 }
 // Texte lu (douchette, caméra) → code : majuscules, sans espaces ; accepte une adresse qui finit par le code
 export function lireCode(texte) {

@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { lieux, structures, tousSpectacles } from '../annuaire.js'
-import { catalogue, chargerCatalogue, reference, FAMILLES, UNITES, nouvelleReference, trierParFamille, besoins, rapprocher, puissance } from '../materiel.js'
+import { toast } from '../state.js'
+import { catalogue, chargerCatalogue, reference, FAMILLES, UNITES, nouvelleReference, doublonReference, trierParFamille, besoins, rapprocher, puissance } from '../materiel.js'
 import RapprochementMateriel from '../components/RapprochementMateriel.vue'
 import ImportCatalogue from '../components/ImportCatalogue.vue'
 
@@ -30,11 +31,26 @@ const sauver = () => {
   clearTimeout(minuterie)
   minuterie = setTimeout(() => catalogue.sauver(), 400)
 }
+// Saisie à la main d'une nouvelle référence
+const vide = () => ({ famille: famille.value || FAMILLES[0], nom: '', marque: '', modele: '', unite: UNITES[0], poids: null, watts: null, cmu: null, groupe: '' })
+const saisie = ref(null)
+const doublon = computed(() => (saisie.value ? doublonReference(catalogue.etat.doc.items, { ...saisie.value, nom: saisie.value.nom.trim() }) : null))
+const nouvelle = ref('')
+function ouvrirSaisie() {
+  saisie.value = { ...vide(), nom: recherche.value.trim() }
+}
 async function ajouter() {
-  const x = nouvelleReference({ famille: famille.value || FAMILLES[0], nom: recherche.value.trim() || 'Nouvelle référence' })
+  const s = saisie.value
+  if (!s?.nom.trim()) return
+  const nombre = (v) => (v === null || v === '' || isNaN(Number(v)) ? null : Math.max(0, Number(v)))
+  const x = nouvelleReference({ famille: s.famille, nom: s.nom.trim().slice(0, 200), marque: s.marque.trim().slice(0, 100), modele: s.modele.trim().slice(0, 100), unite: s.unite, poids: nombre(s.poids), watts: nombre(s.watts), cmu: nombre(s.cmu), groupe: s.groupe.trim().slice(0, 60) })
   catalogue.etat.doc.items.push(x)
-  recherche.value = ''
   await catalogue.sauver()
+  toast(`« ${x.nom} » ajouté au catalogue (${x.famille}).`, 'ok')
+  nouvelle.value = x.id
+  setTimeout(() => (nouvelle.value = ''), 4000)
+  saisie.value = { ...vide(), famille: s.famille } // prêt pour la suivante, même famille
+  recherche.value = ''
 }
 // Où une référence est utilisée (lieux, spectacles)
 const usages = (id) =>
@@ -79,17 +95,36 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
   <section v-if="actif === 'catalogue'" class="panneau">
     <div class="filtres">
       <select v-model="famille" aria-label="Famille"><option value="">Toutes les familles</option><option v-for="f in FAMILLES" :key="f">{{ f }}</option></select>
-      <input v-model="recherche" type="search" placeholder="Rechercher ou nommer une nouvelle référence" aria-label="Rechercher" @keydown.enter="ajouter" />
-      <button class="btn primaire" @click="ajouter">＋ Référence</button>
+      <input v-model="recherche" type="search" placeholder="Rechercher dans le catalogue" aria-label="Rechercher" />
+      <button class="btn primaire" @click="saisie ? (saisie = null) : ouvrirSaisie()">＋ Ajouter une référence</button>
       <button class="btn" @click="importer = true">Importer…</button>
     </div>
+    <form v-if="saisie" class="saisie-ref" @submit.prevent="ajouter">
+      <h4>Nouvelle référence</h4>
+      <div class="champs">
+        <label>Famille <select v-model="saisie.famille"><option v-for="f in FAMILLES" :key="f">{{ f }}</option></select></label>
+        <label class="large">Nom * <input v-model="saisie.nom" required maxlength="200" placeholder="Ex. : Découpe 614 SX" /></label>
+        <label>Marque <input v-model="saisie.marque" maxlength="100" placeholder="Robert Juliat" /></label>
+        <label>Modèle <input v-model="saisie.modele" maxlength="100" placeholder="614SX" /></label>
+        <label>Unité <select v-model="saisie.unite"><option v-for="u in UNITES" :key="u">{{ u }}</option></select></label>
+        <label>Poids (kg) <input v-model.number="saisie.poids" type="number" min="0" step="0.1" class="num" /></label>
+        <label>Puissance (W) <input v-model.number="saisie.watts" type="number" min="0" class="num" /></label>
+        <label>CMU (kg) <input v-model.number="saisie.cmu" type="number" min="0" class="num" /></label>
+        <label>Groupe <input v-model="saisie.groupe" list="groupes-materiel" maxlength="60" placeholder="ex. découpe" title="Références équivalentes : même groupe" /></label>
+      </div>
+      <p v-if="doublon" class="avert small">⚠ Déjà au catalogue : « {{ doublon.nom }} »{{ doublon.marque ? ' — ' + doublon.marque + ' ' + (doublon.modele || '') : '' }} ({{ doublon.famille }}). Vous pouvez l'ajouter quand même.</p>
+      <div class="boutons">
+        <button type="button" class="btn" @click="saisie = null">Fermer</button>
+        <button class="btn primaire" :disabled="!saisie.nom.trim()">Ajouter au catalogue</button>
+      </div>
+    </form>
     <p class="small muted">Les références d'un même <b>groupe</b> sont des équivalents possibles : au rapprochement, RG propose une découpe 613 du lieu pour un besoin de découpe 614, sans la compter ; l'équivalence s'accepte dans l'onglet Matériel du projet, après accord entre régisseur·euses. Modifications enregistrées automatiquement.</p>
     <datalist id="groupes-materiel"><option v-for="g in groupes" :key="g" :value="g" /></datalist>
     <div class="defile">
       <table class="liste catalogue">
         <thead><tr><th>Famille</th><th>Nom</th><th>Marque</th><th>Modèle</th><th>Unité</th><th>Poids (kg)</th><th>W</th><th>CMU (kg)</th><th>Groupe</th><th></th></tr></thead>
         <tbody>
-          <tr v-for="x in liste" :key="x.id">
+          <tr v-for="x in liste" :key="x.id" :class="{ neuve: nouvelle === x.id }">
             <td><select v-model="x.famille" @change="sauver"><option v-for="f in FAMILLES" :key="f">{{ f }}</option></select></td>
             <td><input v-model="x.nom" class="nom" @input="sauver" /></td>
             <td><input v-model="x.marque" @input="sauver" /></td>
@@ -152,6 +187,16 @@ const watts = computed(() => puissance(bes.value.map((b) => ({ refId: b.refId, q
 .catalogue .num { width: 70px; }
 .catalogue .groupe { width: 110px; }
 .mini { font-size: 12px; padding: 3px 8px; }
+.saisie-ref { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.saisie-ref h4 { margin: 0 0 8px; font-size: 14px; }
+.saisie-ref .champs { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.saisie-ref label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.saisie-ref .large { flex: 1; min-width: 220px; }
+.saisie-ref select { width: auto; }
+.saisie-ref .num { width: 90px; }
+.saisie-ref .boutons { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.avert { background: #fff6e0; border: 1px solid #f0d58c; color: #6b4b00; border-radius: 8px; padding: 6px 10px; margin: 8px 0 0; }
+tr.neuve td { background: color-mix(in srgb, var(--accent) 18%, transparent); transition: background 1s; }
 .resume { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin: 8px 0 12px; font-size: 13.5px; font-weight: 600; }
 .etat.ok { color: #2e7d4f; }
 .etat.propose { color: #2e6f9e; }
