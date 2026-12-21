@@ -88,9 +88,10 @@ section.bloc.clair { background: var(--carte); }
 .mobile { background: var(--encre); color: #c9cad0; }
 .mobile .titre-section h2 { color: #fff; }
 .mobile .titre-section p { color: #c9cad0; }
-.telephones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 22px; max-width: 780px; margin: 0 auto; }
-.telephones figure { margin: 0; text-align: center; }
-.telephones figure:last-child:nth-child(3n+1) { grid-column: 2; }
+.telephones { display: grid; grid-template-columns: repeat(6, 1fr); gap: 28px 22px; max-width: 780px; margin: 0 auto; }
+.telephones figure { margin: 0; text-align: center; grid-column: span 2; }
+.telephones figure:last-child:nth-child(3n+1) { grid-column: 3 / span 2; }
+.telephones figure:nth-last-child(2):nth-child(3n+1) { grid-column: 2 / span 2; }
 .telephones img { border-radius: 28px; border: 7px solid #000; box-shadow: 0 16px 40px rgba(0,0,0,.45); cursor: zoom-in; }
 .telephones figcaption { margin-top: 14px; font-size: 14.5px; }
 .telephones figcaption b { color: #fff; display: block; }
@@ -177,7 +178,7 @@ footer a { color: #d6d6d9; }
   .fonction, .fonction.inverse { grid-template-columns: 1fr; gap: 26px; }
   .fonction.inverse .texte { order: 0; }
   .telephones { grid-template-columns: 1fr 1fr; }
-  .telephones figure:last-child:nth-child(3n+1) { grid-column: auto; }
+  .telephones figure, .telephones figure:last-child:nth-child(3n+1), .telephones figure:nth-last-child(2):nth-child(3n+1) { grid-column: auto; }
   .hero .vitrine img.tel { width: 28%; bottom: -30px; }
 }
 @media (max-width: 560px) {
@@ -334,6 +335,7 @@ footer a { color: #d6d6d9; }
         <p>Horloge, ce qui se passe maintenant, ce qui vient, qui est là avec son numéro, et la main courante pour tout noter, horodaté, par service.</p>
         <ul>
           <li>Mode plein écran pour la régie</li>
+          <li>Timers avec libellé : comptes à rebours, heure à attendre, chronomètres, qui sonnent à zéro</li>
           <li>Main courante imprimable : incidents, à suivre, urgences</li>
           <li>Main courante ouverte à la sécurité et aux bénévoles, par un simple lien</li>
           <li>Pointage des heures réelles, comparé au prévu</li>
@@ -485,6 +487,7 @@ footer a { color: #d6d6d9; }
     <div class="telephones">
       <figure><img src="img/m-jourj.jpg" alt="Choix de la journée et pages du Jour J" loading="lazy" data-zoom-img><figcaption><b>Jour J</b>Les journées du mois à venir, choisissez la vôtre</figcaption></figure>
       <figure><img src="img/m-maintenant.jpg" alt="En ce moment et déroulé" loading="lazy" data-zoom-img><figcaption><b>Maintenant</b>Ce qui se passe, ce qui vient</figcaption></figure>
+      <figure><img src="img/m-timers.jpg" alt="Timers sur le téléphone : entracte, ouverture des portes, durée du spectacle" loading="lazy" data-zoom-img><figcaption><b>Timers</b>Entracte, ouverture des portes, durée du spectacle : ça sonne à zéro</figcaption></figure>
       <figure><img src="img/m-main.jpg" alt="Main courante" loading="lazy" data-zoom-img><figcaption><b>Main courante</b>Une note en deux touches, avec photo</figcaption></figure>
       <figure><img src="img/m-consignes.jpg" alt="Consignes envoyées depuis le téléphone, avec qui les a vues" loading="lazy" data-zoom-img><figcaption><b>Consignes</b>Un message à la sécurité ou aux bénévoles, et qui l'a lu</figcaption></figure>
       <figure><img src="img/m-heures.jpg" alt="Pointage des heures" loading="lazy" data-zoom-img><figcaption><b>Heures</b>Arrivées et départs de l'équipe</figcaption></figure>
