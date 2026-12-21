@@ -12,6 +12,7 @@ import { api } from '../api.js'
 import { vcf, telecharger, nomFichier } from '../exports.js'
 import { avertissementContacts } from '../contactsmac.js'
 import JournalProjet from '../components/JournalProjet.vue'
+import TimersJourJ from '../components/TimersJourJ.vue'
 import { SUIVIE, toucheJour, derouleJour, presentsJour, lieuxJour, productionJour, referentsJour, titreDuJour, construireJournee as construireFichierJournee } from '../journeeTelephone.js'
 
 // Mode jour J : la journée en cours en grand (heure, en cours, prochain,
@@ -232,6 +233,8 @@ function pleinEcran() {
       </div>
       <div v-if="estAujourdhui" class="horloge">{{ heure }}</div>
     </div>
+
+    <TimersJourJ />
 
     <div v-if="charge && !deroule.length" class="panneau vide">
       <p>Rien au planning ce jour-là.</p>

@@ -3,7 +3,7 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.16.0'
+const VERSION_APP = '1.17.4'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
@@ -51,6 +51,7 @@ const telLien = (t) => 'tel:' + String(t || '').replace(/[^\d+]/g, '')
 const nouvelId = (pre = 'jrn') => pre + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
 
 let minuterieToast = null
+// toast() est une fonction globale du script : déjà visible comme window.toast pour les modules (timers-vue.js)
 function toast(t) {
   const n = $('#toast')
   n.textContent = t
@@ -524,12 +525,15 @@ function planifierEnvoi() {
 }
 
 // ---------- Affichage ----------
-const VUES = ['vide', 'jourj', 'maintenant', 'main', 'consignes', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils']
+const VUES = ['vide', 'jourj', 'maintenant', 'main', 'consignes', 'heures', 'materiel', 'contacts', 'dispos', 'prets', 'projets', 'outils', 'timers']
 const VUES_JOURNEE = ['maintenant', 'main', 'consignes', 'heures', 'materiel', 'contacts']
 let vue = 'jourj'
+let vueAvantTimers = 'jourj'
 function changerVue(v) {
   const rien = !etat.donnees && !(etat.dispos || etat.options.length || etat.disposOuvert)
-  if (rien && !['outils', 'projets'].includes(v)) v = 'vide'
+  if (rien && !['outils', 'projets', 'timers'].includes(v)) v = 'vide'
+  if (v === 'timers' && vue !== 'timers') vueAvantTimers = vue
+  if (vue === 'timers' && v !== 'timers') window.quitterTimers?.()
   if (!rien && v === 'vide') v = aDesJournees() ? 'jourj' : 'dispos'
   if (!etat.donnees && VUES_JOURNEE.includes(v)) v = aDesJournees() ? 'jourj' : 'dispos'
   if (v === 'jourj' && !aDesJournees()) v = 'dispos'
@@ -543,6 +547,7 @@ function changerVue(v) {
   if (v === 'jourj') afficherJourJ()
   for (const id of VUES) $('#vue-' + id).hidden = id !== v
   if (v === 'outils') window.afficherOutils?.()
+  if (v === 'timers') window.afficherTimers?.()
   majTitre()
   window.scrollTo(0, 0)
 }
@@ -556,6 +561,9 @@ function majTitre() {
   } else if (vue === 'projets') {
     $('#projet-nom').textContent = 'Projets'
     $('#jour-nom').textContent = 'Projets · to-do · notes'
+  } else if (vue === 'timers') {
+    $('#projet-nom').textContent = 'Timers'
+    $('#jour-nom').textContent = d ? `${d.projet.nom} · ${d.titreJour}` : 'Horloge · chronos · comptes à rebours'
   } else if (vue === 'outils') {
     $('#projet-nom').textContent = 'Outils'
     $('#jour-nom').textContent = 'Sûreté · SSIAP · DPS · dégagements · structures'
@@ -1817,6 +1825,7 @@ const JOUR_J = [
   { id: 'materiel', ico: '📦', label: 'Matériel', sous: (d) => `${d.materiel.lignes.length} ligne(s)`, si: (d) => d.materiel?.lignes?.length },
   { id: 'contacts', ico: '☎︎', label: 'Contacts', sous: (d) => `${d.presents.length} présent(s)` },
 ]
+const TIMERS = { id: 'timers', ico: '⏲', label: 'Timers', sous: () => { const n = window.nbTimers?.() || 0; return n ? `${n} en cours` : 'Horloge, chronos, comptes à rebours' } }
 function afficherJourJ() {
   const d = etat.donnees
   const auj = aujourdhui()
@@ -1833,9 +1842,13 @@ function afficherJourJ() {
   $('#jj-aucune').hidden = !!liste.length
   const menu = $('#jj-menu')
   menu.replaceChildren()
-  if (d) menu.append(...JOUR_J.filter((x) => !x.si || x.si(d)).map((x) => el('button', { type: 'button', onclick: () => changerVue(x.id) }, el('span', { class: 'ico' }, x.ico), el('b', {}, x.label), el('span', { class: 'petit' }, x.sous(d)))))
+  const bouton = (x) => el('button', { type: 'button', onclick: () => changerVue(x.id) }, el('span', { class: 'ico' }, x.ico), el('b', {}, x.label), el('span', { class: 'petit' }, x.sous(d)))
+  if (d) menu.append(...JOUR_J.filter((x) => !x.si || x.si(d)).map(bouton))
+  menu.append(bouton(TIMERS))
 }
 document.querySelectorAll('[data-retour-jourj]').forEach((b) => b.addEventListener('click', () => changerVue('jourj')))
+document.querySelectorAll('[data-retour-timers]').forEach((b) => b.addEventListener('click', () => changerVue(vueAvantTimers)))
+window.ouvrirTimers = () => changerVue('timers')
 
 // ---------- Fermer la journée chargée ----------
 function fermerJournee() {

@@ -231,6 +231,16 @@
       <div id="bur-corps"></div>
     </section>
 
+    <!-- Timers : horloge, chronomètres, comptes à rebours (toujours disponibles) -->
+    <section id="vue-timers" class="vue" hidden>
+      <button type="button" class="retour-outils" data-retour-timers>‹ Retour</button>
+      <div class="horloge" id="tm-horloge">--:--:--</div>
+      <div id="tm-liste" class="liste"></div>
+      <p id="tm-vide" class="petit">Aucun timer : ajoutez un compte à rebours, une heure à attendre ou un chronomètre.</p>
+      <div id="tm-ajout"></div>
+      <p class="petit">Durée : « 15 » = 15 min, « 1:30 » = 1 min 30, « 1h30 », « 90s ». À zéro : son, vibration et passage en rouge, puis dépassement en négatif. L'écran reste allumé sur cette page ; app fermée ou en arrière-plan, pas de sonnerie : le timer reste juste au retour.</p>
+    </section>
+
     <!-- Outils de calcul (toujours disponibles) -->
     <section id="vue-outils" class="vue" hidden>
       <div class="entete-liste"><h2>Outils</h2></div>
@@ -343,5 +353,6 @@
 </div>
 <script src="app.js"></script>
 <script type="module" src="outils-vue.js"></script>
+<script type="module" src="timers-vue.js"></script>
 </body>
 </html>

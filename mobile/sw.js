@@ -1,6 +1,6 @@
 // Cache hors connexion de l'app (les données restent dans l'iPhone, jamais ici).
-const CACHE = 'rg-jourj-1.16.0'
-const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'jsQR.js', 'outils.js', 'outils-vue.js']
+const CACHE = 'rg-jourj-1.17.4'
+const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'jsQR.js', 'outils.js', 'outils-vue.js', 'timers.js', 'timers-vue.js']
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()))
 })

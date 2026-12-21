@@ -70,7 +70,8 @@ function afficher() {
   if (entete) entete.hidden = !!o
   if (!o) {
     resultats = () => {}
-    remplir($('#outils-choix'), el('div', { class: 'menu-outils' }, ...OUTILS.map((x) => el('button', { type: 'button', onclick: () => { ouvrirOutil(x.id) } }, el('span', { class: 'ico' }, x.ico), el('b', {}, x.label), el('span', { class: 'petit' }, x.sous)))))
+    remplir($('#outils-choix'), el('div', { class: 'menu-outils' }, ...OUTILS.map((x) => el('button', { type: 'button', onclick: () => { ouvrirOutil(x.id) } }, el('span', { class: 'ico' }, x.ico), el('b', {}, x.label), el('span', { class: 'petit' }, x.sous))),
+      el('button', { type: 'button', onclick: () => window.ouvrirTimers?.() }, el('span', { class: 'ico' }, '⏲'), el('b', {}, 'Timers'), el('span', { class: 'petit' }, 'Horloge, chronos, comptes à rebours'))))
     remplir(corps)
     return
   }
