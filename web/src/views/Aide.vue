@@ -17,6 +17,7 @@ const sections = [
   { id: 'outils', titre: 'Outils : sûreté, SSIAP, DPS, dégagements' },
   { id: 'materiel', titre: 'Matériel' },
   { id: 'parc', titre: 'Mon parc · prêts' },
+  { id: 'prestations', titre: 'Prestations' },
   { id: 'exports', titre: 'Exports' },
   { id: 'securite', titre: 'Sécurité et sauvegardes' },
   { id: 'maj', titre: 'Mettre à jour, dépanner' },
@@ -204,6 +205,15 @@ const sections = [
         <li>Loueurs : fiche de type « Loueur / prestataire » dans Compagnies et groupes.</li>
         <li><b>Locations</b> (volet de l'onglet Matériel) : écrans Livraison et Retour au loueur, une fiche par loueur (transport, dates, contact), bons à imprimer.</li>
         <li><b>Notre matériel</b> : véhicules et charge ; écrans Chargement (liste par véhicule et colis) et Retour au dépôt. Chaque ligne : ✓ Bon, Manquant ou Abîmé (nombre, remarque), ↺ pour annuler ; écarts envoyés dans la main courante. Aussi sur le téléphone (onglet 📦 Matériel de l'app, via Jour J → Préparer le téléphone).</li>
+      </ul>
+    </section>
+
+    <section id="prestations" class="panneau">
+      <h2>Prestations</h2>
+      <ul>
+        <li><b>Onglet Prestations du projet</b> (Préparation) : budget par poste (prévu, devis en attente, engagé, facturé, payé, reste ; HT ou TTC) et prestations de tous types (location, sécurité, traiteur, transport…).</li>
+        <li>Chaque prestation suit 4 étapes : <b>devis</b> (demande par e-mail, PDF joint, relance après 7 jours), <b>commande</b> (numéro BC-année-001, bon de commande imprimable, envoi par e-mail), <b>exécution</b> (réalisée, réserves), <b>facture</b> (PDF, écart avec la commande, validée, payée).</li>
+        <li>Les loueurs de l'onglet Matériel sont proposés : lignes et prix repris. Export Excel. <b>Bureau → Prestations</b> : à relancer, à valider, à payer, en retard, budgets de tous les projets.</li>
       </ul>
     </section>
 

@@ -14,6 +14,7 @@ import FraisBureau from '../components/FraisBureau.vue'
 import AdminBureau from '../components/AdminBureau.vue'
 import IntermittenceBureau from '../components/IntermittenceBureau.vue'
 import RevenusBureau from '../components/RevenusBureau.vue'
+import PrestationsBureau from '../components/PrestationsBureau.vue'
 import { intermittence, aemManquantes } from '../intermittence.js'
 
 // Bureau : tout ce qui n'appartient à aucun projet (gestion, prospection, booking,
@@ -26,6 +27,7 @@ const ONGLETS = [
   { id: 'prospection', label: 'Prospection & booking' },
   { id: 'taches', label: 'To-do' },
   { id: 'notes', label: 'Notes' },
+  { id: 'prestations', label: 'Prestations' },
   { id: 'frais', label: 'Notes de frais' },
   { id: 'admin', label: 'Administratif' },
   { id: 'intermittence', label: 'Intermittence' },
@@ -101,7 +103,7 @@ async function transferer() {
 <template>
   <div class="entete">
     <h1>Bureau</h1>
-    <p class="muted small">Votre gestion hors projets : prospection et booking, to-do, notes, frais, administratif, heures d'intermittent, revenus.</p>
+    <p class="muted small">Votre gestion hors projets : prospection et booking, to-do, notes, prestations, frais, administratif, heures d'intermittent, revenus.</p>
   </div>
 
   <nav class="onglets">
@@ -176,6 +178,8 @@ async function transferer() {
   </template>
 
   <NotesListe v-else-if="actif.id === 'notes'" :sources="[{ cle: 'general', nom: 'Bureau', couleur: '#7a8793' }]" cle-par-defaut="general" :ouvrir="route.query.note" />
+
+  <PrestationsBureau v-else-if="actif.id === 'prestations'" />
 
   <FraisBureau v-else-if="actif.id === 'frais'" />
 

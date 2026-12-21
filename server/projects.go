@@ -171,6 +171,9 @@ func (s *Store) DuplicateProject(srcID, nom string) (Doc, error) {
 		if name == "vhss" { // réglages de la procédure seulement, jamais les signalements
 			d["items"] = []any{}
 		}
+		if name == "prestations" { // budget et réglages seulement : devis, commandes et factures sont propres au projet
+			d["items"] = []any{}
+		}
 		if _, err := s.Write(d, "projets", dstID, name+".json"); err != nil {
 			return nil, err
 		}

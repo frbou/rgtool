@@ -172,6 +172,15 @@ func seedDemo(s *Store, auj time.Time) error {
 	}
 	structures = append(structures, M{"id": "str_loueur", "nom": "Scène & Lumière Location", "type": "Loueur / prestataire", "discipline": "Autre", "ville": "Vénissieux",
 		"siteWeb": "", "licence": "", "membres": L{}, "accueil": M{"loges": "", "catering": "", "besoins": ""}, "ficheTechnique": "", "notes": "Livraison possible la veille, retour le lendemain."})
+	// Prestataires de la démo (onglet Prestations)
+	for _, x := range []M{
+		{"id": "str_secu", "nom": "Vigilance Événements", "ville": "Lyon", "notes": "Agents de sécurité et SSIAP."},
+		{"id": "str_traiteur", "nom": "Les Toques du Rhône", "ville": "Villeurbanne", "notes": "Traiteur, repas des équipes."},
+	} {
+		x["type"], x["discipline"], x["siteWeb"], x["licence"], x["membres"], x["ficheTechnique"] = "Loueur / prestataire", "Autre", "", "", L{}, ""
+		x["accueil"] = M{"loges": "", "catering": "", "besoins": ""}
+		structures = append(structures, x)
+	}
 	if err := ecrire(Doc{"items": structures}, "structures.json"); err != nil {
 		return err
 	}
@@ -370,6 +379,36 @@ func seedDemo(s *Store, auj time.Time) error {
 			"prod:mat_hf-serre-tete": M{"depart": M{"qte": 3, "statut": "bon", "nb": 0, "le": jour(-1) + "T17:30", "note": ""}},
 		},
 	}, "projets", id, "materiel.json"); err != nil {
+		return err
+	}
+
+	// Prestations : budget par poste, sécurité commandée, traiteur en attente de devis
+	// (la location du loueur est proposée depuis l'onglet Matériel)
+	ligne := func(id, des string, qte, pu, taux float64) M {
+		return M{"id": id, "designation": des, "qte": qte, "pu": pu, "taux": taux}
+	}
+	numBC := "BC-" + jour(-20)[:4] + "-001"
+	if err := ecrire(Doc{"reglages": M{"budgetEn": "ht"},
+		"budget": L{
+			M{"id": "bud_lum", "poste": "Lumière", "prevu": 1500},
+			M{"id": "bud_secu", "poste": "Sécurité", "prevu": 2400},
+			M{"id": "bud_trait", "poste": "Restauration / traiteur", "prevu": 900},
+		},
+		"items": L{
+			M{"id": "pre_secu", "prestataireId": "str_secu", "poste": "Sécurité", "objet": "Agents de sécurité et SSIAP, deux soirs",
+				"du": jour(0), "au": jour(1), "note": "Contrôle des accès, rondes, évacuation ; présence SSIAP pendant l'accueil du public.", "annulee": false,
+				"devis": M{"demandeLe": jour(-30), "recuLe": jour(-25), "numero": "D-118", "ht": 1400, "taux": 20},
+				"commande": M{"numero": numBC, "date": jour(-20), "envoyeeLe": jour(-20), "conditions": "Arrivée des agents à 18 h ; paiement à 30 jours fin de mois.",
+					"lignes": L{ligne("lg_1", "Agent de sécurité (heures)", 32, 28, 20), ligne("lg_2", "SSIAP 1 (heures)", 12, 32, 20), ligne("lg_3", "Frais de dossier", 1, 80, 20)}},
+				"execution": M{"statut": "a_venir"}, "facture": M{}},
+			M{"id": "pre_trait", "prestataireId": "str_traiteur", "poste": "Restauration / traiteur", "objet": "Repas des équipes (midi et soir)",
+				"du": jour(0), "au": jour(1), "note": "Environ 25 couverts par repas, 3 végétariens.", "annulee": false,
+				"devis": M{"demandeLe": jour(-12)}, "commande": M{"lignes": L{M{"id": "lg_4", "designation": "Repas équipe", "qte": 100, "pu": nil, "taux": 10}}}, "execution": M{"statut": "a_venir"}, "facture": M{}},
+		},
+	}, "projets", id, "prestations.json"); err != nil {
+		return err
+	}
+	if err := ecrire(Doc{"bc": M{jour(-20)[:4]: 1}}, "compteurs.json"); err != nil {
 		return err
 	}
 

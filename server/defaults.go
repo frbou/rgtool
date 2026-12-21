@@ -94,6 +94,9 @@ var globalFiles = map[string]func() Doc{
 		return Doc{"items": []any{}, "prefixe": "M", "suivant": 1}
 	},
 	"prets": defaultCollection, // prêts et locations de mon parc (sorties, retours, caution)
+	"compteurs": func() Doc { // numéros des bons de commande par année (prestations)
+		return Doc{"bc": map[string]any{}}
+	},
 	"intermittence": func() Doc { // bureau : mes heures d'intermittent (contrats, formations…) et réglages
 		return Doc{"items": []any{}, "reglages": map[string]any{}}
 	},
@@ -111,6 +114,9 @@ var projectFiles = map[string]func() Doc{
 	"materiel":      func() Doc { return Doc{"items": []any{}, "decisions": map[string]any{}} }, // besoins en matériel, sources, locations
 	"logistique":    func() Doc { return Doc{"transports": []any{}, "hebergements": []any{}, "repas": []any{}} },
 	"vhss":          func() Doc { return Doc{"items": []any{}, "reglages": map[string]any{}} }, // signalements VHSS (confidentiels) et réglages de la procédure
+	"prestations": func() Doc { // prestataires : devis, commandes, exécution, factures, budget par poste
+		return Doc{"items": []any{}, "budget": []any{}, "reglages": map[string]any{"budgetEn": "ht"}}
+	},
 }
 
 // Une configuration neuve contient déjà le résultat de toutes les migrations.
