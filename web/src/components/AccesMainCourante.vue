@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { toast, isoLocal } from '../state.js'
 import { relais, relaisActif, urlLienMc } from '../relais.js'
-import { liensMc, profilsMc, lienOuvert, finParDefaut, texteInvitationMc, creerLienMc, changerFinMc, changerPlanningMc, retirerLienMc, releverMainCourante, planningParDefaut } from '../liensMainCourante.js'
+import { liensMc, profilsMc, lienOuvert, finParDefaut, texteInvitationMc, creerLienMc, changerFinMc, changerPlanningMc, retirerLienMc, releverMainCourante, planningParDefaut, estPersonne } from '../liensMainCourante.js'
 import { personnes, equipeDe, nomComplet } from '../annuaire.js'
 import { planningDe } from '../planning.js'
 import ConsignesLiens from './ConsignesLiens.vue'
@@ -27,7 +27,22 @@ const fiches = computed(() => {
 })
 const nomFiche = (pid) => fiches.value.find((f) => f.id === pid)?.nom || ''
 const sansAccent = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-const liens = computed(() => liensMc.etat.doc.items.filter((l) => l.projetId === props.projet.id).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')))
+// Liens des personnes et écrans du PCO (la page publique VHSS se gère dans l'onglet VHSS)
+const liens = computed(() => liensMc.etat.doc.items.filter((l) => l.projetId === props.projet.id && l.type !== 'public').sort((a, b) => (a.type ? 1 : 0) - (b.type ? 1 : 0) || a.nom.localeCompare(b.nom, 'fr')))
+const liensPersonnes = computed(() => liens.value.filter(estPersonne))
+const serveurSansEcran = computed(() => relais.versionServeur && relais.versionServeur < 15)
+async function creerEcran() {
+  enCours.value = true
+  try {
+    const n = liens.value.filter((l) => l.type === 'ecran').length
+    dernier.value = await creerLienMc({ projet: props.projet, nom: n ? `Écran PCO ${n + 1}` : 'Écran PCO', profil: 'Écran', fin: finParDefaut(props.projet), type: 'ecran' })
+    toast('Lien de l\'écran du PCO créé : ouvrez-le sur l\'ordinateur du PCO.', 'ok')
+  } catch (e) {
+    toast(e.message, 'erreur')
+  } finally {
+    enCours.value = false
+  }
+}
 const serveurAncien = computed(() => relais.versionServeur && relais.versionServeur < 12)
 const serveurSansPlanning = computed(() => relais.versionServeur && relais.versionServeur < 13)
 const profils = profilsMc()
@@ -127,6 +142,7 @@ const fmt = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).t
         </select>
         <label class="fin">jusqu'au <input v-model="saisie.fin" type="date" :min="isoLocal()" required /></label>
         <button class="btn primaire" :disabled="enCours || !saisie.nom.trim() || serveurAncien">Créer le lien</button>
+        <button type="button" class="btn" :disabled="enCours || serveurSansEcran" title="Main courante en lecture seule, en grand, pour l'ordinateur qui la projette au PCO" @click="creerEcran">🖥 Écran PCO</button>
         <div class="option-planning">
           <label class="case"><input v-model="saisie.planning" type="checkbox" /> 📅 voit le planning</label>
           <select v-if="saisie.planning" v-model="saisie.personneId" aria-label="Fiche du répertoire">
@@ -136,15 +152,16 @@ const fmt = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).t
         </div>
       </form>
       <p class="muted small">Un lien par personne : elle écrit dans la main courante sans la lire. Ses messages arrivent ici avec son nom et le profil choisi (corps de métier). Hors réseau, ils attendent sur son téléphone. Avec 📅, elle voit aussi le déroulé des journées à venir (événements « tous » et ceux de son public : technique, ou artistique pour les artistes) ; rattachée à sa fiche, ses convocations sont en évidence. Les noms des convoqués n'y figurent pas ; les notes des événements, si.</p>
+      <p v-if="serveurSansEcran && !serveurSansPlanning" class="avert small">L'écran du PCO a besoin de l'index.php version 15 (le vôtre : {{ relais.versionServeur }}) : téléchargez-le à nouveau dans Paramètres → Synchronisation en ligne et redéposez-le.</p>
       <p v-if="serveurSansPlanning" class="avert small">Le planning a besoin de l'index.php version 13 (le vôtre : {{ relais.versionServeur }}) : téléchargez-le à nouveau dans Paramètres → Synchronisation en ligne et redéposez-le.</p>
 
       <table v-if="liens.length" class="liste">
         <tbody>
           <tr v-for="l in liens" :key="l.id" :class="{ clos: !lienOuvert(l), neuf: dernier?.id === l.id }">
             <td>
-              <b>{{ l.nom }}</b><div class="muted small">{{ l.profil }}</div>
-              <label class="case small"><input type="checkbox" :checked="!!l.planning" :disabled="!lienOuvert(l)" @change="changerPlanning(l, { planning: $event.target.checked })" /> 📅 planning</label>
-              <select v-if="l.planning" class="fiche" :value="l.personneId || ''" :disabled="!lienOuvert(l)" aria-label="Fiche du répertoire" @change="changerPlanning(l, { personneId: $event.target.value })">
+              <b>{{ l.nom }}</b><div class="muted small">{{ l.type === 'ecran' ? '🖥 main courante en lecture seule' : l.profil }}</div>
+              <label v-if="!l.type" class="case small"><input type="checkbox" :checked="!!l.planning" :disabled="!lienOuvert(l)" @change="changerPlanning(l, { planning: $event.target.checked })" /> 📅 planning</label>
+              <select v-if="l.planning && !l.type" class="fiche" :value="l.personneId || ''" :disabled="!lienOuvert(l)" aria-label="Fiche du répertoire" @change="changerPlanning(l, { personneId: $event.target.value })">
                 <option value="">sans fiche</option>
                 <option v-if="l.personneId && !nomFiche(l.personneId)" :value="l.personneId">fiche rattachée</option>
                 <option v-for="f in fiches" :key="f.id" :value="f.id">{{ f.nom }}</option>
@@ -154,8 +171,10 @@ const fmt = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).t
               <template v-if="lienOuvert(l)">jusqu'au</template><template v-else>clos depuis le</template>
               <input type="date" :value="l.fin" class="date" aria-label="Fin" @change="prolonger(l, $event.target.value)" />
             </td>
-            <td class="small muted">{{ l.recus ? `${l.recus} message(s)` : 'aucun message' }}<div v-if="l.dernier">dernier le {{ fmt(l.dernier) }}</div></td>
+            <td v-if="l.type === 'ecran'" class="small muted">mis à jour à chaque relevé (20 s)</td>
+            <td v-else class="small muted">{{ l.recus ? `${l.recus} message(s)` : 'aucun message' }}<div v-if="l.dernier">dernier le {{ fmt(l.dernier) }}</div></td>
             <td class="envoi">
+              <a v-if="l.type === 'ecran'" class="btn discret mini" :href="url(l)" target="_blank" rel="noopener">Ouvrir ↗</a>
               <a class="btn discret mini" :href="mail(l)">✉︎ E-mail</a>
               <a class="btn discret mini" :href="sms(l)">💬 SMS</a>
               <a class="btn discret mini" :href="whatsapp(l)" target="_blank" rel="noopener">WhatsApp</a>
@@ -169,7 +188,7 @@ const fmt = (iso) => (iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).t
         <button type="button" class="btn discret mini" @click="relever">⟳ Relever maintenant</button>
         <span class="muted small">relevé automatique toutes les 20 s tant que RGtool est ouvert</span>
       </div>
-      <ConsignesLiens v-if="liens.length" :projet="projet" :liens="liens" />
+      <ConsignesLiens v-if="liensPersonnes.length" :projet="projet" :liens="liensPersonnes" />
     </template>
   </section>
 </template>

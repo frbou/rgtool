@@ -2,7 +2,7 @@ import { api } from './api.js'
 import { creerCollection } from './collection.js'
 import { state, isoLocal, ajouterJours, toast } from './state.js'
 import { SEVERITES, servicesJournal } from './journal.js'
-import { vhssDe, contenuPage, signalementDepuisLien, pshDepuisLien, textePsh } from './vhss.js'
+import { vhssDe, contenuPage, contenuPublic, signalementDepuisLien, pshDepuisLien, textePsh } from './vhss.js'
 
 // Liens de saisie de la main courante : une personne (sécurité, bénévole…) reçoit un lien
 // personnel (mail, SMS, WhatsApp) qui ouvre une page web d'écriture seule servie par index.php.
@@ -11,7 +11,8 @@ import { vhssDe, contenuPage, signalementDepuisLien, pshDepuisLien, textePsh } f
 // liensmc.json : { items: [lien] }
 // lien : { id, projetId, nom, profil, lien {id, k}, cree, fin (AAAA-MM-JJ, dernier jour inclus), recus, dernier,
 //          planning (onglet Planning sur la page), personneId (fiche du répertoire : ses convocations en évidence),
-//          empreinte (du planning publié : republié seulement s'il change) }
+//          empreinte (du contenu dynamique publié : republié seulement s'il change),
+//          type : '' (personne) | 'ecran' (écran du PCO : main courante en lecture seule) | 'public' (page publique de signalement VHSS) }
 // (le nom et le profil partent chiffrés : le serveur ne voit que le haché de l'identifiant)
 export const liensMc = creerCollection({
   charger: () => api.global('liensmc'),
@@ -76,6 +77,28 @@ export function planningPourLien(items, l, aide) {
   }
   return p
 }
+// --- Écran du PCO : main courante projetée (lecture seule) ---
+export const TYPES_LIEN = { ecran: '🖥 Écran PCO', public: '📢 Page publique VHSS' }
+export const estPersonne = (l) => !l.type
+// Messages des dernières 24 h (aujourd'hui pour un projet d'un jour), les plus récents d'abord, dans la limite de taille.
+export function ecranPourLien(items, { maintenant, budget }) {
+  const d = new Date(maintenant.getTime() - 24 * 3600 * 1000)
+  const borne = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  let messages = (items || [])
+    .filter((m) => m.quand && m.quand >= borne && m.texte)
+    .sort((a, b) => b.quand.localeCompare(a.quand) || String(b.cree || '').localeCompare(String(a.cree || '')))
+    .slice(0, 200)
+    .map((m) => ({ id: m.id, quand: m.quand, severite: m.severite || 'info', service: m.service || 'Général', texte: String(m.texte).slice(0, 600), auteur: m.auteur || '', ...(m.psh ? { psh: m.psh.statut === 'pris' ? 'pris' : 'a_traiter' } : {}) }))
+  while (budget && messages.length && JSON.stringify(messages).length > budget) messages = messages.slice(0, Math.floor(messages.length * 0.8))
+  return { messages }
+}
+async function ecranDuLien(l, base) {
+  const { journalDe } = await import('./journal.js')
+  const j = journalDe(l.projetId)
+  if (!j.etat.charge) await j.charger()
+  return ecranPourLien(j.etat.doc.items, { maintenant: new Date(), budget: BUDGET_LIEN - JSON.stringify(base).length })
+}
+
 // Empreinte courte (FNV-1a) : sert à ne republier un lien que si son planning a changé
 export function empreinte(texte) {
   let h = 0x811c9dc5
@@ -94,6 +117,8 @@ export const finParDefaut = (projet, aujourdhui = isoLocal()) => (projet?.fin &&
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 export function traduireMessage(m, l) {
   if (!m || typeof m !== 'object') return null
+  // Écran du PCO : lecture seule ; page publique : alerte et signalement VHSS seulement
+  if (l.type === 'ecran' || (l.type === 'public' && !['alerte', 'vhss'].includes(m.type))) return null
   if (!ISO.test(m.quand || '') || !/^jrn_l[a-z0-9]{6,40}$/.test(m.id || '')) return null
   const base = {
     id: m.id,
@@ -130,6 +155,7 @@ export function traduireMessage(m, l) {
 
 const fmtJour = (iso) => new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
 export function texteInvitationMc(l, projetNom, url) {
+  if (l.type === 'ecran') return `Écran du PCO — main courante « ${projetNom} » (lecture seule, jusqu'au ${fmtJour(l.fin)}) :\n${url}\n\nÀ ouvrir sur l'ordinateur relié au vidéoprojecteur ou à l'écran du PCO, puis « ⛶ Plein écran ». Ce lien donne à lire toute la main courante : ne le diffusez pas.`
   return `Bonjour ${l.nom},\n\nVoici ton lien personnel pour écrire dans la main courante « ${projetNom} »${l.planning ? ' et voir le planning' : ''} (jusqu'au ${fmtJour(l.fin)}) :\n${url}\n\nOuvre-le sur ton téléphone et ajoute-le à l'écran d'accueil. Ce lien est personnel : ne le transfère pas.`
 }
 
@@ -150,16 +176,25 @@ async function planningDuLien(l, base) {
 async function objetInvitation(l, projetNom) {
   const v = vhssDe(l.projetId)
   if (!v.etat.charge) await v.charger()
-  const base = { nom: l.nom, profil: l.profil, projet: projetNom, de: state.config?.identite?.nom || '', ...contenuPage(v.etat.doc.reglages || {}) }
+  const reglages = v.etat.doc.reglages || {}
+  const de = state.config?.identite?.nom || ''
+  if (l.type === 'public') return { projet: projetNom, de, ...contenuPublic(reglages) }
+  if (l.type === 'ecran') {
+    const base = { ecran: true, nom: l.nom, projet: projetNom, de }
+    return { ...base, mc: { ...(await ecranDuLien(l, base)), maj: new Date().toISOString() } }
+  }
+  const base = { nom: l.nom, profil: l.profil, projet: projetNom, de, ...contenuPage(reglages) }
   const planning = await planningDuLien(l, base)
   return planning ? { ...base, planning: { ...planning, maj: new Date().toISOString() } } : base
 }
-// Publie le contenu du lien et retient l'empreinte de son planning
+// Partie qui change toute seule (planning, main courante de l'écran) : son empreinte décide de la republication
+const empreinteDynamique = (o) => (o.planning || o.mc ? empreinte(JSON.stringify({ p: o.planning ? { ...o.planning, maj: '' } : null, m: o.mc ? { ...o.mc, maj: '' } : null })) : '')
+// Publie le contenu du lien et retient l'empreinte de sa partie dynamique
 async function publierLien(l, projetNom, fin = l.fin) {
   const { publierLienMc } = await import('./relais.js')
   const o = await objetInvitation(l, projetNom)
-  await publierLienMc(l.lien, o, fin)
-  l.empreinte = o.planning ? empreinte(JSON.stringify({ ...o.planning, maj: '' })) : ''
+  await publierLienMc(l.lien, o, fin, l.type === 'public')
+  l.empreinte = empreinteDynamique(o)
 }
 // Réglages VHSS / PSH modifiés : les liens ouverts du projet sont republiés
 export async function republierLiensProjet(projet) {
@@ -169,16 +204,16 @@ export async function republierLiensProjet(projet) {
   if (ouverts.length) await liensMc.sauver()
   return ouverts.length
 }
-// Synchro : liens à planning dont le planning (ou le jour) a changé → republiés
+// Synchro : liens à planning et écrans du PCO dont le contenu (ou le jour) a changé → republiés
 export async function actualiserPlanningsLiens() {
   const { relais } = await import('./relais.js')
   if (relais.versionServeur && relais.versionServeur < 13) return 0
   let n = 0
-  for (const l of liensMc.etat.doc.items.filter((x) => x.planning && lienOuvert(x))) {
+  for (const l of liensMc.etat.doc.items.filter((x) => ((x.planning && estPersonne(x)) || x.type === 'ecran') && lienOuvert(x))) {
     const projet = state.projets.find((p) => p.id === l.projetId)
     if (!projet) continue
     const o = await objetInvitation(l, projet.nom)
-    const e = o.planning ? empreinte(JSON.stringify({ ...o.planning, maj: '' })) : ''
+    const e = empreinteDynamique(o)
     if (e === (l.empreinte || '')) continue
     const { publierLienMc } = await import('./relais.js')
     await publierLienMc(l.lien, o, l.fin)
@@ -189,10 +224,10 @@ export async function actualiserPlanningsLiens() {
   return n
 }
 
-export async function creerLienMc({ projet, nom, profil, fin, planning = planningParDefaut(profil), personneId = '' }) {
+export async function creerLienMc({ projet, nom, profil, fin, planning = planningParDefaut(profil), personneId = '', type = '' }) {
   const { nouveauLienDispo } = await import('./relais.js')
   if (!liensMc.etat.charge) await liensMc.charger()
-  const l = { id: 'lmc_' + Date.now().toString(36), projetId: projet.id, nom: nom.trim().slice(0, 120), profil, lien: nouveauLienDispo(), cree: new Date().toISOString(), fin, recus: 0, dernier: '', planning: !!planning, personneId: personneId || '' }
+  const l = { id: 'lmc_' + Date.now().toString(36), projetId: projet.id, nom: nom.trim().slice(0, 120), profil, lien: nouveauLienDispo(), cree: new Date().toISOString(), fin, recus: 0, dernier: '', planning: !type && !!planning, personneId: type ? '' : personneId || '', ...(TYPES_LIEN[type] ? { type } : {}) }
   await publierLien(l, projet.nom)
   liensMc.etat.doc.items.push(l)
   await liensMc.sauver()
@@ -281,7 +316,7 @@ const elaguerConsignes = (doc) => {
 export async function envoyerConsigne({ projet, texte, liens, origine = 'rg' }) {
   const { envoyerConsigneMc, hacheLienMc } = await import('./relais.js')
   if (!liensMc.etat.charge) await liensMc.charger()
-  const ouverts = liens.filter((l) => lienOuvert(l))
+  const ouverts = liens.filter((l) => lienOuvert(l) && estPersonne(l))
   if (!ouverts.length) throw new Error('Aucun lien ouvert choisi.')
   const objet = nouvelleConsigne(texte, state.config?.identite?.nom || 'La régie', isoMinuteLocale())
   if (!objet.texte) throw new Error('Consigne vide.')
@@ -317,7 +352,7 @@ function isoMinuteLocale(d = new Date()) {
 // Fichier « liens » pour l'app mobile (boîte chiffrée) : liens ouverts avec leur clé, pour envoyer des consignes
 // depuis le téléphone, et les consignes des 7 derniers jours avec leurs « vu ».
 export function contenuLiensTelephone(doc, projets, de, aujourdhui = isoLocal()) {
-  const ouverts = (doc.items || []).filter((l) => lienOuvert(l, aujourdhui) && projets.some((p) => p.id === l.projetId))
+  const ouverts = (doc.items || []).filter((l) => estPersonne(l) && lienOuvert(l, aujourdhui) && projets.some((p) => p.id === l.projetId))
   const ids = new Set(ouverts.map((l) => l.projetId))
   const borne = ajouterJours(aujourdhui, -7)
   return {

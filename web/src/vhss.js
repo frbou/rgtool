@@ -188,6 +188,14 @@ export function contenuPage(reglages = {}) {
   }
 }
 
+// Page publique de signalement (affiche avec QR code, pour le public et les participant·es) :
+// pas d'arbre ni de numéro personnel du / de la référent·e, seulement le lieu refuge et les numéros nationaux.
+export const NUMEROS_PUBLICS = NUMEROS.filter((x) => ['17', '112', '15', '114', '3919', '119'].includes(x.n))
+export function contenuPublic(reglages = {}) {
+  return { public: 'vhss', numeros: NUMEROS_PUBLICS, natures: NATURES_VHSS, refuge: (reglages.refuge || '').trim() }
+}
+export const ROLES_PUBLIC = { victime: 'Personne concernée', temoin: 'Témoin' }
+
 // --- Messages reçus d'un lien (déchiffrés) : validation ---
 const txt = (v, max) => String(v ?? '').trim().slice(0, max)
 const parmi = (l, liste) => (Array.isArray(l) ? [...new Set(l.filter((x) => liste.includes(x)))] : [])
@@ -209,6 +217,8 @@ export function signalementDepuisLien(m, lien) {
     actions: parmi(m.actions, ACTIONS_VHSS),
     souhaits: txt(m.souhaits, 1000),
     texte: txt(m.texte, 4000),
+    role: ROLES_PUBLIC[m.role] ? m.role : '',
+    contact: txt(m.contact, 200),
     statut: 'ouvert',
     suivi: [],
   }

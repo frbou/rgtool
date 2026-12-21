@@ -1,9 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { state, toast } from '../state.js'
-import { vhssDe, contenuPage, NATURES_VHSS, PERSONNES_VHSS, ACTIONS_VHSS } from '../vhss.js'
+import { vhssDe, contenuPage, NATURES_VHSS, PERSONNES_VHSS, ACTIONS_VHSS, ROLES_PUBLIC } from '../vhss.js'
 import { relaisActif } from '../relais.js'
 import { republierLiensProjet } from '../liensMainCourante.js'
+import AffichePublique from './AffichePublique.vue'
 
 // Onglet VHSS du projet : réglages de la procédure (référent·e, lieu calme ; l'accueil PSH est dans l'onglet PSH),
 // procédure en arbre de décision (la même que sur la page des liens de saisie) et signalements confidentiels.
@@ -138,6 +139,8 @@ const fmt = (iso) => (iso ? new Date(iso.length === 16 ? iso + ':00' : iso).toLo
       </section>
     </div>
 
+    <AffichePublique class="no-print-vhss" :projet="projet" :refuge="doc.etat.doc.reglages?.refuge || ''" />
+
     <section class="panneau">
       <div class="titre-liste no-print">
         <h3>Signalements <span class="muted small">({{ items.length }}, {{ ouverts }} en cours)</span></h3>
@@ -177,11 +180,13 @@ const fmt = (iso) => (iso ? new Date(iso.length === 16 ? iso + ':00' : iso).toLo
             <dt>Quand</dt><dd>{{ fmt(s.quand) }}</dd>
             <dt>Où</dt><dd>{{ s.lieu || '—' }}</dd>
             <dt>Nature</dt><dd>{{ s.natures.join(', ') || '—' }}{{ s.danger ? ' · danger immédiat' : '' }}</dd>
+            <dt v-if="s.role">Signalé par</dt><dd v-if="s.role">{{ ROLES_PUBLIC[s.role] }} (page publique)</dd>
             <dt>Personne concernée</dt><dd>{{ s.concerne || '—' }}</dd>
             <dt>Mise en cause</dt><dd>{{ s.misEnCause || '—' }}<div v-if="s.description" class="pre">{{ s.description }}</div></dd>
             <dt>Ce qui a été fait</dt><dd>{{ s.actions.join(', ') || '—' }}</dd>
             <dt>Souhaits</dt><dd class="pre">{{ s.souhaits || '—' }}</dd>
             <dt>Faits</dt><dd class="pre">{{ s.texte || '—' }}</dd>
+            <dt v-if="s.contact">Contact laissé</dt><dd v-if="s.contact">{{ s.contact }}</dd>
             <dt>Tracé par</dt><dd>{{ s.auteur }}{{ s.profil ? ' (' + s.profil + ')' : '' }}, reçu le {{ fmt(s.cree) }}</dd>
             <dt>Suivi</dt>
             <dd>
@@ -248,6 +253,7 @@ dd { margin: 0; }
 @media print {
   .print-only { display: block; }
   .avert, .colonnes, .titre-liste, .signalement:not(.imprime) { display: none !important; }
+  html:not(.impression-affiche) .no-print-vhss { display: none !important; }
   .signalement { border: 0; }
 }
 </style>

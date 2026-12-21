@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { traduireMessage, alerteDe, alertesRecentes, lienOuvert, finParDefaut, profilsMc, texteInvitationMc, planningPourLien, planningParDefaut, empreinte, fusionnerConsignes, marquerVues, etatVu, consigneValide, contenuLiensTelephone } from './liensMainCourante.js'
+import { traduireMessage, alerteDe, alertesRecentes, lienOuvert, finParDefaut, profilsMc, texteInvitationMc, planningPourLien, planningParDefaut, empreinte, fusionnerConsignes, marquerVues, etatVu, consigneValide, contenuLiensTelephone, ecranPourLien } from './liensMainCourante.js'
 
 const lien = { nom: 'Sam', profil: 'Sécurité', fin: '2027-01-10' }
 const m = { id: 'jrn_lmk2abc123def', quand: '2027-01-09T21:14', severite: 'incident', texte: '  Malaise au bar  ', cree: '2027-01-09T20:14:03.000Z' }
@@ -127,5 +127,36 @@ describe('liens de saisie de la main courante', () => {
     expect(t.projets).toEqual([{ id: 'p', nom: 'Projet' }])
     expect(t.liens.map((x) => x.nom)).toEqual(['Sam', 'Lou'])
     expect(t.consignes[0].envois).toEqual({ lmc_1: { vu: '2027-01-09T20:02' }, lmc_2: { vu: '' } })
+  })
+})
+
+describe('écran du PCO et page publique', () => {
+  const id = 'jrn_labcdef12'
+  it('écran : lecture seule, page publique : alerte et signalement seulement', () => {
+    expect(traduireMessage({ id, quand: '2027-01-09T20:00', texte: 'x' }, { nom: 'Écran PCO', type: 'ecran' })).toBeNull()
+    const pub = { nom: 'Page publique VHSS', profil: 'Accueil public', type: 'public' }
+    expect(traduireMessage({ id, quand: '2027-01-09T20:00', texte: 'spam' }, pub)).toBeNull()
+    const a = traduireMessage({ id, quand: '2027-01-09T20:00', type: 'alerte', lieu: 'bar' }, pub)
+    expect(a.journal.severite).toBe('urgent')
+    const s = traduireMessage({ id, quand: '2027-01-09T20:00', type: 'vhss', role: 'temoin', natures: [], texte: 'faits', contact: '06' }, pub)
+    expect(s.vhss.role).toBe('temoin')
+    expect(s.vhss.contact).toBe('06')
+  })
+  it('écran : 24 dernières heures, les plus récents d\'abord, dans la limite de taille', () => {
+    const items = [
+      { id: 'a', quand: '2027-01-08T10:00', texte: 'trop vieux' },
+      { id: 'b', quand: '2027-01-09T19:00', texte: 'un', severite: 'incident', service: 'Sécurité', psh: { statut: 'pris' } },
+      { id: 'c', quand: '2027-01-09T20:00', texte: 'deux' },
+    ]
+    const e = ecranPourLien(items, { maintenant: new Date(2027, 0, 9, 20, 30) })
+    expect(e.messages.map((m) => m.id)).toEqual(['c', 'b'])
+    expect(e.messages[1]).toMatchObject({ severite: 'incident', service: 'Sécurité', psh: 'pris' })
+    const beaucoup = Array.from({ length: 150 }, (_, i) => ({ id: 'm' + i, quand: '2027-01-09T20:00', texte: 'x'.repeat(500) }))
+    expect(JSON.stringify(ecranPourLien(beaucoup, { maintenant: new Date(2027, 0, 9, 20, 30), budget: 20000 }).messages).length).toBeLessThanOrEqual(20000)
+  })
+  it('les écrans et la page publique ne reçoivent pas de consignes', () => {
+    const doc = { items: [{ id: 'lmc_1', projetId: 'p', nom: 'Sam', profil: 'Sécurité', fin: '2027-01-10', lien: { id: 'a', k: 'b' } }, { id: 'lmc_2', projetId: 'p', nom: 'Écran PCO', fin: '2027-01-10', type: 'ecran', lien: { id: 'c', k: 'd' } }], consignes: [] }
+    const t = contenuLiensTelephone(doc, [{ id: 'p', nom: 'Projet' }], 'Alex', '2027-01-09')
+    expect(t.liens.map((x) => x.nom)).toEqual(['Sam'])
   })
 })

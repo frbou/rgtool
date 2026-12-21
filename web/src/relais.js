@@ -70,7 +70,7 @@ async function appel(params, corps, doc = relais.doc) {
   if (!r.ok) throw new Error(d.erreur || `Erreur serveur ${r.status}`)
   return d
 }
-export const VERSION_SERVEUR = 14 // version du index.php généré par ce RG
+export const VERSION_SERVEUR = 15 // version du index.php généré par ce RG
 export const lister = (doc) =>
   appel({}, undefined, doc).then((d) => {
     relais.versionServeur = d.version || 1
@@ -126,8 +126,9 @@ export async function lireReponseDispo(lien) {
 // nom, profil et messages sont chiffrés avec la clé du lien (après #, jamais envoyée).
 export const hacheLienMc = async (id) => hex(await sha256('rg-mc:' + id))
 export const urlLienMc = (lien) => `${relais.doc.url.replace(/\/+$/, '')}/?m=${lien.id}#k=${lien.k}`
-export async function publierLienMc(lien, objet, expire) {
-  return appel({ op: 'mc-creer' }, JSON.stringify({ h: await hacheLienMc(lien.id), expire, data: await chiffrer(lien.k, objet) }))
+// publique : page de signalement ouverte à tous (QR code) → envois limités par adresse sur le serveur
+export async function publierLienMc(lien, objet, expire, publique = false) {
+  return appel({ op: 'mc-creer' }, JSON.stringify({ h: await hacheLienMc(lien.id), expire, data: await chiffrer(lien.k, objet), ...(publique ? { public: true } : {}) }))
 }
 export const listerLiensMc = () => appel({ op: 'mc' }).then((d) => d.liens || {})
 // Liste complète : messages en attente et nombre de consignes par haché de lien
