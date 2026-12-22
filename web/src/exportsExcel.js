@@ -12,7 +12,7 @@ const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 
 const jourSemaine = (d) => new Date(d + 'T12:00').getDay()
 
 // phases : [{ nom, couleur, taches: [t] }] dans l'ordre d'affichage ; plage { du, au } ; projet { nom, debut, fin }
-export function feuillesGantt({ projet = {}, phases = [], plage, aujourdhui }) {
+export function feuillesGantt({ projet = {}, phases = [], plage, aujourdhui, reunions = [] }) {
   // --- Tâches ---
   const tete = ['Phase', 'Tâche', 'Statut', 'Priorité', 'Responsable', 'Début', 'Échéance', 'Durée (j)', 'Jalon', 'Faite le', 'Notes']
   const lignes = [tete.map((v) => ({ v, style: TETE }))]
@@ -71,6 +71,19 @@ export function feuillesGantt({ projet = {}, phases = [], plage, aujourdhui }) {
   fusions.push('A4:A5', 'B4:B5', 'C4:C5')
   const fondJour = (d) => ([0, 6].includes(jourSemaine(d)) ? { fond: '#f0f0f0' } : null)
   const hauteurs = { 0: 22, 1: 16, 2: 14 }
+  // Réunions du planning : une ligne, ● (ou le nombre) le jour de chaque réunion, horaires et titres en commentaire de la ligne
+  if (reunions.length) {
+    const REU = '#0f7c7c'
+    const parJour = new Map(reunions.map((r) => [r.jour, r.items]))
+    const l = [{ v: 'Réunions', style: { gras: true, couleur: REU } }, { date: reunions[0].jour, style: { gras: true } }, { date: reunions.at(-1).jour, style: { gras: true } }]
+    jours.forEach((d, i) => {
+      const it = parJour.get(d)
+      l[C0 + i] = it ? { v: it.length > 1 ? String(it.length) : '●', style: { couleur: '#ffffff', fond: REU, gras: true, aligne: 'center', taille: 9 } } : fondJour(d) ? { v: '', style: fondJour(d) } : null
+    })
+    g.push(l)
+    for (const r of reunions)
+      for (const x of r.items) g.push([{ v: `   ${x.heure}${x.fin ? '–' + x.fin : ''} ${x.titre}`, style: { couleur: REU } }, { date: r.jour }, ''])
+  }
   for (const p of phases) {
     const coul = p.couleur || '#546e7a'
     const bs = p.taches.map(barre).filter(Boolean)

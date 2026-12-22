@@ -37,3 +37,19 @@ describe('Gantt des tâches', () => {
     expect(phaseDe({}, c)).toBe('preparation')
   })
 })
+
+import { reunionsGantt } from './gantt.js'
+describe('réunions du planning', () => {
+  it('garde les réunions, regroupées par jour et triées', () => {
+    const r = reunionsGantt([
+      { id: 'a', type: 'Réunion de production', titre: 'Prod', debut: '2027-01-12T14:00', fin: '2027-01-12T15:00' },
+      { id: 'b', type: 'Montage', debut: '2027-01-12T09:00' },
+      { id: 'c', type: 'Reunion', titre: '', debut: '2027-01-12T10:00' },
+      { id: 'd', type: 'Réunion', titre: 'Bilan', debut: '2027-01-05T18:00' },
+    ])
+    expect(r.map((x) => x.jour)).toEqual(['2027-01-05', '2027-01-12'])
+    expect(r[1].items.map((x) => x.id)).toEqual(['c', 'a'])
+    expect(r[1].items[0].titre).toBe('Reunion')
+    expect(r[1].items[1].fin).toBe('15:00')
+  })
+})

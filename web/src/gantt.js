@@ -36,8 +36,8 @@ export function patchGlisser(t, dj, mode) {
 }
 
 // Période affichée : toutes les barres, le projet, et aujourd'hui, avec une marge
-export function plageGantt(taches, { debut, fin, aujourdhui, marge = 3 } = {}) {
-  const dates = []
+export function plageGantt(taches, { debut, fin, aujourdhui, marge = 3, autres = [] } = {}) {
+  const dates = autres.filter(Boolean)
   for (const t of taches) {
     const b = barre(t)
     if (b) dates.push(b.debut, b.fin)
@@ -63,4 +63,17 @@ export function etenduePhase(taches) {
   const bs = taches.map(barre).filter(Boolean)
   if (!bs.length) return null
   return { debut: bs.map((b) => b.debut).sort()[0], fin: bs.map((b) => b.fin).sort().at(-1) }
+}
+
+// Réunions du planning du projet (type contenant « réunion », comme notes.js estReunion), regroupées par jour :
+// [{ jour, items: [{ id, heure, fin, titre, type }] }] dans l'ordre chronologique
+export function reunionsGantt(evenements) {
+  const parJour = new Map()
+  for (const e of evenements || []) {
+    if (!/r[ée]union/i.test(e?.type || '') || typeof e.debut !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(e.debut)) continue
+    const jour = e.debut.slice(0, 10)
+    if (!parJour.has(jour)) parJour.set(jour, [])
+    parJour.get(jour).push({ id: e.id, heure: e.debut.slice(11, 16), fin: typeof e.fin === 'string' ? e.fin.slice(11, 16) : '', titre: e.titre || e.type, type: e.type })
+  }
+  return [...parJour.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([jour, items]) => ({ jour, items: items.sort((a, b) => a.heure.localeCompare(b.heure)) }))
 }

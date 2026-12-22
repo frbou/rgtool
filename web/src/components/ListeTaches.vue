@@ -5,6 +5,7 @@ import { isoLocal, ajouterJours } from '../state.js'
 import TacheLigne from './TacheLigne.vue'
 import KanbanTaches from './KanbanTaches.vue'
 import GanttTaches from './GanttTaches.vue'
+import { reunionsGantt } from '../gantt.js'
 import { state } from '../state.js'
 import { phasesDe, phaseDe } from '../phases.js'
 import { personnes, nomComplet } from '../annuaire.js'
@@ -24,6 +25,8 @@ const phaseSaisie = ref(props.phase || 'preparation')
 
 const g = computed(() => grouper(listeVue.value))
 // Affichage en liste (par échéance), en colonnes (kanban, par statut) ou en Gantt (onglet Gantt du projet) ; liste/colonnes mémorisé
+// Gantt sans tâche mais avec des réunions au planning : affiché quand même
+const reunionsAuGantt = computed(() => !!props.gantt && reunionsGantt(props.gantt.reunions).length > 0)
 const vue = ref(props.gantt ? 'gantt' : localStorage.getItem('rg-taches-vue') === 'kanban' ? 'kanban' : 'liste')
 function choisirVue(v) {
   vue.value = v
@@ -107,7 +110,7 @@ const responsables = computed(() =>
       <span v-if="vue === 'kanban'" class="small muted">Glissez une carte d'une colonne à l'autre pour changer son statut.</span>
     </div>
 
-    <div v-if="!listeVue.length" class="panneau vide">Aucune tâche{{ phase ? ' dans cette phase' : '' }}. Ajoutez la première ci-dessus.</div>
+    <div v-if="!listeVue.length && !reunionsAuGantt" class="panneau vide">Aucune tâche{{ phase ? ' dans cette phase' : '' }}. Ajoutez la première ci-dessus.</div>
     <GanttTaches v-else-if="vue === 'gantt' && gantt" :liste="listeVue" :projet="gantt" :responsables="responsables" />
     <KanbanTaches v-else-if="vue === 'kanban' && !masquerFaites" :liste="listeVue" :afficher-source="afficherSource" :responsables="responsables" />
     <div v-else-if="!nbOuvertes && !voirFaites" class="panneau vide">Tout est fait.</div>

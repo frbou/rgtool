@@ -6,7 +6,8 @@ import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { modifierTache, trier, ui } from '../taches.js'
 import { state, isoLocal } from '../state.js'
 import { phasesDe, phaseDe } from '../phases.js'
-import { barre, dureeDe, patchGlisser, plageGantt, etenduePhase, ecartJours, plusJours, semaineISO } from '../gantt.js'
+import { barre, dureeDe, patchGlisser, plageGantt, etenduePhase, ecartJours, plusJours, semaineISO, reunionsGantt } from '../gantt.js'
+import { useRouter } from 'vue-router'
 import TacheLigne from './TacheLigne.vue'
 import { telecharger, nomFichier } from '../exports.js'
 import { classeur, TYPE_XLSX } from '../xlsx.js'
@@ -14,7 +15,7 @@ import { feuillesGantt } from '../exportsExcel.js'
 
 const props = defineProps({
   liste: Array, // [{ t, s }]
-  projet: Object, // { nom, debut, fin }
+  projet: Object, // { id, nom, debut, fin, reunions (événements du planning) }
   responsables: { type: Array, default: () => [] },
 })
 const aujourdhui = isoLocal()
@@ -26,7 +27,15 @@ const px = computed(() => Math.max(JOUR_MIN, largeurDispo.value / nbJours.value 
 const COULEURS = { etude: '#8e44ad', preparation: '#1f5fa8', exploitation: '#b8452f', bilan: '#2e7d4f' }
 const couleurPhase = (id) => COULEURS[id] || '#546e7a'
 
-const plage = computed(() => plageGantt(props.liste.map((x) => x.t), { debut: props.projet?.debut, fin: props.projet?.fin, aujourdhui }) || { du: plusJours(aujourdhui, -3), au: plusJours(aujourdhui, 30) })
+// Réunions du planning : une ligne en tête, un repère par jour (clic → l'événement dans le planning)
+const reunions = computed(() => reunionsGantt(props.projet?.reunions))
+const router = useRouter()
+const ouvrirReunion = (r) => props.projet?.id && router.push({ path: `/projets/${props.projet.id}/planning`, query: { evt: r.items[0].id } })
+const texteReunion = (r) => {
+  const j = new Date(r.jour + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return j + '\n' + r.items.map((x) => `${x.heure}${x.fin ? '–' + x.fin : ''} ${x.titre}`).join('\n') + '\n(clic : ouvrir dans le planning)'
+}
+const plage = computed(() => plageGantt(props.liste.map((x) => x.t), { debut: props.projet?.debut, fin: props.projet?.fin, aujourdhui, autres: reunions.value.map((r) => r.jour) }) || { du: plusJours(aujourdhui, -3), au: plusJours(aujourdhui, 30) })
 const nbJours = computed(() => ecartJours(plage.value.du, plage.value.au) + 1)
 const largeur = computed(() => Math.max(nbJours.value * px.value, largeurDispo.value))
 const xDe = (d) => ecartJours(plage.value.du, d) * px.value
@@ -148,7 +157,7 @@ const ouverte = computed(() => props.liste.find((x) => x.t.id === ui.ouverte))
 // Excel : onglet Tâches (tableau) + onglet Gantt (un jour par colonne), mêmes phases et même période qu'à l'écran
 function exporterExcel() {
   const phases = groupes.value.map((g) => ({ nom: g.nom, couleur: couleurPhase(g.id), taches: g.lignes.map((x) => x.t) }))
-  const f = feuillesGantt({ projet: props.projet || {}, phases, plage: plage.value, aujourdhui })
+  const f = feuillesGantt({ projet: props.projet || {}, phases, plage: plage.value, aujourdhui, reunions: reunions.value })
   telecharger(nomFichier('Gantt ' + (props.projet?.nom || 'projet')) + '.xlsx', classeur(f), TYPE_XLSX)
 }
 </script>
@@ -156,12 +165,13 @@ function exporterExcel() {
 <template>
   <div class="gantt-bloc">
     <div class="outils-gantt">
-      <span class="legende small muted"><span class="pastille we"></span> week-end · <span class="pastille projet"></span> dates du projet · <span class="pastille auj"></span> aujourd'hui · ◆ jalon</span>
+      <span class="legende small muted"><span class="pastille we"></span> week-end · <span class="pastille projet"></span> dates du projet · <span class="pastille auj"></span> aujourd'hui · ◆ jalon<template v-if="reunions.length"> · <span class="pastille reu"></span> réunion du planning</template></span>
       <button type="button" class="btn discret" title="Classeur Excel : onglet Tâches et onglet Gantt" @click="exporterExcel">⇩ Excel</button>
     </div>
     <div class="gantt panneau" @pointermove="bouger" @pointerup="finir" @pointercancel="glisse = null">
       <div class="etiquettes">
         <div class="tete"></div>
+        <div v-if="reunions.length" class="ligne reunions-lbl"><b>Réunions</b> <span class="small muted">{{ reunions.reduce((n, r) => n + r.items.length, 0) }}</span></div>
         <template v-for="g in groupes" :key="g.id">
           <div class="ligne phase" :style="{ '--c': couleurPhase(g.id) }"><b>{{ g.nom }}</b> <span class="small muted">{{ g.lignes.length }}</span></div>
           <button v-for="x in g.lignes" :key="x.t.id" type="button" class="ligne etiquette" :class="{ fait: x.t.statut === 'fait', retard: enRetard(x), choisie: ui.ouverte === x.t.id }" :title="infobulle(x)" @click="ui.ouverte = ui.ouverte === x.t.id ? null : x.t.id">
@@ -187,6 +197,9 @@ function exporterExcel() {
             <span v-for="s in semaines.slice(1)" :key="'s' + s.d" class="lundi" :style="{ left: s.x + 'px' }"></span>
             <span v-if="projet?.debut" class="periode" :style="{ left: xDe(projet.debut) + 'px', width: (ecartJours(projet.debut, projet.fin || projet.debut) + 1) * px + 'px' }"></span>
             <span class="auj" :style="{ left: xDe(aujourdhui) + px / 2 + 'px' }"></span>
+          </div>
+          <div v-if="reunions.length" class="ligne reunions">
+            <button v-for="r in reunions" :key="r.jour" type="button" class="reunion" :style="{ left: xDe(r.jour) + 'px', width: px + 'px' }" :title="texteReunion(r)" :aria-label="texteReunion(r)" @click="ouvrirReunion(r)"><span>{{ r.items.length > 1 ? r.items.length : '' }}</span></button>
           </div>
           <template v-for="g in groupes" :key="g.id">
             <div class="ligne phase" :style="{ '--c': couleurPhase(g.id) }">
@@ -266,4 +279,10 @@ function exporterExcel() {
 .bord.gauche { left: -2px; }
 .bord.droit { right: -2px; }
 .detail-gantt { margin-top: 10px; padding: 4px 10px; }
+.ligne.reunions, .ligne.reunions-lbl { background: color-mix(in srgb, #0f7c7c 7%, transparent); }
+.etiquettes .ligne.reunions-lbl { padding: 0 10px; gap: 6px; color: #0f7c7c; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.4px; }
+.reunion { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; background: none; border: 0; padding: 0; cursor: pointer; }
+.reunion span { min-width: 14px; height: 14px; border-radius: 7px; background: #0f7c7c; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 14px; padding: 0 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+.reunion:hover span { outline: 2px solid var(--ink); outline-offset: 1px; }
+.pastille.reu { width: 10px; background: #0f7c7c; border-radius: 50%; }
 </style>
