@@ -1,40 +1,46 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { toast } from '../state.js'
-import { TYPES_TIMER, DUREES_RAPIDES, nouveauTimer, valeur, etatTimer, progression, basculer, reinitialiser, ajouterTemps, aSignaler, formatDuree, formatChrono, timersValides } from '../timers.js'
+import { relaisActif } from '../relais.js'
+import { TYPES_TIMER, DUREES_RAPIDES, nouveauTimer, valeur, etatTimer, progression, basculer, reinitialiser, ajouterTemps, toucher, formatDuree, formatChrono, showEnCours, dureeShow, EVENEMENTS_TIMER, journalParJour, heureSeconde } from '../timers.js'
+import { tm, ajouterTimer, modifierTimer, supprimerTimer, basculerShow, effacerJournal as viderJournal, signalerFins, synchroniserTimers } from '../timersEtat.js'
 
-// Timers du Jour J : horloge à la seconde, chronomètres, comptes à rebours (durée ou jusqu'à une heure) avec libellé.
-// Gardés dans ce navigateur (localStorage) : ils continuent après un rechargement de la page.
-const CLE = 'rg-timers'
-const timers = ref([])
-try {
-  timers.value = timersValides(JSON.parse(localStorage.getItem(CLE) || '[]'))
-} catch (e) {
-  timers.value = []
+// Timers du Jour J : horloge à la seconde, Show start / stop, chronomètres, comptes à rebours (durée ou jusqu'à
+// une heure) avec libellé, journal de toutes les actions. État dans timersEtat.js : gardé dans ce navigateur et
+// synchronisé avec l'app mobile (synchronisation en ligne active).
+const timers = computed(() => tm.timers)
+const show = computed(() => tm.show)
+const journal = computed(() => tm.journal)
+const jours = computed(() => journalParJour(tm.journal))
+const jourLong = (j) => {
+  const s = new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  return s[0].toUpperCase() + s.slice(1)
 }
-const garder = () => {
-  try {
-    localStorage.setItem(CLE, JSON.stringify(timers.value))
-  } catch (e) {
-    // stockage plein ou interdit : les timers restent pour cette page
-  }
+function effacerJournal() {
+  if (!confirm('Effacer le journal des timers ? (sur le téléphone aussi)')) return
+  viderJournal()
 }
+const enLigne = computed(() => relaisActif())
 
 const maintenant = ref(Date.now())
 let tic = null
+let echange = null
 onMounted(() => {
   tic = setInterval(() => {
     maintenant.value = Date.now()
-    const r = aSignaler(timers.value, maintenant.value)
-    if (r.fini.length) {
-      timers.value = r.timers
-      garder()
-      for (const id of r.fini) toast(`⏰ ${timers.value.find((t) => t.id === id)?.libelle} : terminé`, 'erreur')
-      sonner()
-    }
+    const finis = signalerFins(maintenant.value)
+    for (const t of finis) toast(`⏰ ${t?.libelle} : terminé`, 'erreur')
+    if (finis.length) sonner()
   }, 250)
+  // page ouverte : échange avec le téléphone toutes les 5 s
+  const ech = () => synchroniserTimers().catch(() => {})
+  ech()
+  echange = setInterval(ech, 5000)
 })
-onUnmounted(() => clearInterval(tic))
+onUnmounted(() => {
+  clearInterval(tic)
+  clearInterval(echange)
+})
 
 const pad = (n) => String(n).padStart(2, '0')
 const horloge = computed(() => {
@@ -51,21 +57,17 @@ function ajouter(val) {
   const v = val ?? (type.value === 'heure' ? heure.value : duree.value)
   const t = nouveauTimer(val != null ? 'rebours' : type.value, libelle.value, v, Date.now())
   if (!t) return toast(type.value === 'heure' ? 'Indiquez une heure (ex. 20:30).' : 'Durée non comprise : 5, 1:30, 90s, 1h30…', 'erreur')
-  timers.value = [...timers.value, t]
-  garder()
+  ajouterTimer(t)
   libelle.value = ''
   duree.value = ''
 }
-function maj(t, f) {
-  timers.value = timers.value.map((x) => (x.id === t.id ? f(x, Date.now()) : x))
-  garder()
-}
-function retirer(t) {
-  timers.value = timers.value.filter((x) => x.id !== t.id)
-  garder()
-}
+const basculerTimer = (t) => modifierTimer(t.id, basculer, t.depart != null ? 'pause' : 'demarrage')
+const remettre = (t) => modifierTimer(t.id, reinitialiser, 'remise')
+const changerTemps = (t, ms) => modifierTimer(t.id, (x, n) => ajouterTemps(x, ms, n), 'temps', ms)
+const retirer = (t) => supprimerTimer(t)
 function renommer(t, texte) {
-  maj(t, (x) => ({ ...x, libelle: String(texte || '').trim().slice(0, 80) || x.libelle }))
+  const lib = String(texte || '').trim().slice(0, 80)
+  if (lib && lib !== t.libelle) modifierTimer(t.id, (x, n) => toucher({ ...x, libelle: lib }, n))
 }
 const affichage = (t) => (t.type === 'chrono' ? formatChrono(valeur(t, maintenant.value)) : formatDuree(valeur(t, maintenant.value)))
 const cible = (t) => {
@@ -101,6 +103,11 @@ function sonner() {
   <section class="panneau timers">
     <div class="tete">
       <h2>Timers</h2>
+      <div class="show" :class="{ encours: showEnCours(show) }">
+        <span class="lbl-show">Show :</span>
+        <span class="duree-show">{{ show ? formatChrono(dureeShow(show, maintenant)) : '0:00' }}</span>
+        <button class="btn" :class="showEnCours(show) ? 'stop' : 'primaire'" @click="basculerShow">{{ showEnCours(show) ? '■ Show stop' : '▶ Show start' }}</button>
+      </div>
       <div class="horloge-s" aria-label="Heure">{{ horloge }}</div>
     </div>
 
@@ -117,11 +124,11 @@ function sonner() {
         </div>
         <div v-if="t.type !== 'chrono'" class="barre"><i :style="{ width: progression(t, maintenant) * 100 + '%' }"></i></div>
         <div class="actions">
-          <button v-if="t.type !== 'heure'" class="btn" :title="t.depart != null ? 'Pause' : 'Démarrer'" @click="maj(t, basculer)">{{ t.depart != null ? '⏸' : '▶' }}</button>
-          <button v-if="t.type !== 'heure'" class="btn discret" title="Remettre à zéro" @click="maj(t, reinitialiser)">↺</button>
+          <button v-if="t.type !== 'heure'" class="btn" :title="t.depart != null ? 'Pause' : 'Démarrer'" @click="basculerTimer(t)">{{ t.depart != null ? '⏸' : '▶' }}</button>
+          <button v-if="t.type !== 'heure'" class="btn discret" title="Remettre à zéro" @click="remettre(t)">↺</button>
           <template v-if="t.type !== 'chrono'">
-            <button class="btn discret" title="Retirer une minute" @click="maj(t, (x, n) => ajouterTemps(x, -60000, n))">−1</button>
-            <button class="btn discret" title="Ajouter une minute" @click="maj(t, (x, n) => ajouterTemps(x, 60000, n))">+1</button>
+            <button class="btn discret" title="Retirer une minute" @click="changerTemps(t, -60000)">−1</button>
+            <button class="btn discret" title="Ajouter une minute" @click="changerTemps(t, 60000)">+1</button>
           </template>
           <button class="btn discret suppr" title="Supprimer" @click="retirer(t)">✕</button>
         </div>
@@ -140,14 +147,49 @@ function sonner() {
         <button v-for="m in DUREES_RAPIDES" :key="m" type="button" class="btn discret" :title="`Compte à rebours de ${m} min`" @click="ajouter(m * 60000)">{{ m }} min</button>
       </span>
     </form>
-    <p class="small muted">Durée : « 15 » = 15 min, « 1:30 » = 1 min 30, « 1h30 », « 90s ». Un compte à rebours terminé sonne, passe en rouge et continue en négatif (dépassement). Les timers restent dans ce navigateur, même après un rechargement.</p>
+    <p class="small muted">Durée : « 15 » = 15 min, « 1:30 » = 1 min 30, « 1h30 », « 90s ». Un compte à rebours terminé sonne, passe en rouge et continue en négatif (dépassement). Les timers restent dans ce navigateur, même après un rechargement.
+      <template v-if="enLigne"> 📱 Synchronisés avec l'app mobile<template v-if="tm.erreur"> — <span class="erreur-sync">{{ tm.erreur }}</span></template><template v-else-if="tm.enLigne"> (à {{ heureSeconde(Date.parse(tm.enLigne)) }})</template>.</template>
+      <template v-else> Pour les partager avec l'app mobile : Paramètres → Synchronisation en ligne.</template></p>
   </section>
+
+  <!-- Journal des timers, en bas de la page Jour J -->
+  <Teleport defer to="#journal-timers">
+    <section class="panneau journal-timers">
+      <div class="tete">
+        <h2>Journal des timers</h2>
+        <button v-if="journal.length" class="btn discret" @click="effacerJournal">Effacer</button>
+      </div>
+      <p v-if="!journal.length" class="small muted">Chaque action (Show start / stop, ajout, démarrage, pause, fin, suppression…) s'inscrit ici avec son heure.</p>
+      <div v-for="g in jours" :key="g.jour" class="jour-journal">
+        <div class="lbl">{{ jourLong(g.jour) }}</div>
+        <div v-for="e in g.entrees" :key="e.id" class="entree" :class="e.type">
+          <span class="h">{{ heureSeconde(e.quand) }}</span>
+          <b>{{ e.libelle }}</b>
+          <span class="type">{{ EVENEMENTS_TIMER[e.type] }}</span>
+          <span class="small muted">{{ e.detail }}</span>
+        </div>
+      </div>
+    </section>
+  </Teleport>
 </template>
 
 <style scoped>
 .timers { padding: 16px 20px; margin-bottom: 14px; }
-.tete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.tete { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 h2 { margin: 0 0 10px; }
+.show { display: flex; align-items: center; gap: 10px; margin-left: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px 6px 14px; }
+.show.encours { border-color: var(--accent); }
+.lbl-show { font-weight: 700; }
+.duree-show { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4.2ch; }
+.show .btn.stop { background: #c0392b; border-color: #c0392b; color: #fff; }
+.journal-timers { padding: 16px 20px; margin-top: 14px; }
+.jour-journal { margin-top: 8px; }
+.lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.entree { display: grid; grid-template-columns: 80px 200px 130px 1fr; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.entree .h { font-variant-numeric: tabular-nums; font-weight: 600; }
+.entree.fin .type, .entree.show-stop .type { color: #c0392b; font-weight: 700; }
+.entree.show-start .type { color: var(--accent); font-weight: 700; }
+.erreur-sync { color: #c0392b; }
 .horloge-s { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
 .liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 8px 0 14px; }
 .timer { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
@@ -169,4 +211,5 @@ h2 { margin: 0 0 10px; }
 .ajout .court { width: 170px; }
 .rapides { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 @media print { .timers { display: none; } }
+@media (max-width: 700px) { .entree { grid-template-columns: 70px 1fr; } }
 </style>

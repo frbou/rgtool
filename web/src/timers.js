@@ -45,7 +45,7 @@ export function prochaineHeure(hhmm, maintenant) {
 }
 
 export function nouveauTimer(type, libelle, valeur, maintenant) {
-  const t = { id: nouvelId(maintenant), type, libelle: String(libelle || '').trim().slice(0, 80), depart: null, cumul: 0, signale: false, cree: maintenant }
+  const t = { id: nouvelId(maintenant), type, libelle: String(libelle || '').trim().slice(0, 80), depart: null, cumul: 0, signale: false, cree: maintenant, maj: maintenant }
   if (type === 'rebours') {
     const d = typeof valeur === 'number' ? valeur : lireDuree(valeur)
     if (!d) return null
@@ -93,24 +93,24 @@ export function progression(t, maintenant) {
 
 export function demarrer(t, maintenant) {
   if (t.type === 'heure' || t.depart != null) return t
-  return { ...t, depart: maintenant }
+  return { ...t, depart: maintenant, maj: maintenant }
 }
 export function mettreEnPause(t, maintenant) {
   if (t.type === 'heure' || t.depart == null) return t
-  return { ...t, cumul: ecoule(t, maintenant), depart: null }
+  return { ...t, cumul: ecoule(t, maintenant), depart: null, maj: maintenant }
 }
 export const basculer = (t, maintenant) => (t.depart != null ? mettreEnPause(t, maintenant) : demarrer(t, maintenant))
-export function reinitialiser(t) {
+export function reinitialiser(t, maintenant = Date.now()) {
   if (t.type === 'heure') return t
-  return { ...t, cumul: 0, depart: null, signale: false }
+  return { ...t, cumul: 0, depart: null, signale: false, maj: maintenant }
 }
 // Ajoute (ou retire) du temps à un compte à rebours ; sans effet sur un chronomètre
 export function ajouterTemps(t, ms, maintenant) {
   if (t.type === 'rebours') {
     const duree = Math.max(1000, t.duree + ms)
-    return { ...t, duree, signale: duree - ecoule(t, maintenant) <= 0 ? t.signale : false }
+    return { ...t, duree, signale: duree - ecoule(t, maintenant) <= 0 ? t.signale : false, maj: maintenant }
   }
-  if (t.type === 'heure') return { ...t, fin: t.fin + ms, signale: t.fin + ms - maintenant <= 0 ? t.signale : false }
+  if (t.type === 'heure') return { ...t, fin: t.fin + ms, signale: t.fin + ms - maintenant <= 0 ? t.signale : false, maj: maintenant }
   return t
 }
 
@@ -146,4 +146,89 @@ export function timersValides(x) {
     .filter((t) => t && typeof t.id === 'string' && TYPES_TIMER.some((y) => y.id === t.type))
     .filter((t) => (t.type === 'rebours' ? t.duree > 0 : t.type === 'heure' ? Number.isFinite(t.fin) : true))
     .slice(0, 30)
+}
+
+// ---------- Show : durée du spectacle (Show start → Show stop) ----------
+//   { debut (ms), fin (ms ou null = en cours) } ; un nouveau Show start repart de zéro
+export const demarrerShow = (maintenant) => ({ debut: maintenant, fin: null, maj: maintenant })
+export const arreterShow = (s, maintenant) => (s && s.fin == null ? { ...s, fin: maintenant, maj: maintenant } : s)
+export const showEnCours = (s) => !!s && s.fin == null
+export const dureeShow = (s, maintenant) => (s ? Math.max(0, (s.fin ?? maintenant) - s.debut) : 0)
+export const showValide = (x) => (x && Number.isFinite(x.debut) && (x.fin == null || Number.isFinite(x.fin)) ? { debut: x.debut, fin: x.fin ?? null, maj: Number.isFinite(x.maj) ? x.maj : x.fin ?? x.debut } : null)
+
+// ---------- Journal : chaque action sur un timer ou le show, avec son heure ----------
+//   { id, quand (ms), type, libelle, detail }
+export const EVENEMENTS_TIMER = {
+  'show-start': 'Show start', 'show-stop': 'Show stop', ajout: 'Ajouté', demarrage: 'Démarré', pause: 'Pause',
+  fin: 'Terminé', remise: 'Remis à zéro', temps: 'Temps modifié', suppression: 'Supprimé',
+}
+const p2 = (n) => String(n).padStart(2, '0')
+export const heureMinute = (ms) => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}` }
+export const heureSeconde = (ms) => { const d = new Date(ms); return `${heureMinute(ms)}:${p2(d.getSeconds())}` }
+export const jourDe = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}` }
+
+// Texte du détail, d'après l'état du timer au moment de l'action
+export function detailEvenement(type, t, maintenant, extra) {
+  if (type === 'show-start') return ''
+  if (type === 'show-stop') return `durée ${formatChrono(extra || 0)}`
+  if (!t) return ''
+  const v = valeur(t, maintenant)
+  const etat = t.type === 'chrono' ? `${formatChrono(v)} écoulé` : v <= 0 ? `dépassé de ${formatDuree(v).replace('−', '')}` : `reste ${formatDuree(v)}`
+  if (type === 'ajout') return t.type === 'chrono' ? 'chronomètre' : t.type === 'heure' ? `jusqu'à ${heureMinute(t.fin)}` : `compte à rebours de ${formatDuree(t.duree)}`
+  if (type === 'fin') return t.type === 'heure' ? `${heureMinute(t.fin)} atteint` : `${formatDuree(t.duree)} écoulées`
+  if (type === 'temps') return `${extra > 0 ? '+' : '−'}${Math.round(Math.abs(extra) / 60000)} min, ${etat}`
+  return etat
+}
+let compteurJ = 0
+export const entreeJournal = (type, t, maintenant, extra) => ({
+  id: type === 'fin' && t ? `tj_fin_${t.id}_${t.type === 'heure' ? t.fin : t.duree}` : 'tj_' + maintenant.toString(36) + (compteurJ++).toString(36) + Math.random().toString(36).slice(2, 5),
+  quand: maintenant,
+  type,
+  libelle: type.startsWith('show') ? 'Show' : t?.libelle || '',
+  detail: detailEvenement(type, t, maintenant, extra),
+})
+export const noter = (journal, e, max = 500) => [...(journal || []), e].slice(-max)
+// Par jour puis par heure de l'action (ordre chronologique)
+export function journalParJour(journal) {
+  const jours = new Map()
+  for (const e of [...(journal || [])].sort((a, b) => a.quand - b.quand)) {
+    const j = jourDe(e.quand)
+    if (!jours.has(j)) jours.set(j, [])
+    jours.get(j).push(e)
+  }
+  return [...jours.entries()].map(([jour, entrees]) => ({ jour, entrees }))
+}
+export const journalValide = (x) => (Array.isArray(x) ? x.filter((e) => e && Number.isFinite(e.quand) && EVENEMENTS_TIMER[e.type]).slice(-500) : [])
+
+// ---------- Synchronisation entre RG et le téléphone ----------
+// Chaque appareil publie son état (fichier chiffré « timers-rg » ou « timers-tel ») et fusionne celui de l'autre :
+// un timer = la version modifiée le plus récemment (maj), une suppression gagne sur les modifications plus anciennes,
+// le show = le plus récent, le journal = l'union des entrées (sans doublon), après le dernier « Effacer ».
+export const majDe = (t) => (Number.isFinite(t?.maj) ? t.maj : t?.cree || 0)
+export const toucher = (t, maintenant) => ({ ...t, maj: maintenant })
+const nombres = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => typeof k === 'string' && Number.isFinite(v)))
+export function etatPartage(x) {
+  const e = x && typeof x === 'object' ? x : {}
+  return { timers: timersValides(e.timers), supprimes: nombres(e.supprimes), show: showValide(e.show), journal: journalValide(e.journal), efface: Number.isFinite(e.efface) ? e.efface : 0 }
+}
+export function fusionnerEtat(local, distant, maintenant = Date.now()) {
+  const a = etatPartage(local)
+  const b = etatPartage(distant)
+  const supprimes = { ...a.supprimes }
+  for (const [id, q] of Object.entries(b.supprimes)) supprimes[id] = Math.max(supprimes[id] || 0, q)
+  // les suppressions de plus de 3 jours sont oubliées
+  for (const [id, q] of Object.entries(supprimes)) if (q < maintenant - 3 * 86400000) delete supprimes[id]
+  const parId = new Map(a.timers.map((t) => [t.id, t]))
+  for (const t of b.timers) {
+    const l = parId.get(t.id)
+    if (!l || majDe(t) > majDe(l)) parId.set(t.id, t)
+    else if (majDe(t) === majDe(l) && t.signale && !l.signale) parId.set(t.id, { ...l, signale: true })
+  }
+  const timers = [...parId.values()].filter((t) => !(supprimes[t.id] >= majDe(t))).sort((x, y) => (x.cree || 0) - (y.cree || 0)).slice(0, 30)
+  const show = !a.show ? b.show : !b.show ? a.show : b.show.maj > a.show.maj ? b.show : a.show
+  const efface = Math.max(a.efface, b.efface)
+  const vus = new Map()
+  for (const e of [...a.journal, ...b.journal]) if (e.quand > efface && !vus.has(e.id)) vus.set(e.id, e)
+  const journal = [...vus.values()].sort((x, y) => x.quand - y.quand).slice(-500)
+  return { timers, supprimes, show, journal, efface }
 }

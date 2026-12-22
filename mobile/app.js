@@ -3,7 +3,7 @@
 // renvoyée au Mac par AirDrop (« Sync ») ou, si RG l'a activée, par la synchronisation
 // en ligne : contenus chiffrés de bout en bout (AES-256), illisibles pour le serveur.
 'use strict'
-const VERSION_APP = '1.17.4'
+const VERSION_APP = '1.19.0'
 const CLE = 'rg-jourj'
 
 // ---------- État (enregistré dans l'iPhone) ----------
@@ -297,6 +297,13 @@ async function dechiffrer(secret, contenu) {
   const tout = deBase64(String(contenu).slice(4))
   const clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: tout.subarray(0, 12) }, await cleDe(secret), tout.subarray(12))
   return JSON.parse(new TextDecoder().decode(clair))
+}
+// Pour timers-vue.js (module) : échange des timers avec RG par la boîte en ligne
+window.relaisTimers = {
+  actif: () => !!etat.relais,
+  lister: () => appelRelais({}).then((d) => d.fichiers || {}),
+  lire: async (nom) => { const lu = await appelRelais({ f: nom }); return { rev: lu.rev, objet: await dechiffrer(etat.relais.secret, lu.data) } },
+  ecrire: async (nom, objet) => appelRelais({ f: nom }, await chiffrer(etat.relais.secret, objet)),
 }
 async function appelRelais(params, corps) {
   const r = etat.relais

@@ -65,3 +65,55 @@ describe('timers', () => {
     expect(timersValides([{ id: 'a', type: 'rebours', duree: 0 }, { id: 'b', type: 'chrono' }, null, { id: 'c', type: 'x' }]).map((t) => t.id)).toEqual(['b'])
   })
 })
+
+import { demarrerShow, arreterShow, showEnCours, dureeShow, entreeJournal, noter, journalParJour, journalValide, detailEvenement } from './timers.js'
+describe('show et journal', () => {
+  it('show start / stop', () => {
+    let s = demarrerShow(T0)
+    expect(showEnCours(s)).toBe(true)
+    expect(formatChrono(dureeShow(s, T0 + 3723400))).toBe('1:02:03')
+    s = arreterShow(s, T0 + 5400000)
+    expect(showEnCours(s)).toBe(false)
+    expect(dureeShow(s, T0 + 9e6)).toBe(5400000)
+    expect(arreterShow(s, T0 + 9e6).fin).toBe(T0 + 5400000)
+  })
+  it('journal par jour, dans l’ordre', () => {
+    const t = nouveauTimer('rebours', 'Entracte', '20', T0)
+    let j = []
+    j = noter(j, entreeJournal('pause', t, T0 + 7 * 60000))
+    j = noter(j, entreeJournal('ajout', t, T0))
+    j = noter(j, entreeJournal('show-stop', null, T0 + 86400000, 5400000))
+    const g = journalParJour(j)
+    expect(g.map((x) => x.jour)).toEqual(['2026-12-21', '2026-12-22'])
+    expect(g[0].entrees.map((e) => e.type)).toEqual(['ajout', 'pause'])
+    expect(g[0].entrees[0].detail).toBe('compte à rebours de 20:00')
+    expect(g[0].entrees[1].detail).toBe('reste 13:00')
+    expect(g[1].entrees[0]).toMatchObject({ libelle: 'Show', detail: 'durée 1:30:00' })
+    expect(detailEvenement('fin', t, T0 + 21 * 60000)).toBe('20:00 écoulées')
+    expect(journalValide([{ quand: 1, type: 'x' }, { quand: 2, type: 'pause' }]).length).toBe(1)
+  })
+})
+
+import { fusionnerEtat, etatPartage } from './timers.js'
+describe('synchronisation', () => {
+  it('fusionne timers, suppressions, show et journal', () => {
+    const a = nouveauTimer('rebours', 'Entracte', '20', T0)
+    const b = nouveauTimer('chrono', 'Spectacle', null, T0 + 1000)
+    const pause = basculer(a, T0 + 60000) // pause sur RG
+    const plus = ajouterTemps(a, 60000, T0 + 30000) // +1 plus ancien sur le téléphone
+    const rg = { timers: [pause, b], show: demarrerShow(T0), journal: [entreeJournal('pause', pause, T0 + 60000)] }
+    const tel = { timers: [plus], supprimes: { [b.id]: T0 + 90000 }, show: arreterShow(demarrerShow(T0), T0 + 120000), journal: [entreeJournal('suppression', b, T0 + 90000)] }
+    const f = fusionnerEtat(rg, tel, T0 + 200000)
+    expect(f.timers.map((t) => t.id)).toEqual([a.id])
+    expect(f.timers[0].depart).toBe(null) // la pause, plus récente, gagne
+    expect(f.show.fin).toBe(T0 + 120000)
+    expect(f.journal.map((e) => e.type)).toEqual(['pause', 'suppression'])
+    // même fin notée des deux côtés : une seule entrée
+    const fin1 = entreeJournal('fin', a, T0 + 1)
+    const fin2 = entreeJournal('fin', a, T0 + 2)
+    expect(fusionnerEtat({ journal: [fin1] }, { journal: [fin2] }).journal.length).toBe(1)
+    // journal effacé d'un côté : les entrées antérieures disparaissent partout
+    expect(fusionnerEtat({ journal: [fin1], efface: T0 + 5 }, { journal: [fin2] }).journal.length).toBe(0)
+    expect(etatPartage(null)).toMatchObject({ timers: [], journal: [], show: null })
+  })
+})

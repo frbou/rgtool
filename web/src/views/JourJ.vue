@@ -346,6 +346,7 @@ function pleinEcran() {
         </div>
       </section>
     </template>
+    <div id="journal-timers" class="no-print"></div>
   </div>
 </template>
 
