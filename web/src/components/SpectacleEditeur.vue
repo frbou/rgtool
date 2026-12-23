@@ -43,6 +43,7 @@ function valider() {
         <label class="champ"><span>Durée (minutes)</span><input v-model.number="s.duree" type="number" min="0" /><small class="muted">{{ fmtDuree(s.duree) }}</small></label>
         <label class="champ"><span>Entracte (minutes)</span><input v-model.number="s.entracte" type="number" min="0" /></label>
         <label class="champ"><span>Jauge maximale</span><input v-model.number="s.jauge" type="number" min="0" /></label>
+        <label class="champ"><span>Personnes sur scène</span><input v-model.number="s.effectifScene" type="number" min="0" :placeholder="structure.effectifScene ? `${structure.effectifScene} (compagnie)` : ''" /></label>
         <label class="champ"><span>Public</span><input v-model="s.publicCible" placeholder="Tout public, jeune public…" /></label>
         <label class="champ"><span>Âge minimum</span><input v-model.number="s.ageMin" type="number" min="0" /></label>
       </div>

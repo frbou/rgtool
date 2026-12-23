@@ -1,5 +1,5 @@
 import { state, isoLocal, ajouterJours } from './state.js'
-import { personnes, nomComplet, etatHabilitation, structuresDe, niveauMetier } from './annuaire.js'
+import { personnes, nomComplet, etatHabilitation, structuresDe, niveauMetier, horsRepertoire } from './annuaire.js'
 import { horsTravail, serviceDuMetier } from './planning.js'
 import { nouvelId } from './collection.js'
 
@@ -46,6 +46,7 @@ export function candidats(poste, e, { projetId, sources, equipeItems, dispo }) {
   const out = []
   for (const p of personnes.etat.doc.items) {
     if (dejaSurEvt.has(p.id)) continue
+    if (horsRepertoire(p) && !dansEquipe.has(p.id)) continue // membre de compagnie hors répertoire
     const metiers = p.metiers || []
     const exact = metiers.includes(poste.fonction) || dansEquipe.get(p.id)?.fonction === poste.fonction
     const metiersService = service ? metiers.filter((m) => serviceDuMetier(m) === service) : []

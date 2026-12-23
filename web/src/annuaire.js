@@ -212,8 +212,12 @@ export function contactsLieu(l) {
 
 // --- Compagnies, groupes, artistes (global) ---
 // structure : { id, nom, type, discipline, ville, siteWeb, licence,
-//   membres: [{ personneId, role, contact }], accueil: { loges, catering, besoins },
-//   ficheTechnique, notes }
+//   membres: [{ personneId, role, fonctions, contact }], accueil: { loges, catering, besoins },
+//   ficheTechnique, notes, effectifScene (nombre de personnes sur scène) }
+// membre.role : rôle dans les spectacles (proposé par défaut dans la distribution) ;
+// membre.fonctions : fonctions de préparation (interlocuteur production, régie générale…), cumulables.
+// Personne « hors répertoire » : personne.compagnie = id de la structure ; sa fiche (chiffrée
+// comme les autres) n'apparaît que dans la compagnie, pas dans le Répertoire ni les listes de choix.
 export const structures = creerCollection({
   charger: () => api.global('structures'),
   enregistrer: (d) => api.saveGlobal('structures', d),
@@ -224,9 +228,13 @@ export const ROLES_STRUCTURE = [
   'Artiste', 'Musicien·ne', 'Comédien·ne', 'Danseur·euse', 'Direction artistique', 'Mise en scène',
   'Régie générale', 'Régie son', 'Régie lumière', 'Régie plateau', 'Tour manager', 'Administration', 'Production', 'Diffusion', 'Autre',
 ]
+export const FONCTIONS_PREPARATION = ['Production', 'Régie générale', 'Diffusion', 'Administration', 'Tour manager', 'Direction artistique', 'Communication']
+// Rôle et fonctions d'un membre (anciennes fiches : la production ou la régie générale était le rôle)
+export const fonctionsMembre = (m) => [...new Set([...(m?.fonctions || []), m?.role].filter(Boolean))]
+export const horsRepertoire = (p) => !!p?.compagnie
 export function structureVide() {
   return {
-    id: '', nom: '', type: 'Compagnie', discipline: 'Théâtre', ville: '', siteWeb: '', licence: '',
+    id: '', nom: '', type: 'Compagnie', discipline: 'Théâtre', ville: '', siteWeb: '', licence: '', effectifScene: null,
     membres: [], accueil: { loges: '', catering: '', besoins: '' }, ficheTechnique: '', notes: '',
   }
 }
@@ -249,12 +257,15 @@ export const STATUTS_SPECTACLE = ['En création', 'En tournée', 'En répertoire
 export function spectacleVide() {
   return {
     id: '', titre: '', genre: '', statut: 'En tournée', creation: '', duree: null, entracte: null, jauge: null,
-    publicCible: 'Tout public', ageMin: null, distribution: [],
+    publicCible: 'Tout public', ageMin: null, effectifScene: null, distribution: [],
     plateau: { ouverture: null, profondeur: null, hauteur: null },
     montage: { heures: null, demontage: null, services: '' }, besoinsTech: '', notes: '',
     materiel: [], // fiche technique : [{ refId, qte, fournit 'cie' | 'accueil', note }] (materiel.js)
   }
 }
+// Nombre de personnes sur scène : celui du spectacle, sinon celui de la compagnie (un groupe de 45
+// musiciens peut n'avoir que 2 fiches dans RG)
+export const effectifScene = (sp, st) => Number(sp?.effectifScene) || Number(st?.effectifScene) || null
 export const tousSpectacles = computed(() =>
   structures.etat.doc.items.flatMap((st) => (st.spectacles || []).map((sp) => ({ sp, st }))),
 )

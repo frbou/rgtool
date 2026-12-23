@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
 const { construireFeuille, fonctionsTenues, spectaclesDesCompagnies, enteteSpectacles } = await import('./feuilles.js')
-const { structures } = await import('./annuaire.js')
+const { structures, fonctionsMembre, horsRepertoire } = await import('./annuaire.js')
+const { personnes } = await import('./annuaire.js')
 
 state.config = { listes: { typesHorsTravail: ['Repas'] }, regles: {} }
 const p = (id, categorie = 'Technique') => ({ id, prenom: id, nom: 'X', categorie, telephone: '06 00 00 00 0' + id.length })
@@ -66,5 +67,44 @@ describe('spectacle et compagnie en tête des feuilles', () => {
     expect(enteteSpectacles([], ['c2'])).toEqual(['Opéra'])
     const f = construireFeuille({ ...base, projet: { nom: 'Tilleuls Ciel d’été', lieux: [], structures: ['c1'] }, du: '2027-01-24', au: '2027-01-24', variante: 'technique' })
     expect(f.entete).toEqual(['« Ciel d’été » — Compagnie du Fil tendu'])
+  })
+})
+
+describe('membres : rôle dans les spectacles et fonctions de préparation', () => {
+
+  it('fonctions cumulées avec le rôle (anciennes fiches : rôle seul)', () => {
+    expect(fonctionsMembre({ role: 'Comédien·ne', fonctions: ['Production'] })).toEqual(['Production', 'Comédien·ne'])
+    expect(fonctionsMembre({ role: 'Production' })).toEqual(['Production'])
+    expect(horsRepertoire({ compagnie: 'c1' })).toBe(true)
+    expect(horsRepertoire({ compagnie: '' })).toBe(false)
+  })
+  it('contacts de la compagnie : une comédienne chargée de production', () => {
+    personnes.etat.doc.items = [{ id: 'eva', prenom: 'Éva', nom: 'L', telephone: '06 00 00 00 01', compagnie: 'c3' }]
+    structures.etat.doc.items = [{ id: 'c3', nom: 'Cie Trois', membres: [{ personneId: 'eva', role: 'Comédien·ne', fonctions: ['Production'] }], spectacles: [] }]
+    const f = construireFeuille({ ...base, projet: { nom: 'P', lieux: [], structures: ['c3'] }, du: '2027-01-24', au: '2027-01-24', variante: 'technique' })
+    expect(f.compagnies[0].lignes.map((l) => `${l.libelle} ${l.nom || 'manque'}`)).toEqual(['Production Éva L', 'Régie générale manque'])
+  })
+})
+
+describe('personnes sur scène', () => {
+  it('celui du spectacle, sinon celui de la compagnie', async () => {
+    const { effectifScene } = await import('./annuaire.js')
+    expect(effectifScene({ effectifScene: 12 }, { effectifScene: 45 })).toBe(12)
+    expect(effectifScene({}, { effectifScene: 45 })).toBe(45)
+    expect(effectifScene(null, {})).toBe(null)
+  })
+})
+
+describe('déroulé : effectif sur scène', () => {
+  it('représentation, échauffement… : personnes sur scène + autres convoqués ; montage : inchangé', () => {
+    structures.etat.doc.items = [{ id: 'h', nom: 'Harmonie', effectifScene: 45, membres: [{ personneId: 'm1' }, { personneId: 'm2' }], spectacles: [{ id: 'sh', titre: 'Concert' }] }]
+    const evs = [
+      { id: 'r', type: 'Représentation', titre: 'Représentation', debut: '2027-01-24T20:00', fin: '2027-01-24T22:00', public: 'tous', convoques: ['m1', 'm2', 'ana', 'ben'] },
+      { id: 'w', type: 'Autre', titre: 'Échauffement', debut: '2027-01-24T19:00', fin: '2027-01-24T19:30', public: 'tous', convoques: [] },
+      { id: 'm', type: 'Montage', titre: 'Montage', debut: '2027-01-24T10:00', fin: '2027-01-24T12:00', public: 'tous', convoques: ['ana', 'ben'] },
+    ]
+    const f = construireFeuille({ ...base, evenements: evs, projet: { nom: 'Concert', lieux: [], structures: ['h'] }, du: '2027-01-24', au: '2027-01-24', variante: 'technique' })
+    const q = Object.fromEntries(f.jours[0].evts.map((e) => [e.id, f.qui(e)]))
+    expect(q).toEqual({ m: '2 pers.', w: '45 sur scène', r: '45 sur scène + 2 pers.' })
   })
 })

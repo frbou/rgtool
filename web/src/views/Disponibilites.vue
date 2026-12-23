@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { state, toast } from '../state.js'
 import { api } from '../api.js'
 import { smtp, chargerSmtp } from '../emails.js'
-import { personnes, lieux, nomComplet, equipeDe } from '../annuaire.js'
+import { personnes, lieux, nomComplet, equipeDe, horsRepertoire } from '../annuaire.js'
 import { agregePlanning, chargerPlanningsAgreges, planningDe, synchroniserAgrege } from '../planning.js'
 import { affecter } from '../postes.js'
 import { nouvelId } from '../collection.js'
@@ -129,7 +129,7 @@ function basculer(x) {
 }
 const aAjouter = ref('')
 const ajoutables = computed(() =>
-  personnes.etat.doc.items.filter((p) => !selection.value.some((x) => x.p.id === p.id)).sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr')),
+  personnes.etat.doc.items.filter((p) => !horsRepertoire(p) && !selection.value.some((x) => x.p.id === p.id)).sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr')),
 )
 function ajouter() {
   if (aAjouter.value) ajoutes.value = [...ajoutes.value, aAjouter.value]

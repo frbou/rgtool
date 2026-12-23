@@ -5,7 +5,7 @@ import {
   personnes, equipeDe, nomComplet, etatHabilitation, alerteAdmin, totalCachets, euros, ETATS_CONTRAT, CATEGORIES,
 } from '../annuaire.js'
 import { nouvelId } from '../collection.js'
-import { structures, membresIds, trouverSpectacle } from '../annuaire.js'
+import { structures, membresIds, trouverSpectacle, horsRepertoire } from '../annuaire.js'
 import { csvCachets, telecharger, nomFichier } from '../exports.js'
 
 const props = defineProps({ projet: Object })
@@ -47,8 +47,9 @@ const choix = ref('')
 const fonction = ref('')
 const disponibles = computed(() => {
   const deja = new Set(equipe.value.etat.doc.items.map((a) => a.personneId))
+  // Membres de compagnies hors répertoire : ajoutés avec leur compagnie ou leur spectacle
   return personnes.etat.doc.items
-    .filter((p) => !deja.has(p.id))
+    .filter((p) => !deja.has(p.id) && !horsRepertoire(p))
     .sort((a, b) => nomComplet(a).localeCompare(nomComplet(b), 'fr'))
 })
 watch(choix, (id) => {

@@ -1,4 +1,4 @@
-import { nomComplet, lieux, contactsLieu, CATEGORIES, membresIds, trouverSpectacle, personnes, structures, tousSpectacles } from './annuaire.js'
+import { nomComplet, lieux, contactsLieu, CATEGORIES, membresIds, trouverSpectacle, personnes, structures, tousSpectacles, fonctionsMembre, effectifScene } from './annuaire.js'
 import { horsTravail } from './planning.js'
 import { spectaclesProgrammes, roleAccueilli } from './programmation.js'
 import { personnesTransport, personnesHebergement, chambreDe, nuits, POSTES_VHR, libelleCharge } from './logistique.js'
@@ -7,10 +7,10 @@ import { personnesTransport, personnesHebergement, chambreDe, nuits, POSTES_VHR,
 export const estRegieGenerale = (fonction) => /r[ée]gi[a-zé·]*\s+g[ée]n[ée]ral/i.test(fonction || '')
 const estProduction = (role) => /produc/i.test(role || '')
 
-// Contacts production et régie générale d'une compagnie (rôles de ses membres)
+// Contacts production et régie générale d'une compagnie (fonctions de préparation ou rôle de ses membres)
 function contactsCompagnie(st) {
   const ligne = (libelle, test) => {
-    const m = (st.membres || []).filter((x) => test(x.role)).map((x) => ({ ...x, p: personnes.trouver(x.personneId) })).filter((x) => x.p)
+    const m = (st.membres || []).filter((x) => fonctionsMembre(x).some(test)).map((x) => ({ ...x, p: personnes.trouver(x.personneId) })).filter((x) => x.p)
     return m.length ? m.map((x) => ({ libelle, nom: nomComplet(x.p), role: x.role, telephone: x.p.telephone || '', email: x.p.email || '' })) : [{ libelle, manque: true }]
   }
   return { id: st.id, nom: st.nom, lignes: [...ligne('Production', estProduction), ...ligne('Régie générale', estRegieGenerale)] }
@@ -43,6 +43,9 @@ export function enteteSpectacles(spectacles, idsCompagnies = []) {
   if (spectacles.length) return spectacles.map((x) => [x.sp.titre ? `« ${x.sp.titre} »` : '', x.st.nom].filter(Boolean).join(' — '))
   return idsCompagnies.map((id) => structures.trouver(id)?.nom).filter(Boolean)
 }
+
+// Événement sur le plateau avec les artistes : représentation, répétition, échauffement, raccord, filage, générale, balance
+export const estPlateau = (e) => /repr[ée]sentation|r[ée]p[ée]tition|[ée]chauffement|raccord|filage|g[ée]n[ée]rale|balance/i.test(`${e.type || ''} ${e.titre || ''}`)
 
 // Construit le contenu d'une feuille de route.
 // variante : 'technique' | 'artistique' | 'nominative'
@@ -92,6 +95,13 @@ export function construireFeuille({ variante, personne, structure, projet, du, a
     jours.at(-1).evts.push(e)
   }
   const qui = (e) => {
+    // Plateau (représentation, répétition, échauffement, raccord…) : l'effectif sur scène,
+    // plus les autres personnes convoquées (technique…)
+    const scene = surScene(e)
+    if (scene) {
+      const autres = (e.convoques || []).filter((id) => !scene.membres.includes(id)).length
+      return `${scene.n} sur scène${autres ? ` + ${autres} pers.` : ''}`
+    }
     const n = (e.convoques || []).length
     if (e.public === 'technique') return 'Technique'
     if (e.public === 'artistique') return 'Artistique'
@@ -109,6 +119,17 @@ export function construireFeuille({ variante, personne, structure, projet, du, a
   // — le seul de la compagnie, ou ceux dont le titre figure dans le nom du projet.
   if (!spectacles.length) spectacles = spectaclesDesCompagnies(projet)
   if (variante === 'compagnie') spectacles = spectacles.filter((x) => x.st.id === structure.id)
+
+  // Effectif sur scène d'un événement de plateau : son spectacle, sinon sa compagnie,
+  // sinon le seul spectacle de la feuille → { n, membres } ou null
+  const surScene = (e) => {
+    if (!estPlateau(e)) return null
+    const x = e.spectacleId ? trouverSpectacle(e.spectacleId) : null
+    const st = x?.st || (e.structureId ? structures.trouver(e.structureId) : null)
+    const seul = !x && !st && spectacles.length === 1 ? spectacles[0] : null
+    const n = x ? effectifScene(x.sp, x.st) : st ? effectifScene(null, st) : seul ? effectifScene(seul.sp, seul.st) : null
+    return n ? { n, membres: membresIds(x?.st || st || seul?.st) } : null
+  }
 
   // Personnes dont on parle dans cette feuille
   const membresCat = (c) => equipe.filter((x) => x.p.categorie === c).map((x) => x.p.id)

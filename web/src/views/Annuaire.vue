@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { state, toast } from '../state.js'
-import { personnes, nomComplet, etatHabilitation, CATEGORIES, structures, structuresDe } from '../annuaire.js'
+import { personnes, nomComplet, etatHabilitation, CATEGORIES, structures, structuresDe, horsRepertoire } from '../annuaire.js'
 import { api } from '../api.js'
 import { vcf, telecharger, nomFichier } from '../exports.js'
 import { avertissementContacts } from '../contactsmac.js'
@@ -15,11 +15,15 @@ const metier = ref('')
 
 onMounted(() => Promise.all([personnes.charger(), structures.etat.charge ? null : structures.charger()]))
 
+// Membres de compagnies « hors répertoire » : masqués, sauf à la demande
+const avecHorsRepertoire = ref(false)
+const nbHorsRepertoire = computed(() => personnes.etat.doc.items.filter(horsRepertoire).length)
 const liste = computed(() => {
   const q = recherche.value.trim().toLowerCase()
   return personnes.etat.doc.items
     .filter(
       (p) =>
+        (avecHorsRepertoire.value || !horsRepertoire(p)) &&
         (!categorie.value || p.categorie === categorie.value) &&
         (!metier.value || (p.metiers || []).includes(metier.value)) &&
         (!q || [nomComplet(p), p.email, p.telephone, p.ville, ...(p.metiers || [])].join(' ').toLowerCase().includes(q)),
@@ -101,7 +105,10 @@ const importOuvert = ref(false)
   <div class="entete">
     <div>
       <h1>Répertoire</h1>
-      <p class="muted">{{ personnes.etat.doc.items.length }} personne(s), partagées entre tous les projets.</p>
+      <p class="muted">
+        {{ personnes.etat.doc.items.length - nbHorsRepertoire }} personne(s), partagées entre tous les projets.
+        <label v-if="nbHorsRepertoire" class="hors-rep"><input v-model="avecHorsRepertoire" type="checkbox" /> afficher aussi les {{ nbHorsRepertoire }} membre(s) de compagnies hors répertoire</label>
+      </p>
     </div>
     <div class="actions">
       <button class="btn" :class="{ actif: syncOuverte }" title="Copier le répertoire dans l'app Contacts (et sur l'iPhone avec iCloud)" @click="syncOuverte = !syncOuverte">👤 Synchroniser avec Contacts</button>
@@ -171,6 +178,8 @@ const importOuvert = ref(false)
 </template>
 
 <style scoped>
+.hors-rep { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font-size: 12.5px; cursor: pointer; }
+.hors-rep input { width: auto; margin: 0; }
 .actions { display: flex; gap: 8px; align-items: center; }
 .btn.actif { background: var(--soft); }
 .sync { padding: 12px 16px; margin-bottom: 14px; }

@@ -2,7 +2,7 @@
 import { soutien } from '../soutien.js'
 import { computed, ref, onMounted, onUpdated } from 'vue'
 import { state } from '../state.js'
-import { nomComplet, personnes, fmtDuree, resumeErp } from '../annuaire.js'
+import { nomComplet, personnes, fmtDuree, resumeErp, effectifScene } from '../annuaire.js'
 import { fmtHeureCourt, fmtFinCourt, nomLieuEvenement } from '../planning.js'
 import { estRegieGenerale } from '../feuilles.js'
 
@@ -27,6 +27,13 @@ const nom = (pid) => nomComplet(personnes.trouver(pid))
 const fin = (e) => fmtFinCourt(e.debut, e.fin)
 const lieuNom = (lid) => props.f.lieux.find((l) => l.id === lid)?.nom || ''
 const representation = (e) => e.type === 'Représentation'
+// Durée, jauge, public d'un spectacle
+const infosSpectacle = (sp) =>
+  [
+    sp.duree ? `Durée ${fmtDuree(sp.duree)}${sp.entracte ? ` + entracte ${sp.entracte} min` : ''}` : '',
+    sp.jauge ? `jauge ${sp.jauge}` : '',
+    [sp.publicCible, sp.ageMin ? `dès ${sp.ageMin} ans` : ''].filter(Boolean).join(' '),
+  ].filter(Boolean)
 // Une feuille = une page A4 : zone imprimable 190 × 277 mm (@page margin 10 mm, style.css).
 // Si le contenu dépasse, il est réduit pour tenir sur la page, à l'écran comme à l'impression.
 // Réduction par transform: scale (Safari ignore « zoom » à l'impression) : le contenu est mis
@@ -114,7 +121,7 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
     </div>
 
     <div v-if="f.structure" class="pour">
-      <div>Établie pour<br /><b>{{ f.structure.nom }}</b> — {{ f.membres.length }} personne(s)</div>
+      <div>Établie pour<br /><b>{{ f.structure.nom }}</b> — {{ f.membres.length }} personne(s)<template v-if="effectifScene(null, f.structure)"> · {{ effectifScene(null, f.structure) }} sur scène</template></div>
       <div v-if="f.premiere" class="droite">
         Première convocation<br /><b>{{ fmtCourt(f.premiere.debut.slice(0, 10)) }}, {{ fmtHeureCourt(f.premiere.debut) }}</b>
         <template v-if="f.premiere.lieuId"> — {{ lieuNom(f.premiere.lieuId) }}</template>
@@ -154,10 +161,8 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
         <div class="liste" :class="{ plusieurs: f.spectacles.length > 1 }">
           <div v-for="x in f.spectacles" :key="x.sp.id" class="fiche">
             <p><b>« {{ x.sp.titre }} »</b> — {{ x.st.nom }}<template v-if="x.sp.genre"> · {{ x.sp.genre }}</template></p>
-            <p v-if="x.sp.duree || x.sp.jauge || x.sp.publicCible || x.sp.ageMin">
-              <template v-if="x.sp.duree">Durée {{ fmtDuree(x.sp.duree) }}<template v-if="x.sp.entracte"> + entracte {{ x.sp.entracte }} min</template></template>
-              <template v-if="x.sp.jauge"> · jauge {{ x.sp.jauge }}</template>
-              <template v-if="x.sp.publicCible || x.sp.ageMin"> · {{ x.sp.publicCible }}<template v-if="x.sp.ageMin"> dès {{ x.sp.ageMin }} ans</template></template>
+            <p v-if="effectifScene(x.sp, x.st) || infosSpectacle(x.sp).length">
+              <b v-if="effectifScene(x.sp, x.st)">{{ effectifScene(x.sp, x.st) }} personnes sur scène</b><template v-if="effectifScene(x.sp, x.st) && infosSpectacle(x.sp).length"> · </template>{{ infosSpectacle(x.sp).join(' · ') }}
             </p>
             <template v-if="f.afficherQuai">
               <p v-if="x.sp.plateau?.ouverture || x.sp.plateau?.profondeur || x.sp.montage?.heures || x.sp.montage?.demontage" class="muted">
@@ -307,7 +312,7 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
             <tr v-for="(l, i) in c.lignes" :key="c.id + i" :class="{ 'no-print': l.manque }">
               <td v-if="f.compagnies.length > 1"><b v-if="i === 0">{{ c.nom }}</b></td>
               <td>{{ l.libelle }}</td>
-              <template v-if="l.manque"><td colspan="3" class="muted">à renseigner dans la fiche de la compagnie (rôle d'un membre) — non imprimé</td></template>
+              <template v-if="l.manque"><td colspan="3" class="muted">à renseigner dans la fiche de la compagnie (fonctions de préparation d'un membre) — non imprimé</td></template>
               <template v-else><td>{{ l.nom }}</td><td class="nowrap">{{ l.telephone }}</td><td>{{ l.email }}</td></template>
             </tr>
           </template>
@@ -374,7 +379,7 @@ tr.moi td { background: var(--soft); font-weight: 600; }
 .jour { margin-top: 2mm; break-inside: avoid-page; }
 .jour table { table-layout: fixed; }
 .jour th:nth-child(3), .jour td:nth-child(3) { width: 28%; }
-.jour th:nth-child(4), .jour td:nth-child(4) { width: 26mm; }
+.jour th:nth-child(4), .jour td:nth-child(4) { width: 34mm; }
 .cie + .cie { margin-top: 3mm; }
 .grid2 > .cie + .cie { margin-top: 0; }
 .chambre { border-top: 1px solid var(--line); padding-top: 1mm; }

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { state, toast, formatPeriode } from '../state.js'
 import {
   personnes, personneVide, nomComplet, etatHabilitation, CATEGORIES, STATUTS_PERSONNE,
-  agrege, chargerEquipesAgregees, totalCachets, euros, lieux, structures, structuresDe, NIVEAUX, niveauMetier } from '../annuaire.js'
+  agrege, chargerEquipesAgregees, totalCachets, euros, lieux, structures, structuresDe, NIVEAUX, niveauMetier, horsRepertoire, fonctionsMembre } from '../annuaire.js'
 import { nouvelId } from '../collection.js'
 import { garderModifications } from '../garde.js'
 import BarreEnregistrer from '../components/BarreEnregistrer.vue'
@@ -56,6 +56,12 @@ async function enregistrer() {
 function annuler() {
   f.value = JSON.parse(JSON.stringify(original.value))
 }
+// Membre de compagnie hors répertoire → fiche ordinaire du répertoire
+async function versRepertoire() {
+  delete f.value.compagnie
+  await enregistrer()
+}
+const compagnieRattachee = computed(() => (horsRepertoire(original.value) ? structures.trouver(original.value.compagnie) : null))
 garderModifications(modifie, enregistrer)
 
 function basculerMetier(m) {
@@ -107,7 +113,7 @@ async function supprimer() {
 
 if (!lieux.etat.charge) lieux.charger()
 if (!structures.etat.charge) structures.charger()
-const compagnies = computed(() => structuresDe(props.id).map((st) => ({ st, role: st.membres.find((m) => m.personneId === props.id)?.role })))
+const compagnies = computed(() => structuresDe(props.id).map((st) => ({ st, role: fonctionsMembre(st.membres.find((m) => m.personneId === props.id)).join(' · ') })))
 
 const lieuxContact = computed(() =>
   lieux.etat.doc.items.flatMap((l) => (l.contacts || []).filter((c) => c.personneId === props.id).map((c) => ({ l, fonction: c.fonction }))),
@@ -136,8 +142,13 @@ const LIBELLES_ETAT = { expiree: 'Expirée', bientot: 'À renouveler', ok: '' }
   <form v-else-if="f" @submit.prevent="enregistrer">
     <div class="entete">
       <div>
-        <router-link to="/annuaire" class="small muted retour">← Répertoire</router-link>
+        <router-link v-if="compagnieRattachee" :to="`/compagnies/${compagnieRattachee.id}`" class="small muted retour">← {{ compagnieRattachee.nom }}</router-link>
+        <router-link v-else to="/annuaire" class="small muted retour">← Répertoire</router-link>
         <h1>{{ estNouveau ? 'Nouvelle personne' : nomComplet(original) }}</h1>
+        <p v-if="original && horsRepertoire(original)" class="small muted hors-rep">
+          Membre de {{ compagnieRattachee?.nom || 'sa compagnie' }}, hors répertoire : cette fiche n'apparaît que dans la compagnie.
+          <button type="button" class="btn discret mini" @click="versRepertoire">Ajouter au répertoire</button>
+        </p>
       </div>
       <div v-if="!estNouveau" class="outils">
         <button type="button" class="btn" title="Fichier .ics à importer dans Calendrier, Google Agenda, Outlook…" @click="exporterAgenda">Agenda (.ics)</button>
@@ -259,6 +270,7 @@ const LIBELLES_ETAT = { expiree: 'Expirée', bientot: 'À renouveler', ok: '' }
 </template>
 
 <style scoped>
+.hors-rep { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .entete { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 16px; }
 .outils { display: flex; gap: 8px; }
 .retour { text-decoration: none; display: inline-block; margin-bottom: 4px; }

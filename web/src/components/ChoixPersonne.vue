@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, reactive, ref } from 'vue'
-import { personnes, personneVide, nomComplet, CATEGORIES } from '../annuaire.js'
+import { personnes, personneVide, nomComplet, CATEGORIES, horsRepertoire } from '../annuaire.js'
 import { nouvelId } from '../collection.js'
 import { toast } from '../state.js'
 
@@ -20,7 +20,7 @@ const f = reactive({ prenom: '', nom: '', telephone: '', email: '', categorie: p
 
 const disponibles = computed(() =>
   personnes.etat.doc.items
-    .filter((p) => !props.exclure.includes(p.id))
+    .filter((p) => !props.exclure.includes(p.id) && !horsRepertoire(p))
     .sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr') || (a.prenom || '').localeCompare(b.prenom || '', 'fr')),
 )
 
