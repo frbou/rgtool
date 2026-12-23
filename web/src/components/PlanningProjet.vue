@@ -23,6 +23,7 @@ import ModelesJournee from './ModelesJournee.vue'
 import { fonctionsEquipe } from '../modeles.js'
 import { ics, telecharger, nomFichier } from '../exports.js'
 import { nouveauPoste } from '../postes.js'
+import { lotLieu, lotAffecter, lotRemplacer, lotConvoquer } from '../lot.js'
 import { imprimerCalendrier } from '../impression.js'
 
 const props = defineProps({ projet: Object })
@@ -141,7 +142,7 @@ const evenementsFC = computed(() =>
   })),
 )
 
-// --- Sélection multiple (⌘-clic ou mode Sélection) : postes ajoutés à tous les événements choisis ---
+// --- Sélection multiple (⌘-clic ou mode Sélection) : postes ajoutés, lieu, affectations… sur tous les événements choisis ---
 const selection = ref(new Set())
 const modeSelection = ref(false)
 const selectionnes = computed(() => planning.value.etat.doc.items.filter((e) => selection.value.has(e.id)))
@@ -200,6 +201,73 @@ async function retirerPostesLot() {
   synchroniserAgrege(props.projet.id, planning.value.etat.doc.items)
   if (!n) toast(`Aucun poste libre « ${f} » dans la sélection.`)
 }
+// --- Modifications groupées de la sélection : lieu, affectation, remplacement, convocation ---
+const lieuLot = ref('')
+const fonctionAffLot = ref('')
+const personneAffLot = ref('')
+const ancienLot = ref('')
+const nouveauLot = ref('')
+const convoqueLot = ref('')
+const lieuxLot = computed(() => {
+  const ids = props.projet.lieux || []
+  const duProjet = ids.map((id) => lieux.trouver(id)).filter(Boolean)
+  const autres = lieux.etat.doc.items.filter((l) => !ids.includes(l.id)).sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'))
+  return [...duProjet, ...autres]
+})
+// Fonctions des postes de la sélection, puis celles de l'équipe et les métiers
+const fonctionsLot = computed(() => {
+  const vues = new Set()
+  for (const e of selectionnes.value) for (const p of e.postes || []) if (p.fonction) vues.add(p.fonction)
+  for (const x of lignesEquipe.value) if (x.a.fonction) vues.add(x.a.fonction)
+  for (const m of state.config.listes.metiers || []) vues.add(m)
+  return [...vues]
+})
+// Personnes présentes dans la sélection (postes ou convoqués)
+const presentsSelection = computed(() => {
+  const ids = new Set()
+  for (const e of selectionnes.value) {
+    for (const id of e.convoques || []) ids.add(id)
+    for (const p of e.postes || []) if (p.personneId) ids.add(p.personneId)
+  }
+  return lignesEquipe.value.filter((x) => ids.has(x.p.id))
+})
+async function appliquerLot(libelle, fn) {
+  const ids = new Set(selectionnes.value.map((e) => e.id))
+  if (!ids.size) return 0
+  let n = 0
+  await planning.value.annulable(libelle, () => {
+    n = fn(planning.value.etat.doc.items.filter((e) => ids.has(e.id)))
+  })
+  synchroniserAgrege(props.projet.id, planning.value.etat.doc.items)
+  if (!n) toast('Aucun événement à modifier dans la sélection.')
+  return n
+}
+const nomLot = (pid) => nomComplet(personnes.trouver(pid))
+async function lieuSelection() {
+  if (!lieuLot.value) return
+  await appliquerLot(`Lieu « ${lieux.trouver(lieuLot.value)?.nom || ''} » appliqué à la sélection`, (l) => lotLieu(l, lieuLot.value))
+}
+async function affecterSelection() {
+  const f = fonctionAffLot.value.trim()
+  if (!f) return
+  const pid = personneAffLot.value === '-' ? '' : personneAffLot.value
+  if (!pid && personneAffLot.value !== '-') return
+  await appliquerLot(pid ? `${f} : ${nomLot(pid)} sur la sélection` : `Postes « ${f} » libérés sur la sélection`, (l) => lotAffecter(l, f, pid))
+}
+async function remplacerSelection() {
+  if (!ancienLot.value || !nouveauLot.value || ancienLot.value === nouveauLot.value) return
+  const nouveau = nouveauLot.value === '-' ? '' : nouveauLot.value
+  const n = await appliquerLot(
+    nouveau ? `${nomLot(ancienLot.value)} remplacé·e par ${nomLot(nouveau)}` : `${nomLot(ancienLot.value)} retiré·e de la sélection`,
+    (l) => lotRemplacer(l, ancienLot.value, nouveau),
+  )
+  if (n) ancienLot.value = ''
+}
+async function convoquerSelection() {
+  if (!convoqueLot.value) return
+  await appliquerLot(`${nomLot(convoqueLot.value)} convoqué·e sur la sélection`, (l) => lotConvoquer(l, convoqueLot.value))
+}
+
 // Fonctions déjà présentes dans les postes de la sélection (pour retirer)
 const fonctionsSelection = computed(() => {
   const m = new Map()
@@ -421,6 +489,50 @@ const totalHeures = computed(() => planning.value.etat.doc.items.length)
       <button class="btn discret" title="Tous les événements de la période affichée, hors repas" @click="selectionnerAffiches">Tout l'affiché</button>
       <button class="btn discret" @click="viderSelection">Terminer</button>
       <span v-if="fonctionsSelection.length" class="small muted large">Postes libres dans la sélection : {{ fonctionsSelection.join(' · ') }}</span>
+      <div v-if="selection.size" class="lots large">
+        <div class="lot">
+          <span class="lbl">Lieu</span>
+          <select v-model="lieuLot" aria-label="Lieu pour la sélection">
+            <option value="">—</option>
+            <option v-for="l in lieuxLot" :key="l.id" :value="l.id">{{ l.nom }}</option>
+          </select>
+          <button class="btn" :disabled="!lieuLot" title="Les repas gardent leur lieu (Catering / Extérieur)" @click="lieuSelection">Appliquer</button>
+        </div>
+        <div class="lot">
+          <span class="lbl">Affecter</span>
+          <input v-model="fonctionAffLot" list="fonctions-aff-lot" placeholder="Fonction" aria-label="Fonction à affecter" class="fonction-aff" />
+          <datalist id="fonctions-aff-lot"><option v-for="f in fonctionsLot" :key="f" :value="f" /></datalist>
+          <span>→</span>
+          <select v-model="personneAffLot" aria-label="Personne à affecter">
+            <option value="">—</option>
+            <option v-for="x in lignesEquipe" :key="x.p.id" :value="x.p.id">{{ nomComplet(x.p) }}</option>
+            <option value="-">(libérer le poste)</option>
+          </select>
+          <button class="btn" :disabled="!fonctionAffLot.trim() || !personneAffLot" title="Premier poste libre de cette fonction, sinon remplace la personne qui l'occupe, sinon crée le poste" @click="affecterSelection">Appliquer</button>
+        </div>
+        <div class="lot">
+          <span class="lbl">Remplacer</span>
+          <select v-model="ancienLot" aria-label="Personne à remplacer">
+            <option value="">—</option>
+            <option v-for="x in presentsSelection" :key="x.p.id" :value="x.p.id">{{ nomComplet(x.p) }}</option>
+          </select>
+          <span>par</span>
+          <select v-model="nouveauLot" aria-label="Remplaçant·e">
+            <option value="">—</option>
+            <option v-for="x in lignesEquipe.filter((y) => y.p.id !== ancienLot)" :key="x.p.id" :value="x.p.id">{{ nomComplet(x.p) }}</option>
+            <option value="-">(personne : retirer)</option>
+          </select>
+          <button class="btn" :disabled="!ancienLot || !nouveauLot" title="Postes et convoqués de chaque événement sélectionné" @click="remplacerSelection">Appliquer</button>
+        </div>
+        <div class="lot">
+          <span class="lbl">Convoquer</span>
+          <select v-model="convoqueLot" aria-label="Personne à convoquer">
+            <option value="">—</option>
+            <option v-for="x in lignesEquipe" :key="x.p.id" :value="x.p.id">{{ nomComplet(x.p) }}</option>
+          </select>
+          <button class="btn" :disabled="!convoqueLot" @click="convoquerSelection">Appliquer</button>
+        </div>
+      </div>
     </div>
 
     <div v-show="affichage === 'calendrier'" class="panneau cal">
@@ -473,6 +585,11 @@ const totalHeures = computed(() => planning.value.etat.doc.items.length)
 .barre-selection .nb { width: 64px; }
 .barre-selection .fonction { width: 260px; }
 .barre-selection .large { flex-basis: 100%; }
+.barre-selection .lots { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 8px; border-top: 1px solid var(--line); }
+.barre-selection .lot { display: flex; align-items: center; gap: 6px; }
+.barre-selection .lot .lbl { font-weight: 600; font-size: 0.85em; }
+.barre-selection .lot select { max-width: 200px; }
+.barre-selection .fonction-aff { width: 170px; }
 .btn.actif { background: var(--ink); color: var(--bg); }
 .alertes { padding: 10px 14px; margin-bottom: 14px; border-color: #e7c07a; }
 .alertes.replie { padding: 6px 14px; }

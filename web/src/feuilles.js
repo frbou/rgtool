@@ -16,6 +16,16 @@ function contactsCompagnie(st) {
   return { id: st.id, nom: st.nom, lignes: [...ligne('Production', estProduction), ...ligne('Régie générale', estRegieGenerale)] }
 }
 
+// Fonctions tenues par une personne sur les postes des événements de travail (ordre chronologique)
+export function fonctionsTenues(evenements, pid) {
+  const out = []
+  for (const e of [...evenements].sort((a, b) => a.debut.localeCompare(b.debut))) {
+    if (horsTravail(e)) continue
+    for (const p of e.postes || []) if (p.personneId === pid && p.fonction && !out.includes(p.fonction)) out.push(p.fonction)
+  }
+  return out
+}
+
 // Construit le contenu d'une feuille de route.
 // variante : 'technique' | 'artistique' | 'nominative'
 // equipe : personnes convocables (embauchées + accueillies, cf. programmation.convocables)
@@ -119,16 +129,24 @@ export function construireFeuille({ variante, personne, structure, projet, du, a
     if (!g) accueillisParCie.push((g = { nom: x.groupe, personnes: [] }))
     g.personnes.push(x)
   }
+  // Équipe de la période : les personnes convoquées ou sur un poste ce(s) jour(s)-là,
+  // avec la fonction tenue sur les postes (elle peut changer d'un jour à l'autre).
+  const evtsPeriode = evenements.filter(dansPeriode)
+  const presents = new Set(evtsPeriode.flatMap((e) => [...(e.convoques || []), ...(e.postes || []).map((p) => p.personneId)]).filter(Boolean))
+  const fonctionDe = (x) => fonctionsTenues(evtsPeriode, x.p.id).join(' / ') || x.a.fonction
   // Régie générale toujours en tête, puis par catégorie et par nom
-  const equipeTriee = [...equipe.filter((y) => !y.accueilli)].sort(
+  const equipeTriee = equipe
+    .filter((y) => !y.accueilli && (!presents.size || presents.has(y.p.id)))
+    .map((y) => ({ ...y, fonction: fonctionDe(y) }))
+    .sort(
     (a, b) =>
-      Number(estRegieGenerale(b.a.fonction)) - Number(estRegieGenerale(a.a.fonction)) ||
+      Number(estRegieGenerale(b.fonction)) - Number(estRegieGenerale(a.fonction)) ||
       CATEGORIES.indexOf(a.p.categorie) - CATEGORIES.indexOf(b.p.categorie) ||
       nomComplet(a.p).localeCompare(nomComplet(b.p), 'fr'),
   )
   const fr = projet.feuilleRoute || {}
-  const affectation = pid ? equipe.find((x) => x.p.id === pid)?.a : null
-  const fonction = affectation?.fonction || personne?.metiers?.[0] || ''
+  const moi = pid ? equipe.find((x) => x.p.id === pid) : null
+  const fonction = (moi && fonctionDe(moi)) || personne?.metiers?.[0] || ''
   // Téléphones de l'équipe : seulement sur la feuille nominative de la régie générale
   const feuilleRG = variante === 'nominative' && estRegieGenerale(fonction)
 

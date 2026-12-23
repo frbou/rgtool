@@ -232,8 +232,8 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
       <thead><tr><th>Nom</th><th>Fonction</th><th>Téléphone</th></tr></thead>
       <tbody>
         <tr v-for="x in f.equipe" :key="x.a.id" :class="{ moi: (f.personne && x.p.id === f.personne.id) || f.membres.includes(x.p.id) }">
-          <td>{{ nomComplet(x.p) }}</td><td>{{ x.a.fonction }}</td><td v-if="f.telEquipe" class="nowrap">{{ x.p.telephone }}</td>
-          <td v-else-if="estRegieGenerale(x.a.fonction)" class="nowrap">{{ x.p.telephone }}</td><td v-else></td>
+          <td>{{ nomComplet(x.p) }}</td><td>{{ x.fonction }}</td><td v-if="f.telEquipe" class="nowrap">{{ x.p.telephone }}</td>
+          <td v-else-if="estRegieGenerale(x.fonction)" class="nowrap">{{ x.p.telephone }}</td><td v-else></td>
         </tr>
       </tbody>
     </table>
