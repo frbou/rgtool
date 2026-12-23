@@ -1,6 +1,6 @@
 <script setup>
 import { soutien } from '../soutien.js'
-import { computed } from 'vue'
+import { computed, ref, onMounted, onUpdated } from 'vue'
 import { state } from '../state.js'
 import { nomComplet, personnes, fmtDuree, resumeErp } from '../annuaire.js'
 import { fmtHeureCourt, fmtFinCourt, nomLieuEvenement } from '../planning.js'
@@ -27,14 +27,70 @@ const nom = (pid) => nomComplet(personnes.trouver(pid))
 const fin = (e) => fmtFinCourt(e.debut, e.fin)
 const lieuNom = (lid) => props.f.lieux.find((l) => l.id === lid)?.nom || ''
 const representation = (e) => e.type === 'Représentation'
+// Une feuille = une page A4 : zone imprimable 190 × 277 mm (@page margin 10 mm, style.css).
+// Si le contenu dépasse, il est réduit pour tenir sur la page, à l'écran comme à l'impression.
+// Réduction par transform: scale (Safari ignore « zoom » à l'impression) : le contenu est mis
+// en page sur une largeur 1/z (moins de retours à la ligne), réduit, et son cadre prend la
+// hauteur réduite. S'il ne tient pas même à ZOOM_MIN, il reste à 100 % sur plusieurs pages
+// (un contenu transformé ne se coupe pas entre deux pages).
+// 277 mm moins une marge : Safari imprime ~5 % plus haut que ce qu'il affiche à l'écran
+const HAUTEUR_PAGE_MM = 256
+const ZOOM_MIN = 0.5
+const PX_PAR_MM = 96 / 25.4
+const cadre = ref(null)
+const corps = ref(null)
+const zoom = ref(1)
+const tropLong = ref(false)
+function appliquer(el, z) {
+  el.style.width = z < 1 ? `${100 / z}%` : ''
+  el.style.transform = z < 1 ? `scale(${z})` : ''
+}
+function ajuster() {
+  const el = corps.value
+  if (!el || !cadre.value) return
+  // Hauteur réduite à l'échelle z (sans ce qui n'est pas imprimé : lignes « à renseigner »…)
+  const hauteur = (z) => {
+    appliquer(el, z)
+    return (el.offsetHeight * z) / PX_PAR_MM
+  }
+  el.classList.add('mesure')
+  let z = 1
+  let trop = false
+  if (hauteur(1) > HAUTEUR_PAGE_MM) {
+    if (hauteur(ZOOM_MIN) > HAUTEUR_PAGE_MM) trop = true
+    else {
+      // Plus grand z qui tient (dichotomie)
+      let bas = ZOOM_MIN
+      let haut = 1
+      for (let i = 0; i < 7; i++) {
+        const m = (bas + haut) / 2
+        if (hauteur(m) <= HAUTEUR_PAGE_MM) bas = m
+        else haut = m
+      }
+      z = Math.floor(bas * 100) / 100
+    }
+  }
+  // Hauteur du cadre = hauteur imprimée (sans les éléments non imprimés, qui débordent à l'écran)
+  appliquer(el, z)
+  cadre.value.style.height = z < 1 ? `${el.offsetHeight * z}px` : ''
+  el.classList.remove('mesure')
+  if (zoom.value !== z) zoom.value = z
+  if (tropLong.value !== trop) tropLong.value = trop
+}
+onMounted(ajuster)
+onUpdated(ajuster)
 const dateEdition = computed(() => (props.version?.date ? new Date(props.version.date).toLocaleDateString('fr-FR') : new Date().toLocaleDateString('fr-FR')))
 </script>
 
 <template>
   <article class="feuille">
+    <div v-if="zoom < 1" class="reduite no-print">Réduite à {{ Math.round(zoom * 100) }} % pour tenir sur une page</div>
+    <div v-else-if="tropLong" class="reduite no-print">Trop chargée pour une page, même réduite : imprimée sur plusieurs pages</div>
+    <div ref="cadre" class="cadre-feuille">
+    <div ref="corps" class="corps-feuille">
     <header class="top">
       <div class="logo">
-        <img v-if="id.logo" :src="id.logo" alt="" />
+        <img v-if="id.logo" :src="id.logo" alt="" @load="ajuster" />
         <div v-else class="mark">{{ id.initiales || 'RG' }}</div>
         <div class="who">
           <b>{{ id.nom }}</b><br />{{ id.fonction }}
@@ -44,6 +100,7 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
       <div class="doc-title">
         <div class="kind">Feuille de route · {{ f.titre }}</div>
         <h1>{{ projet.nom }}</h1>
+        <div v-if="f.entete.length" class="spectacle-entete">{{ f.entete.join(' · ') }}</div>
         <div class="dates">{{ periode }}</div>
       </div>
     </header>
@@ -76,47 +133,45 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
 
     <p v-if="f.notes" class="note-gen">{{ f.notes }}</p>
 
-    <template v-if="f.lieux.length">
-      <h2>{{ f.lieux.length > 1 ? 'Lieux' : 'Lieu' }}</h2>
-      <div v-for="l in f.lieux" :key="l.id" class="grid2 bloc">
-        <div class="card">
-          <h3>{{ l.nom }}</h3>
-          <p>{{ [l.adresse, [l.codePostal, l.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') }}</p>
-          <p v-if="resumeErp(l.erp)" class="muted">{{ resumeErp(l.erp) }}<template v-if="l.erp.effectif"> · effectif {{ l.erp.effectif }}</template></p>
-          <p v-if="l.acces" class="muted pre">{{ l.acces }}</p>
-          <p v-if="f.afficherQuai && l.quai" class="muted pre"><b>Quai / décor :</b> {{ l.quai }}</p>
-        </div>
-        <div v-if="l.contacts.length" class="card">
-          <h3>Contacts sur place</h3>
-          <p v-for="(c, i) in l.contacts" :key="i">{{ c.nom }}<template v-if="c.fonction"> — {{ c.fonction }}</template><br /><span class="muted">{{ [c.telephone, c.email].filter(Boolean).join(' · ') }}</span></p>
-        </div>
-      </div>
-    </template>
-
-    <template v-if="f.spectacles.length">
-      <h2>{{ f.spectacles.length > 1 ? 'Spectacles' : 'Spectacle' }}</h2>
-      <div class="grid2">
-        <div v-for="x in f.spectacles" :key="x.sp.id" class="card">
-          <h3>{{ x.sp.titre }}</h3>
-          <p class="muted">{{ x.st.nom }}<template v-if="x.sp.genre"> · {{ x.sp.genre }}</template></p>
-          <p>
-            <template v-if="x.sp.duree">Durée {{ fmtDuree(x.sp.duree) }}<template v-if="x.sp.entracte"> + entracte {{ x.sp.entracte }} min</template></template>
-            <template v-if="x.sp.jauge"> · jauge {{ x.sp.jauge }}</template>
-            <template v-if="x.sp.publicCible || x.sp.ageMin"> · {{ x.sp.publicCible }}<template v-if="x.sp.ageMin"> dès {{ x.sp.ageMin }} ans</template></template>
-          </p>
-          <template v-if="f.afficherQuai">
-            <p v-if="x.sp.plateau?.ouverture || x.sp.plateau?.profondeur" class="muted">
-              Plateau {{ [x.sp.plateau.ouverture, x.sp.plateau.profondeur].filter(Boolean).join(' × ') }} m<template v-if="x.sp.plateau.hauteur">, hauteur {{ x.sp.plateau.hauteur }} m</template>
+    <!-- Lieu et spectacle : fiches compactes, côte à côte quand il y en a un de chaque -->
+    <div v-if="f.lieux.length || f.spectacles.length" class="infos-haut" :class="{ cote: f.lieux.length === 1 && f.spectacles.length === 1 }">
+      <section v-if="f.lieux.length">
+        <h2>{{ f.lieux.length > 1 ? 'Lieux' : 'Lieu' }}</h2>
+        <div class="liste" :class="{ plusieurs: f.lieux.length > 1 }">
+          <div v-for="l in f.lieux" :key="l.id" class="fiche">
+            <p><b>{{ l.nom }}</b><template v-if="l.adresse || l.codePostal || l.ville"> — {{ [l.adresse, [l.codePostal, l.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') }}</template></p>
+            <p v-if="resumeErp(l.erp)" class="muted">{{ resumeErp(l.erp) }}<template v-if="l.erp.effectif"> · effectif {{ l.erp.effectif }}</template></p>
+            <p v-if="l.acces" class="muted pre"><b>Accès :</b> {{ l.acces }}</p>
+            <p v-if="f.afficherQuai && l.quai" class="muted pre"><b>Quai / décor :</b> {{ l.quai }}</p>
+            <p v-for="(c, i) in l.contacts" :key="i" class="contact">
+              {{ c.nom }}<template v-if="c.fonction"> ({{ c.fonction }})</template><span v-if="c.telephone || c.email" class="muted"> · {{ [c.telephone, c.email].filter(Boolean).join(' · ') }}</span>
             </p>
-            <p v-if="x.sp.montage?.heures || x.sp.montage?.demontage" class="muted">
-              <template v-if="x.sp.montage.heures">Montage {{ x.sp.montage.heures }} h</template><template v-if="x.sp.montage.demontage"> · démontage {{ x.sp.montage.demontage }} h</template><template v-if="x.sp.montage.services"> · {{ x.sp.montage.services }}</template>
-            </p>
-            <p v-if="x.sp.besoinsTech" class="muted pre small">{{ x.sp.besoinsTech }}</p>
-          </template>
+          </div>
         </div>
-      </div>
-    </template>
+      </section>
+      <section v-if="f.spectacles.length">
+        <h2>{{ f.spectacles.length > 1 ? 'Spectacles' : 'Spectacle' }}</h2>
+        <div class="liste" :class="{ plusieurs: f.spectacles.length > 1 }">
+          <div v-for="x in f.spectacles" :key="x.sp.id" class="fiche">
+            <p><b>« {{ x.sp.titre }} »</b> — {{ x.st.nom }}<template v-if="x.sp.genre"> · {{ x.sp.genre }}</template></p>
+            <p v-if="x.sp.duree || x.sp.jauge || x.sp.publicCible || x.sp.ageMin">
+              <template v-if="x.sp.duree">Durée {{ fmtDuree(x.sp.duree) }}<template v-if="x.sp.entracte"> + entracte {{ x.sp.entracte }} min</template></template>
+              <template v-if="x.sp.jauge"> · jauge {{ x.sp.jauge }}</template>
+              <template v-if="x.sp.publicCible || x.sp.ageMin"> · {{ x.sp.publicCible }}<template v-if="x.sp.ageMin"> dès {{ x.sp.ageMin }} ans</template></template>
+            </p>
+            <template v-if="f.afficherQuai">
+              <p v-if="x.sp.plateau?.ouverture || x.sp.plateau?.profondeur || x.sp.montage?.heures || x.sp.montage?.demontage" class="muted">
+                <template v-if="x.sp.plateau?.ouverture || x.sp.plateau?.profondeur">Plateau {{ [x.sp.plateau.ouverture, x.sp.plateau.profondeur].filter(Boolean).join(' × ') }} m<template v-if="x.sp.plateau.hauteur">, h. {{ x.sp.plateau.hauteur }} m</template></template>
+                <template v-if="x.sp.montage?.heures"> · montage {{ x.sp.montage.heures }} h</template><template v-if="x.sp.montage?.demontage"> · démontage {{ x.sp.montage.demontage }} h</template><template v-if="x.sp.montage?.services"> · {{ x.sp.montage.services }}</template>
+              </p>
+              <p v-if="x.sp.besoinsTech" class="muted pre">{{ x.sp.besoinsTech }}</p>
+            </template>
+          </div>
+        </div>
+      </section>
+    </div>
 
+    <section class="deroule">
     <h2>Déroulé</h2>
     <p v-if="!f.jours.length" class="muted">Aucun événement sur cette période.</p>
     <div v-for="j in f.jours" :key="j.date" class="jour">
@@ -133,6 +188,8 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
         </tbody>
       </table>
     </div>
+
+    </section>
 
     <template v-if="f.priseEnCharge?.length">
       <h2>VHR — prise en charge</h2>
@@ -218,12 +275,14 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
 
     <template v-if="f.accueillis.length">
       <h2>Compagnies accueillies</h2>
+      <div :class="{ grid2: f.accueillis.length > 1 }">
       <table v-for="c in f.accueillis" :key="c.nom" class="equipe cie">
         <thead><tr><th>{{ c.nom }}</th><th>Rôle</th><th v-if="f.telEquipe">Téléphone</th></tr></thead>
         <tbody>
           <tr v-for="x in c.personnes" :key="x.p.id"><td>{{ nomComplet(x.p) }}</td><td>{{ x.a.fonction }}</td><td v-if="f.telEquipe" class="nowrap">{{ x.p.telephone }}</td></tr>
         </tbody>
       </table>
+      </div>
     </template>
 
     <template v-if="f.equipe.length">
@@ -239,7 +298,7 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
     </table>
     </template>
 
-    <template v-if="f.compagnies.length">
+    <section v-if="f.compagnies.length" :class="{ 'no-print': f.compagnies.every((c) => c.lignes.every((l) => l.manque)) }">
       <h2>{{ f.compagnies.length > 1 ? 'Contacts des compagnies' : 'Contacts de la compagnie' }}</h2>
       <table class="contacts-cie">
         <thead><tr><th v-if="f.compagnies.length > 1">Compagnie</th><th>Fonction</th><th>Nom</th><th>Téléphone</th><th>E-mail</th></tr></thead>
@@ -254,21 +313,23 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
           </template>
         </tbody>
       </table>
-    </template>
+    </section>
 
     <footer class="pied">
       <span>{{ projet.nom }} · feuille de route {{ f.titre.toLowerCase() }}<template v-if="f.personne"> · {{ nomComplet(f.personne) }}</template><template v-if="f.structure"> · {{ f.structure.nom }}</template></span>
       <span>Version {{ version?.numero || 1 }} du {{ dateEdition }}<template v-if="!soutien.actif"> · Réalisé avec RGtool</template></span>
     </footer>
+    </div>
+    </div>
   </article>
 </template>
 
 <style scoped>
 /* La feuille est toujours « papier » : couleurs fixes, indépendantes du thème. */
 .feuille { --ink: #1b1d21; --muted: #5d6470; --line: #d9dde3; --soft: #f3f5f8; --accent: #b8452f; --accent-soft: #f8e9e5;
-  color: var(--ink); background: #fff; width: 210mm; max-width: 100%; margin: 0 auto 24px; padding: 14mm; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
-  font: 10pt/1.45 -apple-system, 'Helvetica Neue', Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; border-bottom: 2px solid var(--ink); padding-bottom: 5mm; margin-bottom: 6mm; }
+  color: var(--ink); background: #fff; width: 210mm; max-width: 100%; margin: 0 auto 24px; padding: 10mm; position: relative; min-height: 297mm; box-sizing: border-box; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  font: 9.5pt/1.35 -apple-system, 'Helvetica Neue', Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; border-bottom: 2px solid var(--ink); padding-bottom: 3.5mm; margin-bottom: 4mm; }
 .logo { display: flex; gap: 3mm; align-items: center; }
 .logo img { max-height: 16mm; max-width: 40mm; object-fit: contain; }
 .mark { width: 13mm; height: 13mm; border-radius: 2mm; background: var(--ink); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13pt; }
@@ -276,36 +337,51 @@ const dateEdition = computed(() => (props.version?.date ? new Date(props.version
 .who b { color: var(--ink); font-size: 10pt; }
 .doc-title { text-align: right; }
 .kind { font-size: 8pt; text-transform: uppercase; letter-spacing: 1.2px; color: var(--accent); font-weight: 700; }
-h1 { margin: 1mm 0 0; font-size: 17pt; line-height: 1.15; }
+h1 { margin: 1mm 0 0; font-size: 15pt; line-height: 1.15; }
+.spectacle-entete { font-size: 11pt; font-weight: 600; margin-top: 0.8mm; }
 .dates { color: var(--muted); margin-top: 1mm; }
-.pour { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 3mm 4mm; margin-bottom: 5mm; display: flex; justify-content: space-between; gap: 6mm; }
+.pour { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 2mm 4mm; margin-bottom: 3.5mm; display: flex; justify-content: space-between; gap: 6mm; }
 .pour b { font-size: 11.5pt; }
 .droite { text-align: right; }
 .note-gen { background: var(--soft); padding: 3mm 4mm; border-radius: 2mm; white-space: pre-line; }
-h2 { font-size: 11pt; margin: 6mm 0 2.5mm; padding-bottom: 1.2mm; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: 0.8px; break-after: avoid; }
+h2 { font-size: 10pt; margin: 3.5mm 0 1.5mm; padding-bottom: 1mm; border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: 0.8px; break-after: avoid; }
 h3 { margin: 0 0 1.5mm; font-size: 10pt; }
 .cap::first-letter { text-transform: uppercase; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
-.bloc + .bloc { margin-top: 4mm; }
-.card { border: 1px solid var(--line); border-radius: 2mm; padding: 3mm 4mm; break-inside: avoid; }
-.card p { margin: 0 0 1mm; }
+.infos-haut.cote { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm; }
+.infos-haut:not(.cote) .liste.plusieurs { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; }
+.fiche { font-size: 8.8pt; line-height: 1.3; }
+.fiche p { margin: 0 0 0.4mm; }
+.fiche .contact { margin-top: 0.6mm; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.bloc + .bloc { margin-top: 2.5mm; }
+.card { border: 1px solid var(--line); border-radius: 2mm; padding: 2mm 3.5mm; break-inside: avoid; }
+.card { font-size: 8.8pt; line-height: 1.3; }
+.card p { margin: 0 0 0.6mm; }
 .muted { color: var(--muted); }
 .small { font-size: 8.5pt; }
 .pre { white-space: pre-line; }
 .nowrap { white-space: nowrap; }
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 1.5mm 2mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+th, td { text-align: left; padding: 0.9mm 2mm; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); font-weight: 600; }
 tr { break-inside: avoid; }
-td.h, th.h { white-space: nowrap; width: 40mm; padding-right: 4mm; font-variant-numeric: tabular-nums; }
+td.h, th.h { white-space: nowrap; width: 36mm; padding-right: 4mm; font-variant-numeric: tabular-nums; }
 td.h { font-weight: 600; }
-tr.show td { background: var(--accent-soft); }
+/* Déroulé : lignes alternées blanc / gris léger, représentations en rouge */
+.jour tbody tr:nth-child(even) td { background: #f2f3f5; }
+tr.show td, .jour tbody tr.show td { background: var(--accent-soft); }
 tr.moi td { background: var(--soft); font-weight: 600; }
-.jour { margin-top: 3mm; break-inside: avoid-page; }
+.jour { margin-top: 2mm; break-inside: avoid-page; }
 .jour table { table-layout: fixed; }
-.jour th:nth-child(3), .jour td:nth-child(3) { width: 45mm; }
+.jour th:nth-child(3), .jour td:nth-child(3) { width: 28%; }
 .jour th:nth-child(4), .jour td:nth-child(4) { width: 26mm; }
 .cie + .cie { margin-top: 3mm; }
+.grid2 > .cie + .cie { margin-top: 0; }
 .chambre { border-top: 1px solid var(--line); padding-top: 1mm; }
-.pied { margin-top: 8mm; padding-top: 2mm; border-top: 1px solid var(--line); font-size: 7.5pt; color: var(--muted); display: flex; justify-content: space-between; }
+.pied { margin-top: 5mm; padding-top: 2mm; border-top: 1px solid var(--line); font-size: 7.5pt; color: var(--muted); display: flex; justify-content: space-between; }
+.cadre-feuille { overflow: visible; }
+@media print { .cadre-feuille { overflow: hidden; } }
+.corps-feuille { width: 100%; transform-origin: 0 0; }
+.mesure .no-print { display: none !important; }
+.reduite { position: absolute; top: 2mm; right: 10mm; font-size: 7.5pt; color: var(--muted); }
 </style>

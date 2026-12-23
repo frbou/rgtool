@@ -129,7 +129,7 @@ table.liste td.actions { position: sticky; right: 0; background: var(--panel); b
   .app { display: block !important; height: auto !important; }
   .contenu { overflow: visible !important; padding: 0 !important; }
   .apercu { background: none !important; padding: 0 !important; }
-  .feuille { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: auto !important; }
+  .feuille { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: auto !important; min-height: 0 !important; }
   .feuille + .feuille { break-before: page; }
 }
 

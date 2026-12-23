@@ -1,4 +1,4 @@
-import { nomComplet, lieux, contactsLieu, CATEGORIES, membresIds, trouverSpectacle, personnes, structures } from './annuaire.js'
+import { nomComplet, lieux, contactsLieu, CATEGORIES, membresIds, trouverSpectacle, personnes, structures, tousSpectacles } from './annuaire.js'
 import { horsTravail } from './planning.js'
 import { spectaclesProgrammes, roleAccueilli } from './programmation.js'
 import { personnesTransport, personnesHebergement, chambreDe, nuits, POSTES_VHR, libelleCharge } from './logistique.js'
@@ -24,6 +24,24 @@ export function fonctionsTenues(evenements, pid) {
     for (const p of e.postes || []) if (p.personneId === pid && p.fonction && !out.includes(p.fonction)) out.push(p.fonction)
   }
   return out
+}
+
+const normaliser = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+
+export function spectaclesDesCompagnies(projet) {
+  const nomProjet = normaliser(projet.nom)
+  const out = []
+  for (const id of projet.structures || []) {
+    const sps = tousSpectacles.value.filter((x) => x.st.id === id)
+    const dansLeNom = sps.filter((x) => x.sp.titre && nomProjet.includes(normaliser(x.sp.titre)))
+    out.push(...(dansLeNom.length ? dansLeNom : sps.length === 1 ? sps : []))
+  }
+  return out
+}
+
+export function enteteSpectacles(spectacles, idsCompagnies = []) {
+  if (spectacles.length) return spectacles.map((x) => [x.sp.titre ? `« ${x.sp.titre} »` : '', x.st.nom].filter(Boolean).join(' — '))
+  return idsCompagnies.map((id) => structures.trouver(id)?.nom).filter(Boolean)
 }
 
 // Construit le contenu d'une feuille de route.
@@ -87,6 +105,9 @@ export function construireFeuille({ variante, personne, structure, projet, du, a
   // Spectacles : ceux des événements, sinon ceux programmés sur le projet
   const idsSp = [...new Set(evts.map((e) => e.spectacleId).filter(Boolean))]
   let spectacles = idsSp.length ? idsSp.map(trouverSpectacle).filter(Boolean) : programmes.filter((x) => x.sp).map(({ sp, st }) => ({ sp, st }))
+  // Ni événement ni programmation liés : spectacles des compagnies liées au projet (Infos)
+  // — le seul de la compagnie, ou ceux dont le titre figure dans le nom du projet.
+  if (!spectacles.length) spectacles = spectaclesDesCompagnies(projet)
   if (variante === 'compagnie') spectacles = spectacles.filter((x) => x.st.id === structure.id)
 
   // Personnes dont on parle dans cette feuille
@@ -173,6 +194,8 @@ export function construireFeuille({ variante, personne, structure, projet, du, a
     jours,
     qui,
     spectacles,
+    // En-tête : « Spectacle » — Compagnie, sinon les compagnies liées au projet
+    entete: enteteSpectacles(spectacles, variante === 'compagnie' ? [structure.id] : projet.structures || []),
     lieux: lieuxFeuille.map((l) => ({ ...l, contacts: contactsLieu(l) })),
     afficherQuai: cat !== 'Artistique',
     // Prise en charge des VHR prévue au contrat (feuille de compagnie)

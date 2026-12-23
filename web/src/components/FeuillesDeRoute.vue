@@ -195,6 +195,9 @@ function imprimer() {
       </details>
     </div>
 
+    <p v-if="pret && feuilles.length && feuilles.some((x) => !x.f.entete.length)" class="panneau aide-spectacle no-print">
+      Ni spectacle ni compagnie sur ces feuilles : programmez le spectacle dans l'onglet <b>Programmation</b> (ou liez la compagnie dans <b>Infos</b>), son titre et sa compagnie s'afficheront sous le nom du projet.
+    </p>
     <p v-if="pret && !feuilles.length" class="panneau vide no-print">Aucune feuille à afficher : cochez au moins une personne, ou vérifiez la période.</p>
     <div class="apercu">
       <FeuilleRoute v-for="x in feuilles" :key="x.cle" :f="x.f" :projet="projetAffiche" :du="x.du" :au="x.au" :version="version" />
@@ -225,5 +228,6 @@ function imprimer() {
 .textes summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
 .textes .grille { margin-top: 10px; }
 .modif { color: var(--warn); font-weight: 500; font-size: 12px; margin-left: 6px; }
+.aide-spectacle { margin-bottom: 14px; font-size: 13.5px; color: var(--muted); }
 .apercu { background: var(--soft); border-radius: 8px; padding: 20px 0; }
 </style>

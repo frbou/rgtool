@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./api.js', () => ({ api: {} }))
 const { state } = await import('./state.js')
-const { construireFeuille, fonctionsTenues } = await import('./feuilles.js')
+const { construireFeuille, fonctionsTenues, spectaclesDesCompagnies, enteteSpectacles } = await import('./feuilles.js')
+const { structures } = await import('./annuaire.js')
 
 state.config = { listes: { typesHorsTravail: ['Repas'] }, regles: {} }
 const p = (id, categorie = 'Technique') => ({ id, prenom: id, nom: 'X', categorie, telephone: '06 00 00 00 0' + id.length })
@@ -46,5 +47,24 @@ describe('feuilles de route et changements dans l’équipe', () => {
     const f = construireFeuille({ ...base, evenements: [], du: '2027-01-24', au: '2027-01-24', variante: 'technique' })
     expect(f.equipe.length).toBe(4)
     expect(f.equipe[0].fonction).toBe('Régie générale')
+  })
+})
+
+describe('spectacle et compagnie en tête des feuilles', () => {
+  structures.etat.doc.items = [
+    { id: 'c1', nom: 'Compagnie du Fil tendu', spectacles: [{ id: 's1', titre: 'Ciel d’été' }] },
+    { id: 'c2', nom: 'Opéra', spectacles: [{ id: 's2', titre: 'Ciné concert' }, { id: 's3', titre: 'Gala' }] },
+  ]
+  it('compagnie liée au projet : son seul spectacle, ou celui dont le titre est dans le nom du projet', () => {
+    expect(spectaclesDesCompagnies({ nom: 'Théâtre des Tilleuls 24-26/01 Ciel d’Été', structures: ['c1'] }).map((x) => x.sp.id)).toEqual(['s1'])
+    expect(spectaclesDesCompagnies({ nom: 'Opéra — gala de fin', structures: ['c2'] }).map((x) => x.sp.id)).toEqual(['s3'])
+    expect(spectaclesDesCompagnies({ nom: 'Autre', structures: ['c2'] })).toEqual([])
+  })
+  it('en-tête : « Spectacle — Compagnie », sinon le nom des compagnies', () => {
+    const sp = spectaclesDesCompagnies({ nom: 'x', structures: ['c1'] })
+    expect(enteteSpectacles(sp)).toEqual(['« Ciel d’été » — Compagnie du Fil tendu'])
+    expect(enteteSpectacles([], ['c2'])).toEqual(['Opéra'])
+    const f = construireFeuille({ ...base, projet: { nom: 'Tilleuls Ciel d’été', lieux: [], structures: ['c1'] }, du: '2027-01-24', au: '2027-01-24', variante: 'technique' })
+    expect(f.entete).toEqual(['« Ciel d’été » — Compagnie du Fil tendu'])
   })
 })
